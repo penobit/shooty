@@ -43,6 +43,7 @@ const shapes: Record<NewFirearm, [number, number, number, 'black' | 'olive' | 'w
 const wood = new THREE.MeshStandardMaterial({ color: 0x84472b, roughness: 0.72 });
 const olive = new THREE.MeshStandardMaterial({ color: 0x535738, roughness: 0.8 });
 const SIGHT_HEIGHT = 0.151;
+const IRON_SIGHT_HEIGHT = 0.103;
 const DUAL_PISTOL_OFFSET = -0.27;
 
 export interface DualPistol {
@@ -69,6 +70,7 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
   const pistol = category === 'Pistols';
   const shotgun = category === 'Shotguns';
   const sight = category === 'Sniper rifles' || key === 'aug' || key === 'sg552';
+  const ironSightHeight = key === 'famas' ? 0.18 : key === 'p90' ? 0.15 : IRON_SIGHT_HEIGHT;
   const bullpup = key === 'aug' || key === 'famas';
   const width = pistol ? 0.076 : key === 'm249' || key === 'p90' ? 0.14 : 0.102;
   const material = getWeaponMaterials();
@@ -123,8 +125,22 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
   const barrelRadius = key === 'tmp' ? 0.035 : shotgun ? 0.021 : 0.016;
   model.add(barrel(barrelRadius, muzzleZ * 0.8, 0.028, -muzzleZ * 0.59));
   model.add(barrel(barrelRadius * 1.42, 0.075, 0.028, -muzzleZ + 0.025));
-  model.add(at(rbox(0.022, 0.034, 0.029, material.dark, 0.005), 0, 0.068, -muzzleZ * 0.87));
-  model.add(at(rbox(0.047, 0.035, 0.037, material.dark, 0.006), 0, 0.082, -0.035));
+  if (!sight) {
+    // Both sight tips share one height. The rear gap leaves the front post visible in ADS.
+    model.add(
+      at(
+        rbox(0.018, 0.042, 0.029, material.dark, 0.004),
+        0,
+        ironSightHeight - 0.021,
+        -muzzleZ * 0.87,
+      ),
+    );
+    for (const x of [-0.023, 0.023]) {
+      model.add(
+        at(rbox(0.016, 0.032, 0.037, material.dark, 0.004), x, ironSightHeight - 0.016, -0.035),
+      );
+    }
+  }
   if (key === 'famas') {
     model.add(at(rbox(0.033, 0.026, 0.38, material.polymer, 0.008), 0, 0.149, -0.21));
     for (const z of [-0.06, -0.36])
@@ -220,7 +236,7 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
     boltPoint: new THREE.Vector3(0.048, 0.035, -0.085),
     adsOffset: new THREE.Vector3(
       0,
-      sight ? -SIGHT_HEIGHT - WEAPONS[key].presentation.restPosition.y : 0.12,
+      -(sight ? SIGHT_HEIGHT : ironSightHeight) - WEAPONS[key].presentation.restPosition.y,
       -0.06,
     ),
   };

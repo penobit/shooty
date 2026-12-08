@@ -107,13 +107,6 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
   const boltHand = WEAPONS[key].boltAction ? 'right' : 'left';
   const model = gunGroup.userData.activeModel as THREE.Object3D | undefined;
   const dual = model && getDualPistols(model);
-  if (dual) {
-    for (const pistol of Object.values(dual)) {
-      pistol.group.position.z = pistol.recoil * 0.045;
-      pistol.group.rotation.x = pistol.recoil * 0.18;
-      pistol.recoil = Math.max(0, pistol.recoil - dt * 12);
-    }
-  }
 
   const switchElapsed = game.weapon.switching ? SWITCH_TIME - game.weapon.switchTimer : 0;
   if (
@@ -209,6 +202,21 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
   const sprintRate = firingFromSprint ? 28 : 8;
   sprintT += (sprintTarget - sprintT) * (1 - Math.exp(-dt * sprintRate));
   const sp = sprintT * sprintT * (3 - 2 * sprintT);
+  if (dual) {
+    for (const [hand, pistol] of Object.entries(dual) as [
+      keyof typeof dual,
+      (typeof dual)['right'],
+    ][]) {
+      const side = hand === 'right' ? 1 : -1;
+      pistol.group.position.x = (hand === 'left' ? -0.27 : 0) + side * sp * 0.065;
+      pistol.group.position.y = (hand === 'left' ? -0.018 : 0) - sp * 0.035;
+      pistol.group.position.z = pistol.recoil * 0.045;
+      pistol.group.rotation.x = pistol.recoil * 0.18;
+      pistol.group.rotation.y = side * sp * 0.18;
+      pistol.group.rotation.z = -side * sp * 0.32;
+      pistol.recoil = Math.max(0, pistol.recoil - dt * 12);
+    }
+  }
   const crouchTarget = player.sliding
     ? 0.9
     : player.stance === 'prone'
