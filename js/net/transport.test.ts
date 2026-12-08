@@ -84,10 +84,10 @@ describe('peer transport', () => {
     expect(new NetError('Bad', 'closed')).toBeInstanceOf(Error);
   });
 
-  it('creates peers with mode options and an optional room id', () => {
-    createPeer('internet');
+  it('creates peers with mode options and an optional room id', async () => {
+    await createPeer('internet');
     expect(peerCtor).toHaveBeenCalledWith({});
-    createPeer('lan', 'tfps-ABCD');
+    await createPeer('lan', 'tfps-ABCD');
     expect(peerCtor).toHaveBeenCalledWith(
       'tfps-ABCD',
       expect.objectContaining({ path: '/lan', config: { iceServers: [] } }),

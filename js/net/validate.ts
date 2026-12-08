@@ -200,7 +200,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const target = str(raw.target, 64);
       const damage = num(raw.damage, 1e6);
       if (target === null || damage === null) return null;
-      return { t: 'hit', target, damage };
+      return { t: 'hit', target, damage, ...(raw.headshot === true ? { headshot: true } : {}) };
     }
     case 'ping': {
       const target = parsePingTarget(raw.target);
@@ -329,9 +329,15 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
       const victim = str(raw.victim, 64),
         killer = str(raw.killer, 64);
       const scores = parseScores(raw.scores);
-      return victim !== null && killer !== null && scores
-        ? { t: 'kill', victim, killer, scores }
-        : null;
+      if (victim === null || killer === null || scores === null) return null;
+      return {
+        t: 'kill',
+        victim,
+        killer,
+        scores,
+        weapon: isWeaponKey(raw.weapon) ? raw.weapon : null,
+        headshot: raw.headshot === true,
+      };
     }
     case 'ping': {
       const player = str(raw.player, 64);

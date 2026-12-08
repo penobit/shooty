@@ -24,6 +24,14 @@ vi.mock('./hud', () => ({
 }));
 vi.mock('./map-picker', () => ({ buildMapPicker: () => document.createElement('span') }));
 vi.mock('../state', () => ({ game: { mode: 'solo', started: false } }));
+vi.mock('../audio/audio', () => ({
+  playTone: vi.fn(),
+  playNoise: vi.fn(),
+  playGunshot: vi.fn(),
+}));
+vi.mock('../audio/sounds', () => ({
+  sounds: new Proxy({}, { get: () => vi.fn() }),
+}));
 vi.mock('../net/session', () => ({
   createRoom: vi.fn(),
   joinRoom: vi.fn(),
@@ -412,13 +420,21 @@ it('shows the host start hint and drives in-match overlays, feeds and match end'
   for (let i = 0; i < 6; i++) {
     window.dispatchEvent(
       new CustomEvent('mp:kill', {
-        detail: { victim: 'ghost', killer: 'tfps-WXYZ', scores: [i, 0] },
+        detail: {
+          victim: 'ghost',
+          killer: 'tfps-WXYZ',
+          scores: [i, 0],
+          weapon: 'ar',
+          headshot: i === 5,
+        },
       }),
     );
   }
   expect(document.querySelectorAll('.mpFeedLine')).toHaveLength(5);
   expect(document.querySelector('.mpFeed')?.textContent).toContain('???');
   expect(document.querySelector('.mpFeed')?.textContent).toContain('➜');
+  expect(document.querySelectorAll('.mpFeedWeapon')).toHaveLength(5);
+  expect(document.querySelectorAll('.mpFeedHeadshot')).toHaveLength(1);
 
   window.dispatchEvent(
     new CustomEvent('mp:ping', {

@@ -1,7 +1,7 @@
 // Authoritative room logic. Transport-agnostic: connections are injected via HostConn so the
 // rules can be tested without WebRTC.
 import { Emitter } from './emitter';
-import { parseClientMsg, cleanName } from './validate';
+import { parseClientMsg, cleanName, isWeaponKey } from './validate';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions';
 import { KITS, canKitBuyWeapon, type KitKey } from '../weapons/kits';
 import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types';
@@ -61,6 +61,7 @@ interface Player {
   poseDirty: boolean;
   conn: HostConn | null; // null = host's own local player
   hitTimes: number[];
+  lastHitHeadshot: boolean;
   respawnTimer: ReturnType<typeof setTimeout> | null;
   weaponRevision: number;
   inventory: { slots: WeaponSlots; ammo: [number, number]; equipped: WeaponKey | null } | null;
@@ -460,7 +461,7 @@ export class Host {
     for (const o of this.players.values()) if (o !== p) this.sendTo(o, out);
   }
 
-  hit(shooterId: string, targetId: string, damage: number): void {
+  hit(shooterId: string, targetId: string, damage: number, headshot = false): void {
     if (this.phase !== 'playing') return;
     const shooter = this.players.get(shooterId);
     const target = this.players.get(targetId);
@@ -485,6 +486,7 @@ export class Host {
     shooter.hitTimes = shooter.hitTimes.filter((x) => t - x < 1000);
     if (shooter.hitTimes.length >= MAX_HITS_PER_SEC) return;
     shooter.hitTimes.push(t);
+    target.lastHitHeadshot = headshot;
     target.hp = Math.max(0, target.hp - Math.min(MAX_DAMAGE, damage));
     this.broadcast({
       t: 'damage',
@@ -508,6 +510,10 @@ export class Host {
       victim: targetId,
       killer: shooterId,
       scores: [this.scores[0], this.scores[1]],
+      weapon:
+        shooter.inventory?.equipped ??
+        (isWeaponKey(shooter.pose?.weapon) ? shooter.pose.weapon : null),
+      headshot: target.lastHitHeadshot,
     });
     if (this.scores[shooter.info.team] >= this.config.maxScore) {
       this.phase = 'ended';
@@ -546,6 +552,7 @@ export class Host {
     if (this.stopped || this.phase !== 'playing' || !this.players.has(p.info.id)) return;
     p.hp = MAX_HP;
     p.info.alive = true;
+    p.lastHitHeadshot = false;
     this.resetInventory(p);
     p.weaponRevision++;
     this.broadcast({
@@ -617,6 +624,7 @@ export class Host {
       poseDirty: false,
       conn,
       hitTimes: [],
+      lastHitHeadshot: false,
       respawnTimer: null,
       weaponRevision: 0,
       inventory: null,

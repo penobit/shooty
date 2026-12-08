@@ -153,6 +153,12 @@ describe('network validation', () => {
       target: 'bob',
       damage: 10,
     });
+    expect(parseClientMsg({ t: 'hit', target: 'bob', damage: 10, headshot: true })).toEqual({
+      t: 'hit',
+      target: 'bob',
+      damage: 10,
+      headshot: true,
+    });
     expect(parseClientMsg({ t: 'hit', target: '', damage: 10 })).toBeNull();
 
     expect(parseClientMsg({ t: 'ping', target: { kind: 'enemy', id: 'bob' } })).toEqual({
@@ -324,8 +330,27 @@ describe('network validation', () => {
       victim: 'bob',
       killer: 'a',
       scores: [1, 0],
+      weapon: null,
+      headshot: false,
     });
     expect(parseHostMsg({ t: 'kill', victim: '', killer: 'a', scores: [1, 0] })).toBeNull();
+    expect(
+      parseHostMsg({
+        t: 'kill',
+        victim: 'bob',
+        killer: 'a',
+        scores: [1, 0],
+        weapon: 'ar',
+        headshot: true,
+      }),
+    ).toEqual({
+      t: 'kill',
+      victim: 'bob',
+      killer: 'a',
+      scores: [1, 0],
+      weapon: 'ar',
+      headshot: true,
+    });
     expect(
       parseHostMsg({ t: 'ping', player: 'bob', target: { kind: 'place', x: 1, y: 0, z: 2 } }),
     ).toMatchObject({ t: 'ping', player: 'bob' });

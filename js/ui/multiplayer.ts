@@ -18,9 +18,11 @@ import type {
   TeamId,
 } from '../net/protocol';
 import { createRoom, joinRoom, listRooms } from '../net/session';
+import { preloadPeer } from '../net/transport';
 import { startMultiplayerMatch, leaveMultiplayer } from '../systems/mp-game';
 import { MAPS, DEFAULT_MAP } from '../maps/definitions';
 import { getSelectedMapKey } from '../maps/selection';
+import { buildHeadshotIcon, buildWeaponIcon } from './weapon-icon';
 
 // Multiplayer menus, lobby and in-match overlays. All remote strings (player/room names) are
 // written with textContent only, never innerHTML.
@@ -174,7 +176,7 @@ msgEl.addEventListener('click', (e: MouseEvent) => {
   const b = (e.target as Element).closest<HTMLElement>('[data-mp]');
   if (!b || busy) return;
   const m = b.dataset['mp'];
-  if (m === 'internet' || m === 'lan') renderModeScreen(m);
+  if (m === 'internet' || m === 'lan') openMultiplayerMode(m);
 });
 
 function backToMainMenu(): void {
@@ -274,6 +276,14 @@ function renderModeScreen(m: NetMode): void {
   );
   show(root);
   if (m === 'lan') startLanPoll(root.querySelector<HTMLElement>('.mpRooms'));
+}
+
+// Entry point used by the lazy loader. The module is only downloaded when the player
+// actually opens one of the multiplayer menus, so solo play never pays for PeerJS.
+export function openMultiplayerMode(m: NetMode): void {
+  // Warm the transport while the player fills in the room form.
+  preloadPeer();
+  renderModeScreen(m);
 }
 
 async function connect(fn: () => Promise<Session>, text: string): Promise<void> {
@@ -576,11 +586,10 @@ window.addEventListener('mp:kill', (e: Event) => {
   const d = (e as CustomEvent<KillMsg>).detail;
   updateScoreBar(d.scores);
   const line = el('div', 'mpFeedLine');
-  line.append(
-    nameSpan(playerById(d.killer)),
-    el('span', 'mpArrow', ' ➜ '),
-    nameSpan(playerById(d.victim)),
-  );
+  line.append(nameSpan(playerById(d.killer)), el('span', 'mpArrow', ' ➜ '));
+  if (d.weapon) line.append(buildWeaponIcon(d.weapon));
+  line.append(nameSpan(playerById(d.victim)));
+  if (d.headshot) line.append(buildHeadshotIcon());
   feedEl.append(line);
   while (feedEl.childElementCount > FEED_MAX) feedEl.firstElementChild?.remove();
   window.setTimeout(() => line.classList.add('fade'), FEED_MS - 600);

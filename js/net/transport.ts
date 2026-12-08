@@ -1,5 +1,5 @@
 // Thin wrapper over PeerJS with promise helpers and readable errors.
-import Peer from 'peerjs';
+import type Peer from 'peerjs';
 import type { DataConnection, PeerOptions } from 'peerjs';
 import type { NetMode } from './protocol';
 
@@ -17,9 +17,39 @@ export function peerOptions(mode: NetMode): PeerOptions {
   };
 }
 
-export function createPeer(mode: NetMode, id?: string): Peer {
+export async function createPeer(mode: NetMode, id?: string): Promise<Peer> {
+  // PeerJS is only needed when a player actually joins or hosts a room. Loading it on
+  // demand keeps its ~100 KB out of the initial solo-game download.
+  const { default: PeerCtor } = await loadPeerModule();
   const opts = peerOptions(mode);
-  return id ? new Peer(id, opts) : new Peer(opts);
+  return id ? new PeerCtor(id, opts) : new PeerCtor(opts);
+}
+
+type PeerCtor = {
+  new (): Peer;
+  new (options: PeerOptions): Peer;
+  new (id: string, options?: PeerOptions): Peer;
+};
+let peerModule: Promise<{ default: PeerCtor }> | null = null;
+
+function loadPeerModule(): Promise<{ default: PeerCtor }> {
+  peerModule ??= import('peerjs')
+    .then((module) => ({ default: module.default }))
+    .catch((error: unknown) => {
+      peerModule = null;
+      throw error;
+    });
+  return peerModule;
+}
+
+/**
+ * Starts downloading the PeerJS chunk in the background (called when the multiplayer
+ * menu opens) so the first create/join does not pay the download latency.
+ */
+export function preloadPeer(): void {
+  void loadPeerModule().catch((error: unknown) => {
+    console.warn('[net] peer prefetch failed', error);
+  });
 }
 
 export class NetError extends Error {

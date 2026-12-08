@@ -392,6 +392,25 @@ it('validates shots, hits, knife range, kills, respawns, and pings', () => {
   h.stop();
 });
 
+it('reports the killing weapon and headshot state in kill messages', () => {
+  const h = makeHost({ maxScore: 99 });
+  const a = conn('a');
+  join(h, a, 1);
+  h.startMatch();
+  h.pose('host', { ...pose, weapon: 'ar' }, { revision: 0, kit: 'assault', ammo: [12, 30] });
+  h.pose('a', { ...pose, z: -1 });
+  h.hit('host', 'a', 120, true);
+  const kill = a.log.filter((m) => m.t === 'kill').at(-1);
+  expect(kill).toMatchObject({
+    t: 'kill',
+    killer: 'host',
+    victim: 'a',
+    weapon: 'ar',
+    headshot: true,
+  });
+  h.stop();
+});
+
 it('rate limits hits per second', () => {
   vi.useFakeTimers();
   const h = makeHost({ maxScore: 99, options: { now: () => 0 } });

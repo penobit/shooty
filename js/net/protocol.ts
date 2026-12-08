@@ -96,7 +96,7 @@ export type ClientMsg =
       dy: number;
       dz: number;
     } // cosmetic fire event
-  | { t: 'hit'; target: string; damage: number } // shooter-reported damage, host validates (alive, different team, sane damage, rate)
+  | { t: 'hit'; target: string; damage: number; headshot?: boolean } // shooter-reported damage, host validates (alive, different team, sane damage, rate)
   | { t: 'ping'; target: PingTarget }
   | { t: 'start' }; // host only (also callable locally)
 
@@ -122,7 +122,14 @@ export type HostMsg =
       dz: number;
     }
   | { t: 'damage'; target: string; attacker: string; hp: number; zoneKill: boolean } // hp = target's hp after hit
-  | { t: 'kill'; victim: string; killer: string; scores: [number, number] }
+  | {
+      t: 'kill';
+      victim: string;
+      killer: string;
+      scores: [number, number];
+      weapon: WeaponKey | null;
+      headshot: boolean;
+    }
   | { t: 'ping'; player: string; target: PingTarget }
   | {
       t: 'respawn';
@@ -192,7 +199,7 @@ export interface Session {
   sendPose(s: PoseState, weapons: WeaponPose): void; // call at STATE_HZ while playing
   sendWeaponAction(revision: number, action: WeaponAction): void;
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;
-  sendHit(target: string, damage: number): void; // damage already includes headshot multiplier
+  sendHit(target: string, damage: number, headshot?: boolean): void; // damage already includes headshot multiplier
   sendPing(target: PingTarget): void;
   leave(): void; // close everything; host leaving ends the room
 }

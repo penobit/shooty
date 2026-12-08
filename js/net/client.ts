@@ -38,7 +38,7 @@ export class Client {
   /** Connects, joins and resolves after the host's welcome. Throws readable errors. */
   async connect(name: string, team?: TeamId): Promise<void> {
     try {
-      const peer = createPeer(this.mode);
+      const peer = await createPeer(this.mode);
       this.peer = peer;
       peer.on('error', (e: unknown) => {
         if (this.conn?.open) this.emitClosed(describePeerError(e).message);

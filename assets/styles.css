@@ -944,6 +944,36 @@ game-ping-feed {
   border-radius: 6px;
   opacity: 1;
   transition: opacity 0.6s;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mpFeedWeapon {
+  height: 16px;
+  width: auto;
+  max-width: 30px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px #000) brightness(1.35);
+}
+.mpFeedWeaponFallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 2px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 8px;
+  line-height: 1;
+}
+.mpFeedHeadshot {
+  display: inline-flex;
+  color: #ff5a4d;
+}
+.mpFeedHeadshot svg {
+  width: 13px;
+  height: 13px;
 }
 .mpFeedLine.fade {
   opacity: 0;

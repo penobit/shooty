@@ -102,8 +102,8 @@ class HostSession implements Session {
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void {
     if (this.playing) this.host.shot(this.myId, m);
   }
-  sendHit(target: string, damage: number): void {
-    if (this.playing) this.host.hit(this.myId, target, damage);
+  sendHit(target: string, damage: number, headshot = false): void {
+    if (this.playing) this.host.hit(this.myId, target, damage, headshot);
   }
   sendPing(target: PingTarget): void {
     if (this.playing) this.host.ping(this.myId, target);
@@ -230,8 +230,9 @@ class ClientSession implements Session {
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void {
     if (this.playing) this.client.send({ t: 'shot', ...m });
   }
-  sendHit(target: string, damage: number): void {
-    if (this.playing) this.client.send({ t: 'hit', target, damage });
+  sendHit(target: string, damage: number, headshot = false): void {
+    if (this.playing)
+      this.client.send({ t: 'hit', target, damage, ...(headshot ? { headshot } : {}) });
   }
   sendPing(target: PingTarget): void {
     if (this.playing) this.client.send({ t: 'ping', target });
@@ -249,12 +250,13 @@ export async function createRoom(
   let lastErr: Error = new NetError('Could not create room', 'unknown');
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomCode();
-    const peer = createPeer(mode, ROOM_PREFIX + code);
+    let peer: Peer | null = null;
     try {
+      peer = await createPeer(mode, ROOM_PREFIX + code);
       await waitPeerOpen(peer);
     } catch (e) {
       try {
-        peer.destroy();
+        peer?.destroy();
       } catch {
         /* ignore */
       }
@@ -262,6 +264,7 @@ export async function createRoom(
       if (e instanceof NetError && e.kind === 'unavailable-id') continue;
       throw lastErr;
     }
+    if (!peer) throw lastErr;
     const host = new Host(peer.id, playerName, config, {
       spawnFinder: findRandomSpawn,
       placeWeaponDrop: (pose, forward) =>
