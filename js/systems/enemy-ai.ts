@@ -123,6 +123,17 @@ const RECOIL_KICK = 0.04; // metres back along the rifle axis
 const RECOIL_PITCH = 0.052; // ~3 degrees muzzle up
 const FLASH_TIME = 0.06;
 
+// Prone: the rig pivots around its feet, so the body is laid flat and lifted a
+// little so the limbs and weapon rest on top of the floor instead of through it.
+export const PRONE_BODY_ANGLE = 1.42;
+export const PRONE_BODY_LIFT = 0.3;
+
+export interface UpperPoseOptions {
+  /** Local aim pitch limits; third person needs to aim along the rotated body. */
+  aimPitchMin?: number;
+  aimPitchMax?: number;
+}
+
 // Pocket = where the butt of the stock sits (upper-frame coordinates)
 const POCKET_AIM = new THREE.Vector3(-0.11, 1.46, 0.08); // right shoulder, in front of the collarbone
 const POCKET_LOW = new THREE.Vector3(-0.11, 1.4, 0.05); // stock against the right shoulder
@@ -244,6 +255,7 @@ export function poseUpper(
   dt: number,
   camG: THREE.Vector3,
   knifeReach?: number,
+  options: UpperPoseOptions = {},
 ): void {
   const u = e.userData as EnemyUserData;
   const b = u.aimBlend;
@@ -251,6 +263,8 @@ export function poseUpper(
   const p = u.walkPhase;
   const sway = Math.sin(p) * w;
   const lowW = 1 - b;
+  const pitchMin = options.aimPitchMin ?? -AIM_PITCH_MAX;
+  const pitchMax = options.aimPitchMax ?? AIM_PITCH_UP_MAX;
 
   // Torso: slight walk lean; turns right into the shot.
   u.upper.rotation.set(0.03 * w, TORSO_TURN * b + 0.05 * sway * (1 - 0.5 * b), 0);
@@ -277,8 +291,8 @@ export function poseUpper(
   const yawA = Math.atan2(dA.x, dA.z);
   const pitchA = THREE.MathUtils.clamp(
     Math.atan2(dA.y, Math.hypot(dA.x, dA.z)),
-    -AIM_PITCH_MAX,
-    AIM_PITCH_UP_MAX,
+    pitchMin,
+    pitchMax,
   );
   const fAim = new THREE.Vector3(
     Math.sin(yawA) * Math.cos(pitchA),

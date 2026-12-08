@@ -9,7 +9,14 @@ import {
 import { buildKnife } from '../models/weapons/knife.ts';
 import { displayHeldFirearm, selectWorldPistolMuzzle } from '../models/weapons/firearms.ts';
 import type { FiringHand } from '../weapons/types.ts';
-import { animateWalk, poseUpper, triggerShotFx, type EnemyUserData } from '../systems/enemy-ai.ts';
+import {
+  animateWalk,
+  poseUpper,
+  triggerShotFx,
+  PRONE_BODY_ANGLE,
+  PRONE_BODY_LIFT,
+  type EnemyUserData,
+} from '../systems/enemy-ai.ts';
 import { sounds } from '../audio/sounds.ts';
 import { toListenerSpace } from '../audio/spatial.ts';
 import { TEAM_COLORS } from './protocol.ts';
@@ -462,7 +469,8 @@ export function updateAvatars(dt: number): void {
     const crouchPose = av.crouchBlend * (1 - av.slideBlend);
     const slidePose = av.slideBlend;
     body.scale.y = 1 - av.proneBlend * 0.04;
-    body.rotation.x = av.proneBlend * 1.42;
+    body.rotation.x = av.proneBlend * PRONE_BODY_ANGLE;
+    body.position.y = av.proneBlend * PRONE_BODY_LIFT;
     av.tag.position.y = 2.25 - crouchPose * 0.55 - slidePose * 0.85 - av.proneBlend * 0.95;
     const u = body.userData as EnemyUserData;
     const unarmed = av.lastWeapon === 'unarmed';
@@ -485,8 +493,9 @@ export function updateAvatars(dt: number): void {
     const dist = g.position.distanceTo(camera.position);
     animateWalk(body, dt, av.speed, dist);
 
-    // aim point in the avatar's own frame, along its look pitch
-    const pitch = pose ? pose.pitch : 0;
+    // aim point in the avatar's own frame, along its look pitch. A prone body is
+    // rotated flat, so the local aim pitch includes that rotation.
+    const pitch = (pose ? pose.pitch : 0) + av.proneBlend * PRONE_BODY_ANGLE;
     const aim = new THREE.Vector3(
       0,
       (pose?.prone ? 0.58 : pose?.sliding ? 0.78 : pose?.crouched ? 1.02 : EYE_HEIGHT) +
@@ -494,7 +503,7 @@ export function updateAvatars(dt: number): void {
       AIM_DISTANCE * Math.cos(pitch),
     );
     const knifeReach = holdingKnife ? Math.sin((av.knifeSwing / 0.3) * Math.PI) : undefined;
-    poseUpper(body, dt, aim, knifeReach);
+    poseUpper(body, dt, aim, knifeReach, { aimPitchMin: -1.6, aimPitchMax: 1.6 });
     av.knifeSwing = Math.max(0, av.knifeSwing - dt);
 
     // Keep the crouch squat, then blend into a low seated slide with both legs

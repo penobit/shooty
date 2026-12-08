@@ -67,6 +67,8 @@ vi.mock('../systems/enemy-ai.ts', () => ({
   animateWalk: vi.fn(),
   poseUpper: vi.fn(),
   triggerShotFx: vi.fn(),
+  PRONE_BODY_ANGLE: 1.42,
+  PRONE_BODY_LIFT: 0.3,
 }));
 
 function joint(): THREE.Group {

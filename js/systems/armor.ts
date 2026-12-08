@@ -7,6 +7,7 @@ import { sounds } from '../audio/sounds.ts';
 import { updateHUD, flashMessage } from '../ui/hud.ts';
 import { updateArmorViewmodel, hideArmorViewmodel } from '../models/armor-viewmodel.ts';
 import { setArmorBar, hideArmorBar } from '../ui/armor-bar.ts';
+import { isThirdPerson } from './view-mode.ts';
 
 export interface ArmorPickup {
   mesh: THREE.Object3D;
@@ -128,7 +129,9 @@ function tickArmorUse(dt: number): void {
     const p = getArmorUseProgress();
     // the armor animation only plays between the gun lowering and the gun returning
     const q = (useElapsed - LOWER_IN) / (ARMOR_USE_TIME - LOWER_IN - LOWER_OUT);
-    updateArmorViewmodel(Math.min(1, Math.max(0, q)), q > 0 && q < 1);
+    // First person shows the plate-hand viewmodel; third person animates the body instead.
+    if (isThirdPerson()) hideArmorViewmodel();
+    else updateArmorViewmodel(Math.min(1, Math.max(0, q)), q > 0 && q < 1);
     // sound cues: plate drawn, then slid into the vest
     if (q > 0.02 && !cue.draw) {
       cue.draw = true;

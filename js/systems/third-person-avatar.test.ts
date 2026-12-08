@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
     },
   },
   equipped: vi.fn<() => 'ar' | 'knife' | null>(() => 'ar'),
+  armorProgress: vi.fn(() => 0),
 }));
 
 vi.mock('../core/scene.ts', async () => {
@@ -59,9 +60,15 @@ vi.mock('../models/characters/enemy.ts', async () => {
     muzzleFlash: joint(),
   };
   h.body = body;
-  return { buildEnemyModel: () => body };
+  return { buildEnemyModel: () => body, ARM: { upper: 0.3, fore: 0.3 } };
 });
-vi.mock('./enemy-ai.ts', () => ({ animateWalk: h.animateWalk, poseUpper: h.poseUpper }));
+vi.mock('./enemy-ai.ts', () => ({
+  animateWalk: h.animateWalk,
+  poseUpper: h.poseUpper,
+  PRONE_BODY_ANGLE: 1.42,
+  PRONE_BODY_LIFT: 0.3,
+}));
+vi.mock('./armor.ts', () => ({ getArmorUseProgress: h.armorProgress }));
 vi.mock('../models/weapons/firearms.ts', () => ({ displayHeldFirearm: h.displayFirearm }));
 vi.mock('../models/weapons/knife.ts', async () => {
   const THREE = await import('three');
@@ -87,6 +94,7 @@ describe('local third-person avatar', () => {
     h.game.weapon.recoil = 0;
     h.game.weapon.knifeAttack = null;
     h.equipped.mockReturnValue('ar');
+    h.armorProgress.mockReturnValue(0);
     player.pos.set(2, 1.6, 3);
     player.yaw = 1.2;
     player.pitch = 0;
@@ -122,5 +130,16 @@ describe('local third-person avatar', () => {
 
     setMatchCameraMode('fpp');
     expect(group.visible).toBe(false);
+  });
+
+  it('shows the plate and moves the arms during armor use', () => {
+    setMatchCameraMode('tpp');
+    updateThirdPersonAvatar(0.1, false, false);
+    h.armorProgress.mockReturnValue(0.3);
+    updateThirdPersonAvatar(0.5, false, false);
+
+    const upper = body().userData.upper as THREE.Group;
+    expect(upper.children).toHaveLength(1);
+    expect(upper.children[0]?.visible).toBe(true);
   });
 });
