@@ -129,7 +129,7 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
   }
 
   const allTargets = getImpactTargets(enemyMeshes);
-  const remoteDamage = new Map<string, number>();
+  const remoteDamage = new Map<string, { damage: number; headshot: boolean }>();
   const localDamage = new Map<
     THREE.Group,
     {
@@ -162,7 +162,16 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
     const zone = (hit.object.userData.zone as HitZone | undefined) ?? 'torso';
     const damage = melee?.damage ?? zoneDamage(weapon, zone);
     const playerId = hit.object.userData.playerId as string | undefined;
-    if (mp && playerId) remoteDamage.set(playerId, (remoteDamage.get(playerId) ?? 0) + damage);
+    if (mp && playerId) {
+      const previous = remoteDamage.get(playerId);
+      const headshot = !melee && zone === 'head';
+      if (previous) {
+        previous.damage += damage;
+        previous.headshot ||= headshot;
+      } else {
+        remoteDamage.set(playerId, { damage, headshot });
+      }
+    }
     const enemy = mp ? undefined : (hit.object.userData.enemyRef as THREE.Group | undefined);
     if (enemy) {
       const previous = localDamage.get(enemy);
@@ -181,7 +190,7 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
     }
     spawnImpact(hit.point, hit.face ? hit.face.normal : direction.clone().negate());
   }
-  for (const [id, damage] of remoteDamage) mpRegisterHit(id, damage);
+  for (const [id, hit] of remoteDamage) mpRegisterHit(id, hit.damage, hit.headshot);
   for (const [enemy, hit] of localDamage) {
     const eu = enemy.userData as EnemyUserData;
     if (eu.dead) continue;

@@ -167,8 +167,18 @@ describe('shooting', () => {
     f.ray.mockReturnValue({ object: target, point: new Vector3(), face: null });
     shoot();
     expect(f.mpShot).toHaveBeenCalledOnce();
-    expect(f.mpHit).toHaveBeenCalledWith('remote', 40);
+    expect(f.mpHit).toHaveBeenCalledWith('remote', 40, false);
     expect(f.alertNear).not.toHaveBeenCalled();
+  });
+
+  it('reports multiplayer headshots so the hit marker can show them', () => {
+    game.mode = 'mp';
+    const target = new Mesh(new SphereGeometry(), new MeshBasicMaterial());
+    target.userData.playerId = 'remote';
+    target.userData.zone = 'head';
+    f.ray.mockReturnValue({ object: target, point: new Vector3(), face: null });
+    shoot();
+    expect(f.mpHit).toHaveBeenCalledWith('remote', 40, true);
   });
 
   it('auto-reloads bolt actions on the last round and cycles after other shots', () => {

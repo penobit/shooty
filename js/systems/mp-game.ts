@@ -75,6 +75,7 @@ let overlay: HTMLElement | null = null;
 let weaponRevision = 0;
 let weaponRequestAt = -Infinity;
 let lastAutoTargetId: number | null = null;
+const lastHitHeadshots = new Map<string, boolean>();
 const aimDirection = new THREE.Vector3();
 
 // ---------------------------------------------------------------- queries used by other systems
@@ -153,12 +154,14 @@ export function mpReportShot(
 
 // A bullet struck avatar `playerId`. Teammates take nothing (no marker, no message): the host is
 // authoritative, so we only report the damage and wait for the 'damage' event.
-export function mpRegisterHit(playerId: string, damage: number): void {
+export function mpRegisterHit(playerId: string, damage: number, headshot = false): void {
   if (!session) return;
   const team = getAvatarTeam(playerId);
   if (team === undefined || team === myTeam) return;
+  lastHitHeadshots.set(playerId, headshot);
   session.sendHit(playerId, damage);
-  showHitMarker(false);
+  if (headshot) showHitMarker(false, true);
+  else showHitMarker(false);
   sounds.hit();
 }
 
@@ -356,6 +359,8 @@ function bind(s: Session): void {
     s.on('kill', (m) => {
       game.mpScores = [m.scores[0], m.scores[1]];
       emit('mp:kill', m);
+      const headshot = lastHitHeadshots.get(m.victim) === true;
+      lastHitHeadshots.delete(m.victim);
       if (m.victim === s.myId) {
         setDead();
       } else {
@@ -364,7 +369,8 @@ function bind(s: Session): void {
       if (m.killer === s.myId && m.victim !== s.myId) {
         sounds.kill();
         game.score++;
-        showHitMarker(true);
+        if (headshot) showHitMarker(true, true);
+        else showHitMarker(true);
       }
       updateHUD();
     }),
@@ -439,6 +445,7 @@ export function startMultiplayerMatch(s: Session): void {
   weaponRevision = 0;
   weaponRequestAt = -Infinity;
   lastAutoTargetId = null;
+  lastHitHeadshots.clear();
 
   const me = s.lobby.players.find((p) => p.id === s.myId);
   myTeam = me ? me.team : 0;
@@ -472,6 +479,7 @@ export function stopMultiplayerMatch(): void {
   hideDeathOverlay();
   resetDeathCam();
   dead = false;
+  lastHitHeadshots.clear();
   if (game.mode === 'mp' && session) freezeWorld();
   session = null;
 }

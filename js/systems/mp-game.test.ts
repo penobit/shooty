@@ -755,6 +755,9 @@ describe('shots and hits', () => {
     expect(f.sendHit).toHaveBeenCalledWith('foe', 25);
     expect(f.showHitMarker).toHaveBeenCalledWith(false);
     expect(f.hit).toHaveBeenCalledOnce();
+
+    mpRegisterHit('foe', 25, true);
+    expect(f.showHitMarker).toHaveBeenLastCalledWith(false, true);
   });
 });
 
@@ -867,6 +870,17 @@ describe('kill, death and respawn events', () => {
     expect(f.setAvatarDead).toHaveBeenLastCalledWith('mate', true);
     expect(f.kill).not.toHaveBeenCalled();
     expect(game.score).toBe(3);
+  });
+
+  it('shows a headshot marker for a multiplayer headshot kill', () => {
+    const fake = begin();
+    f.getAvatarTeam.mockReturnValue(1);
+    f.showHitMarker.mockClear();
+
+    mpRegisterHit('foe', 100, true);
+    fake.emit('kill', { victim: 'foe', killer: 'me', scores: [1, 0] });
+
+    expect(f.showHitMarker).toHaveBeenLastCalledWith(true, true);
   });
 
   it('handles a self-kill without awarding a kill', () => {
