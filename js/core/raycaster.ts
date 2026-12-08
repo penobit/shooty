@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mapColliders } from '../world/map';
+import { mapColliders } from '../world/map.ts';
 
 export const raycaster: THREE.Raycaster = new THREE.Raycaster();
 

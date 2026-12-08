@@ -1,25 +1,25 @@
 import * as THREE from 'three';
-import { camera } from '../core/scene';
-import { raycaster } from '../core/raycaster';
-import { player } from '../entities/player';
-import { enemies, spawnEnemies } from '../entities/enemies';
-import { game } from '../state';
-import { sounds } from '../audio/sounds';
-import { toListenerSpace } from '../audio/spatial';
-import { ENEMY_STEP_RANGE } from '../audio/footsteps';
-import { updateHUD, dmgFlashEl, showDamageDirection } from '../ui/hud';
-import { collidesWithWall, getGroundHeight } from '../world/collision';
-import { getMapHalf, mapColliders } from '../world/map';
-import { blocksCharacterMove, type CharacterBody } from '../world/character-collision';
-import { endGame } from './game-flow';
-import { killEnemy } from './corpses';
-import { solveArm, lookQuat } from './enemy-rig';
-import { WEAPONS } from '../weapons/definitions';
-import type { FirearmKey } from '../weapons/catalog';
-import { selectWorldPistolMuzzle } from '../models/weapons/firearms';
-import { getDualPistolHand } from '../weapons/inventory';
+import { camera } from '../core/scene.ts';
+import { raycaster } from '../core/raycaster.ts';
+import { player } from '../entities/player.ts';
+import { enemies, spawnEnemies } from '../entities/enemies.ts';
+import { game } from '../state.ts';
+import { sounds } from '../audio/sounds.ts';
+import { toListenerSpace } from '../audio/spatial.ts';
+import { ENEMY_STEP_RANGE } from '../audio/footsteps.ts';
+import { updateHUD, dmgFlashEl, showDamageDirection } from '../ui/hud.ts';
+import { collidesWithWall, getGroundHeight } from '../world/collision.ts';
+import { getMapHalf, mapColliders } from '../world/map.ts';
+import { blocksCharacterMove, type CharacterBody } from '../world/character-collision.ts';
+import { endGame } from './game-flow.ts';
+import { killEnemy } from './corpses.ts';
+import { solveArm, lookQuat } from './enemy-rig.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
+import type { FirearmKey } from '../weapons/catalog.ts';
+import { selectWorldPistolMuzzle } from '../models/weapons/firearms.ts';
+import { getDualPistolHand } from '../weapons/inventory.ts';
 
-import { setEnemyHitFlash, LEG, ARM } from '../models/characters/enemy';
+import { setEnemyHitFlash, LEG, ARM } from '../models/characters/enemy.ts';
 
 // Eye lenses on the goggles (userData.eyes)
 export type EnemyEye = THREE.Mesh<

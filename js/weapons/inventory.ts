@@ -1,5 +1,5 @@
-import { FIREARM_CATALOG, type FirearmKey } from './catalog';
-import type { FiringHand } from './types';
+import { FIREARM_CATALOG, type FirearmKey } from './catalog.ts';
+import type { FiringHand } from './types.ts';
 
 export type WeaponSlot = 0 | 1;
 export type WeaponSlots = [FirearmKey | null, FirearmKey | null];

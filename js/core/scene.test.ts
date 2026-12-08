@@ -6,7 +6,7 @@ const setup = vi.hoisted(() => ({
   setSize: vi.fn(),
   dispose: vi.fn(),
 }));
-vi.mock('../settings/quality', () => ({
+vi.mock('../settings/quality.ts', () => ({
   getQuality: () => ({ antialias: true }),
   registerRenderTargets: setup.register,
 }));
@@ -35,7 +35,7 @@ describe('core scene setup', () => {
     vi.stubGlobal('innerWidth', 1200);
     vi.stubGlobal('innerHeight', 800);
     vi.stubGlobal('document', { body: { appendChild: setup.append } });
-    const { camera, scene, renderer, SUN_DIR, FOG_COLOR } = await import('./scene');
+    const { camera, scene, renderer, SUN_DIR, FOG_COLOR } = await import('./scene.ts');
     expect(camera.aspect).toBe(1.5);
     expect(scene.fog).toBeDefined();
     expect(scene.background).toBeNull();

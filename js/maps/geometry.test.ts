@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { border, lowWall } from './geometry';
+import { border, lowWall } from './geometry.ts';
 
 describe('map geometry helpers', () => {
   it('creates a four-sided border centered on the origin', () => {

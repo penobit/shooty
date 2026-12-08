@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { lanPlugin } from './server/lan-server';
+import { lanPlugin } from './server/lan-server.ts';
 
 export default defineConfig({
   plugins: [lanPlugin()],

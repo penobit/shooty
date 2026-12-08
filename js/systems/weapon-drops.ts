@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { camera, scene } from '../core/scene';
-import { player } from '../entities/player';
-import { getWorldFirearmModel } from '../models/weapons/firearms';
-import { game, getEquippedWeapon } from '../state';
-import { WEAPONS } from '../weapons/definitions';
-import type { FirearmKey } from '../weapons/types';
+import { camera, scene } from '../core/scene.ts';
+import { player } from '../entities/player.ts';
+import { getWorldFirearmModel } from '../models/weapons/firearms.ts';
+import { game, getEquippedWeapon } from '../state.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
+import type { FirearmKey } from '../weapons/types.ts';
 import {
   getWeaponSlot,
   WEAPON_INTERACT_RANGE,
@@ -12,10 +12,10 @@ import {
   WEAPON_WALKOVER_RADIUS,
   type DroppedWeapon,
   type WeaponSlots,
-} from '../weapons/inventory';
-import { collidesWithWall, getGroundHeight } from '../world/collision';
-import { getMapHalf, mapColliders } from '../world/map';
-import { applyWeaponInventory } from './weapon-actions';
+} from '../weapons/inventory.ts';
+import { collidesWithWall, getGroundHeight } from '../world/collision.ts';
+import { getMapHalf, mapColliders } from '../world/map.ts';
+import { applyWeaponInventory } from './weapon-actions.ts';
 
 type DropPosition = Pick<DroppedWeapon, 'x' | 'y' | 'z' | 'yaw'>;
 

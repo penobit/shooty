@@ -1,15 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const world = vi.hoisted(() => ({ wall: false, platform: false, ramp: false, pit: false }));
-vi.mock('./collision', () => ({ collidesWithWall: () => world.wall }));
-vi.mock('./map', () => ({
+vi.mock('./collision.ts', () => ({ collidesWithWall: () => world.wall }));
+vi.mock('./map.ts', () => ({
   getMapHalf: () => 10,
   onPlatform: () => world.platform,
   onRamp: () => world.ramp,
   inPit: () => world.pit,
 }));
 
-import { findRandomSpawn } from './spawn';
+import { findRandomSpawn } from './spawn.ts';
 
 beforeEach(() => Object.assign(world, { wall: false, platform: false, ramp: false, pit: false }));
 

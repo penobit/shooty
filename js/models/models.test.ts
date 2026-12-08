@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../core/scene', () => ({
+vi.mock('../core/scene.ts', () => ({
   camera: new THREE.PerspectiveCamera(),
   scene: new THREE.Scene(),
 }));
-vi.mock('../audio/audio', () => ({ playTone: vi.fn(), playNoise: vi.fn(), playGunshot: vi.fn() }));
+vi.mock('../audio/audio.ts', () => ({ playTone: vi.fn(), playNoise: vi.fn(), playGunshot: vi.fn() }));
 
 beforeAll(() => {
   vi.stubGlobal('document', {
@@ -30,8 +30,8 @@ beforeAll(() => {
 
 describe('model construction and lifecycle', () => {
   it('creates a centered ballistic plate and two articulated hands', async () => {
-    const { plateShape, makePlateGeometry } = await import('./armor-plate');
-    const { buildWeaponPalm, addHands } = await import('./hands');
+    const { plateShape, makePlateGeometry } = await import('./armor-plate.ts');
+    const { buildWeaponPalm, addHands } = await import('./hands.ts');
     const mat = new THREE.MeshBasicMaterial();
     expect(plateShape(1, 2).getPoints().length).toBeGreaterThan(5);
     const plate = makePlateGeometry(0.5, 0.7, 0.03);
@@ -54,7 +54,7 @@ describe('model construction and lifecycle', () => {
   });
 
   it('builds weapon parts with independent magazine materials', async () => {
-    const { box, flashHider, buildMag, triggerGuard } = await import('./weapons/parts');
+    const { box, flashHider, buildMag, triggerGuard } = await import('./weapons/parts.ts');
     const mat = new THREE.MeshStandardMaterial();
     expect(box(1, 2, 3, mat).geometry).toBeInstanceOf(THREE.BoxGeometry);
     expect(flashHider(0.1, 0.2, mat, mat, 5).children).toHaveLength(6);
@@ -65,8 +65,8 @@ describe('model construction and lifecycle', () => {
   });
 
   it('caches weapon textures and shares enemy textures across independent materials', async () => {
-    const { getWeaponMaterials } = await import('./weapons/weapon-materials');
-    const { createEnemyMaterials } = await import('./shared/materials');
+    const { getWeaponMaterials } = await import('./weapons/weapon-materials.ts');
+    const { createEnemyMaterials } = await import('./shared/materials.ts');
     const weapons = getWeaponMaterials();
     expect(getWeaponMaterials()).toBe(weapons);
     expect(weapons.steel.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
@@ -77,14 +77,14 @@ describe('model construction and lifecycle', () => {
   });
 
   it('builds all firearm silhouettes in view and world forms', async () => {
-    const { FIREARM_CATALOG } = await import('../weapons/catalog');
+    const { FIREARM_CATALOG } = await import('../weapons/catalog.ts');
     const {
       buildFirearmModel,
       getWorldFirearmModel,
       getDualPistols,
       displayHeldFirearm,
       selectWorldPistolMuzzle,
-    } = await import('./weapons/firearms');
+    } = await import('./weapons/firearms.ts');
     for (const key of Object.keys(FIREARM_CATALOG) as Array<keyof typeof FIREARM_CATALOG>) {
       const view = buildFirearmModel(key, true);
       const world = buildFirearmModel(key, false);
@@ -125,11 +125,11 @@ describe('model construction and lifecycle', () => {
 
   it('constructs each named weapon and poses the knife hands', async () => {
     const builders = await Promise.all([
-      import('./weapons/assault/m4a1'),
-      import('./weapons/pistols/deset-eagle'),
-      import('./weapons/smg/mp5'),
-      import('./weapons/snipe/awp'),
-      import('./weapons/knife'),
+      import('./weapons/assault/m4a1.ts'),
+      import('./weapons/pistols/deset-eagle.ts'),
+      import('./weapons/smg/mp5.ts'),
+      import('./weapons/snipe/awp.ts'),
+      import('./weapons/knife.ts'),
     ]);
     for (const vm of [true, false]) {
       expect(builders[0].buildAR(vm).children.length).toBeGreaterThan(0);
@@ -146,7 +146,7 @@ describe('model construction and lifecycle', () => {
 
   it('builds, flashes, and disposes an enemy rig', async () => {
     const { buildEnemyModel, getEnemyRenderResources, setEnemyHitFlash, disposeEnemyModel } =
-      await import('./characters/enemy');
+      await import('./characters/enemy.ts');
     const enemy = buildEnemyModel();
     const resources = getEnemyRenderResources(enemy);
     expect(resources.geometries.size).toBeGreaterThan(0);
@@ -169,9 +169,9 @@ describe('model construction and lifecycle', () => {
   });
 
   it('animates armor, slide legs, and the active weapon mount', async () => {
-    const { camera } = await import('../core/scene');
-    const { player } = await import('../entities/player');
-    const armor = await import('./armor-viewmodel');
+    const { camera } = await import('../core/scene.ts');
+    const { player } = await import('../entities/player.ts');
+    const armor = await import('./armor-viewmodel.ts');
     armor.updateArmorViewmodel(0);
     armor.updateArmorViewmodel(0.5);
     const degenerateDirection = vi
@@ -182,7 +182,7 @@ describe('model construction and lifecycle', () => {
     armor.updateArmorViewmodel(0.8);
     armor.updateArmorViewmodel(1, false);
     armor.hideArmorViewmodel();
-    const legs = await import('./slide-legs');
+    const legs = await import('./slide-legs.ts');
     player.sliding = true;
     expect(legs.updateSlideLegs(0.2)).toBeGreaterThan(0);
     player.sliding = false;
@@ -190,7 +190,7 @@ describe('model construction and lifecycle', () => {
     legs.hideSlideLegs();
     expect(legs.updateSlideLegs(0.2)).toBe(0);
     expect(camera.children.length).toBeGreaterThan(0);
-    const vm = await import('./weapons/viewmodel');
+    const vm = await import('./weapons/viewmodel.ts');
     vm.updateWeaponHand(0.1);
     vm.setActiveWeaponModel('knife');
     const missingCache = vi.spyOn(Map.prototype, 'get').mockReturnValueOnce(undefined);

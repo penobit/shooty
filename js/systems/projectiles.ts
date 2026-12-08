@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
-import { scene } from '../core/scene';
-import { impacts } from '../entities/impacts';
+import { scene } from '../core/scene.ts';
+import { impacts } from '../entities/impacts.ts';
 
 // Enemy and player shots are hitscan, so the only per-frame effect left is the impact spark fade.
 export function updateImpacts(dt: number): void {

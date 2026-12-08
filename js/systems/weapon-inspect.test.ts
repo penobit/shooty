@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Euler, Vector3 } from 'three';
 
 const deps = vi.hoisted(() => ({ ads: vi.fn(() => 0), armor: vi.fn(() => false) }));
-vi.mock('../state', () => ({
+vi.mock('../state.ts', () => ({
   game: {
     started: true,
     gameOver: false,
@@ -18,14 +18,14 @@ vi.mock('../state', () => ({
   },
   getEquippedWeapon: () => 'ar',
 }));
-vi.mock('./input', () => ({
+vi.mock('./input.ts', () => ({
   input: { pointerLocked: true, mouseDown: false, secondaryDown: false, adsHeld: false },
 }));
-vi.mock('./ads', () => ({ getAds: deps.ads }));
-vi.mock('./armor', () => ({ isUsingArmor: deps.armor }));
-import { game } from '../state';
-import { input } from './input';
-import { applyWeaponInspect, cancelWeaponInspect, startWeaponInspect } from './weapon-inspect';
+vi.mock('./ads.ts', () => ({ getAds: deps.ads }));
+vi.mock('./armor.ts', () => ({ isUsingArmor: deps.armor }));
+import { game } from '../state.ts';
+import { input } from './input.ts';
+import { applyWeaponInspect, cancelWeaponInspect, startWeaponInspect } from './weapon-inspect.ts';
 
 describe('weapon inspection', () => {
   beforeEach(() => {

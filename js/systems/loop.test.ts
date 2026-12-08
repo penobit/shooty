@@ -9,12 +9,12 @@ const f = vi.hoisted(() => ({
   raf: vi.fn(),
   now: vi.fn(() => 0),
 }));
-vi.mock('../core/scene', () => ({
+vi.mock('../core/scene.ts', () => ({
   scene: {},
   camera: { aspect: 1, updateProjectionMatrix: f.projection },
   renderer: { render: f.render, setSize: f.setSize },
 }));
-vi.mock('./update', () => ({ update: f.update }));
+vi.mock('./update.ts', () => ({ update: f.update }));
 vi.mock('three', async (importOriginal) => {
   const actual = await importOriginal<typeof import('three')>();
   return {
@@ -26,8 +26,8 @@ vi.mock('three', async (importOriginal) => {
     },
   };
 });
-import { camera } from '../core/scene';
-import { animate } from './loop';
+import { camera } from '../core/scene.ts';
+import { animate } from './loop.ts';
 
 describe('render loop', () => {
   beforeEach(() => {

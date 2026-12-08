@@ -1,7 +1,7 @@
-import './hud';
-import './ping-feed';
-import './scope';
-import './menu';
-import './fps-counter';
-import '../armor-bar';
-import '../minimap';
+import './hud.ts';
+import './ping-feed.ts';
+import './scope.ts';
+import './menu.ts';
+import './fps-counter.ts';
+import '../armor-bar.ts';
+import '../minimap.ts';

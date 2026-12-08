@@ -1,7 +1,7 @@
-import { getEquippedWeapon, game } from '../state';
-import { getAds } from './ads';
-import { isUsingArmor } from './armor';
-import { input } from './input';
+import { getEquippedWeapon, game } from '../state.ts';
+import { getAds } from './ads.ts';
+import { isUsingArmor } from './armor.ts';
+import { input } from './input.ts';
 import type { Euler, Vector3 } from 'three';
 
 const INSPECT_DURATION = 2.45;

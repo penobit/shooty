@@ -2,16 +2,16 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 
 const fixtures = vi.hoisted(() => ({ register: vi.fn() }));
-vi.mock('../world/map', () => ({ mapColliders: [new THREE.Object3D()] }));
-vi.mock('./scene', () => ({
+vi.mock('../world/map.ts', () => ({ mapColliders: [new THREE.Object3D()] }));
+vi.mock('./scene.ts', () => ({
   scene: new THREE.Scene(),
   SUN_DIR: new THREE.Vector3(1, 1, 1).normalize(),
 }));
-vi.mock('../settings/quality', () => ({ registerRenderTargets: fixtures.register }));
+vi.mock('../settings/quality.ts', () => ({ registerRenderTargets: fixtures.register }));
 
 describe('core raycasting and lighting', () => {
   it('combines actors with map colliders and chooses the nearest in-range hit', async () => {
-    const { getImpactTargets, castImpactRay, raycaster } = await import('./raycaster');
+    const { getImpactTargets, castImpactRay, raycaster } = await import('./raycaster.ts');
     const near = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
       new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
@@ -35,8 +35,8 @@ describe('core raycasting and lighting', () => {
   });
 
   it('positions practical lights around the configured arena', async () => {
-    const { scene } = await import('./scene');
-    const { LAMPS, setLampRing } = await import('./lighting');
+    const { scene } = await import('./scene.ts');
+    const { LAMPS, setLampRing } = await import('./lighting.ts');
     expect(fixtures.register).toHaveBeenCalledOnce();
     setLampRing(30);
     expect(LAMPS[0]!.mount).toEqual([-28.95, 2.9, 0]);

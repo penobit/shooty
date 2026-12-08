@@ -1,19 +1,19 @@
 // @vitest-environment jsdom
 import { EventEmitter } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { LobbyState, PoseState, RoomConfig, WeaponPose } from './protocol';
-import { createRoom, joinRoom } from './session';
-import type { Host } from './host';
-import { NetError } from './transport';
-import { findRandomSpawn } from '../world/spawn';
+import type { LobbyState, PoseState, RoomConfig, WeaponPose } from './protocol.ts';
+import { createRoom, joinRoom } from './session.ts';
+import type { Host } from './host.ts';
+import { NetError } from './transport.ts';
+import { findRandomSpawn } from '../world/spawn.ts';
 import {
   getWeaponDropPositionAt,
   hasWeaponDropLineOfSight,
   pointsAtWeaponDrop,
-} from '../systems/weapon-drops';
+} from '../systems/weapon-drops.ts';
 
-vi.mock('../world/spawn', () => ({ findRandomSpawn: vi.fn(() => ({ x: 1, y: 0, z: 2, yaw: 0 })) }));
-vi.mock('../systems/weapon-drops', () => ({
+vi.mock('../world/spawn.ts', () => ({ findRandomSpawn: vi.fn(() => ({ x: 1, y: 0, z: 2, yaw: 0 })) }));
+vi.mock('../systems/weapon-drops.ts', () => ({
   getWeaponDropPositionAt: vi.fn(() => ({ x: 0, y: 0, z: 0, yaw: 0 })),
   hasWeaponDropLineOfSight: vi.fn(() => true),
   pointsAtWeaponDrop: vi.fn(() => true),
@@ -42,7 +42,7 @@ const fake = vi.hoisted(() => ({
   errors: [] as unknown[],
 }));
 
-vi.mock('./transport', () => ({
+vi.mock('./transport.ts', () => ({
   createPeer: vi.fn(() => fake.peer),
   waitPeerOpen: vi.fn(async () => {
     if (fake.errors.length) throw fake.errors.shift();

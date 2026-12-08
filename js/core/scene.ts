@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getQuality, registerRenderTargets } from '../settings/quality';
+import { getQuality, registerRenderTargets } from '../settings/quality.ts';
 
 // Sun direction (shared with lighting.js so shadows and sky glow agree).
 export const SUN_DIR = new THREE.Vector3(20, 40, 15).normalize();

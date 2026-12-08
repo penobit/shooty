@@ -5,19 +5,19 @@ import { PerspectiveCamera, Vector3 } from 'three';
 const deps = vi.hoisted(() => ({
   scope: vi.fn(),
 }));
-vi.mock('../core/scene', () => ({ camera: new PerspectiveCamera() }));
-vi.mock('../models/weapons/viewmodel', () => ({ gunGroup: { visible: true } }));
-vi.mock('../ui/scope', () => ({ updateScope: deps.scope }));
+vi.mock('../core/scene.ts', () => ({ camera: new PerspectiveCamera() }));
+vi.mock('../models/weapons/viewmodel.ts', () => ({ gunGroup: { visible: true } }));
+vi.mock('../ui/scope.ts', () => ({ updateScope: deps.scope }));
 
-import { camera } from '../core/scene';
-import { gunGroup } from '../models/weapons/viewmodel';
+import { camera } from '../core/scene.ts';
+import { gunGroup } from '../models/weapons/viewmodel.ts';
 import {
   isDeathCamActive,
   isDeathCamComplete,
   resetDeathCam,
   startDeathCam,
   updateDeathCam,
-} from './death-cam';
+} from './death-cam.ts';
 
 describe('death camera', () => {
   beforeEach(() => {

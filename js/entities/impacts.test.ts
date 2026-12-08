@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-vi.mock('../core/scene', () => ({ scene: new THREE.Scene() }));
-import { scene } from '../core/scene';
-import { clearImpacts, impacts, spawnImpact } from './impacts';
+vi.mock('../core/scene.ts', () => ({ scene: new THREE.Scene() }));
+import { scene } from '../core/scene.ts';
+import { clearImpacts, impacts, spawnImpact } from './impacts.ts';
 
 afterEach(clearImpacts);
 

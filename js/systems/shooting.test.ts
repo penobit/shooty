@@ -26,13 +26,13 @@ const f = vi.hoisted(() => ({
   weapon: vi.fn<() => 'ar' | 'knife' | 'elites'>(() => 'ar'),
   dual: vi.fn<() => unknown>(() => undefined),
 }));
-vi.mock('../core/scene', () => ({ camera: new PerspectiveCamera() }));
-vi.mock('../core/raycaster', () => ({ castImpactRay: f.ray, getImpactTargets: f.targets }));
-vi.mock('../entities/player', () => ({ player: { pitch: 0, yaw: 0 } }));
-vi.mock('./corpses', () => ({ killEnemy: f.kill }));
-vi.mock('../entities/enemies', () => ({ enemies: [], spawnEnemies: f.spawn }));
-vi.mock('../entities/impacts', () => ({ spawnImpact: f.impact }));
-vi.mock('../state', () => ({
+vi.mock('../core/scene.ts', () => ({ camera: new PerspectiveCamera() }));
+vi.mock('../core/raycaster.ts', () => ({ castImpactRay: f.ray, getImpactTargets: f.targets }));
+vi.mock('../entities/player.ts', () => ({ player: { pitch: 0, yaw: 0 } }));
+vi.mock('./corpses.ts', () => ({ killEnemy: f.kill }));
+vi.mock('../entities/enemies.ts', () => ({ enemies: [], spawnEnemies: f.spawn }));
+vi.mock('../entities/impacts.ts', () => ({ spawnImpact: f.impact }));
+vi.mock('../state.ts', () => ({
   game: {
     gameOver: false,
     mode: 'solo',
@@ -52,7 +52,7 @@ vi.mock('../state', () => ({
   },
   getEquippedWeapon: () => f.weapon(),
 }));
-vi.mock('../weapons/definitions', () => ({
+vi.mock('../weapons/definitions.ts', () => ({
   WEAPONS: {
     ar: {
       fireRate: 0.1,
@@ -78,26 +78,26 @@ vi.mock('../weapons/definitions', () => ({
   },
   zoneDamage: () => 40,
 }));
-vi.mock('../audio/sounds', () => ({ sounds: { empty: f.empty, hit: f.hit, kill: f.killSound } }));
-vi.mock('../ui/hud', () => ({ updateHUD: f.hud, showHitMarker: f.marker }));
-vi.mock('../models/weapons/viewmodel', () => ({ gunGroup: { userData: {} } }));
-vi.mock('../models/weapons/firearms', () => ({ getDualPistols: f.dual }));
-vi.mock('./armor', () => ({ registerKill: f.register, isUsingArmor: f.armor }));
-vi.mock('./recoil', () => ({
+vi.mock('../audio/sounds.ts', () => ({ sounds: { empty: f.empty, hit: f.hit, kill: f.killSound } }));
+vi.mock('../ui/hud.ts', () => ({ updateHUD: f.hud, showHitMarker: f.marker }));
+vi.mock('../models/weapons/viewmodel.ts', () => ({ gunGroup: { userData: {} } }));
+vi.mock('../models/weapons/firearms.ts', () => ({ getDualPistols: f.dual }));
+vi.mock('./armor.ts', () => ({ registerKill: f.register, isUsingArmor: f.armor }));
+vi.mock('./recoil.ts', () => ({
   recordShot: f.record,
   getViewAngles: () => ({ pitch: 0, yaw: 0 }),
   getSpreadScale: () => 1,
 }));
-vi.mock('./ads', () => ({ getAds: () => 0, lerp: (a: number) => a }));
-vi.mock('./enemy-ai', () => ({ alertEnemy: f.alert, alertEnemiesNear: f.alertNear }));
-vi.mock('../net/remote-players', () => ({ getAvatarHitMeshes: () => [] }));
-vi.mock('./mp-game', () => ({ mpReportShot: f.mpShot, mpRegisterHit: f.mpHit }));
-vi.mock('./weapon-actions', () => ({ startReload: f.reload }));
-import { enemies } from '../entities/enemies';
-import { game } from '../state';
-import { WEAPONS } from '../weapons/definitions';
-import { gunGroup } from '../models/weapons/viewmodel';
-import { shoot } from './shooting';
+vi.mock('./ads.ts', () => ({ getAds: () => 0, lerp: (a: number) => a }));
+vi.mock('./enemy-ai.ts', () => ({ alertEnemy: f.alert, alertEnemiesNear: f.alertNear }));
+vi.mock('../net/remote-players.ts', () => ({ getAvatarHitMeshes: () => [] }));
+vi.mock('./mp-game.ts', () => ({ mpReportShot: f.mpShot, mpRegisterHit: f.mpHit }));
+vi.mock('./weapon-actions.ts', () => ({ startReload: f.reload }));
+import { enemies } from '../entities/enemies.ts';
+import { game } from '../state.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
+import { gunGroup } from '../models/weapons/viewmodel.ts';
+import { shoot } from './shooting.ts';
 
 describe('shooting', () => {
   beforeEach(() => {

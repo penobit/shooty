@@ -1,5 +1,5 @@
 // The arena chosen in the menus. Persisted so the same map is offered next time.
-import { DEFAULT_MAP, isMapKey, type MapKey } from './definitions';
+import { DEFAULT_MAP, isMapKey, type MapKey } from './definitions.ts';
 
 const MAP_KEY = 'fps.map';
 

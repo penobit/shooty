@@ -1,13 +1,13 @@
-import './ui/components';
-import './core/lighting';
-import './world/map';
-import './models/weapons/viewmodel';
-import './systems/input';
-import './ui/hud';
-import { showMenu } from './ui/hud';
-import { prefetchMultiplayer } from './ui/multiplayer-loader';
-import { prefetchBuyMenu } from './ui/buy-menu';
-import { animate } from './systems/loop';
+import './ui/components/index.ts';
+import './core/lighting.ts';
+import './world/map.ts';
+import './models/weapons/viewmodel.ts';
+import './systems/input.ts';
+import './ui/hud.ts';
+import { showMenu } from './ui/hud.ts';
+import { prefetchMultiplayer } from './ui/multiplayer-loader.ts';
+import { prefetchBuyMenu } from './ui/buy-menu.ts';
+import { animate } from './systems/loop.ts';
 
 showMenu();
 animate();

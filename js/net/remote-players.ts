@@ -1,21 +1,21 @@
 import * as THREE from 'three';
-import { scene, camera } from '../core/scene';
+import { scene, camera } from '../core/scene.ts';
 import {
   buildEnemyModel,
   disposeEnemyModel,
   getEnemyRenderResources,
   setEnemyHitFlash,
-} from '../models/characters/enemy';
-import { buildKnife } from '../models/weapons/knife';
-import { displayHeldFirearm, selectWorldPistolMuzzle } from '../models/weapons/firearms';
-import type { FiringHand } from '../weapons/types';
-import { animateWalk, poseUpper, triggerShotFx, type EnemyUserData } from '../systems/enemy-ai';
-import { sounds } from '../audio/sounds';
-import { toListenerSpace } from '../audio/spatial';
-import { TEAM_COLORS } from './protocol';
-import type { PoseState, TeamId } from './protocol';
-import { getWeaponSprintMultiplier, WEAPONS, type WeaponKey } from '../weapons/definitions';
-import type { CharacterBody } from '../world/character-collision';
+} from '../models/characters/enemy.ts';
+import { buildKnife } from '../models/weapons/knife.ts';
+import { displayHeldFirearm, selectWorldPistolMuzzle } from '../models/weapons/firearms.ts';
+import type { FiringHand } from '../weapons/types.ts';
+import { animateWalk, poseUpper, triggerShotFx, type EnemyUserData } from '../systems/enemy-ai.ts';
+import { sounds } from '../audio/sounds.ts';
+import { toListenerSpace } from '../audio/spatial.ts';
+import { TEAM_COLORS } from './protocol.ts';
+import type { PoseState, TeamId } from './protocol.ts';
+import { getWeaponSprintMultiplier, WEAPONS, type WeaponKey } from '../weapons/definitions.ts';
+import type { CharacterBody } from '../world/character-collision.ts';
 
 // One avatar per remote player. Poses arrive at ~20 Hz and are rendered INTERP_DELAY seconds
 // in the past so there are normally two snapshots to interpolate between.

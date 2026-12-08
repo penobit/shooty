@@ -3,14 +3,14 @@
 // opponents for 2 s after they fire. A reveal outside the map range is pinned to the edge
 // (unless the shot came from too far away).
 
-import { game } from '../state';
-import { player } from '../entities/player';
-import { enemies } from '../entities/enemies';
-import { walls } from '../world/map';
-import { getAvatar, getAvatarList } from '../net/remote-players';
-import { getMyTeam } from '../systems/mp-game';
-import { TEAM_COLORS } from '../net/protocol';
-import { getPings } from '../systems/pings';
+import { game } from '../state.ts';
+import { player } from '../entities/player.ts';
+import { enemies } from '../entities/enemies.ts';
+import { walls } from '../world/map.ts';
+import { getAvatar, getAvatarList } from '../net/remote-players.ts';
+import { getMyTeam } from '../systems/mp-game.ts';
+import { TEAM_COLORS } from '../net/protocol.ts';
+import { getPings } from '../systems/pings.ts';
 
 const SIZE = 160;
 const RANGE = 20; // world units from centre to edge

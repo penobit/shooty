@@ -1,5 +1,5 @@
-import { border } from './geometry';
-import type { MapDefinition, Wall } from './types';
+import { border } from './geometry.ts';
+import type { MapDefinition, Wall } from './types.ts';
 
 // An open courtyard split by low corner cover and a central cross.
 const COURTYARD_INTERIOR: Wall[] = [

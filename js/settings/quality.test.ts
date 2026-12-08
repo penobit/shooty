@@ -2,9 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
-async function freshQualityModule(): Promise<typeof import('./quality')> {
+async function freshQualityModule(): Promise<typeof import('./quality.ts')> {
   vi.resetModules();
-  return import('./quality');
+  return import('./quality.ts');
 }
 
 describe('graphics quality settings', () => {

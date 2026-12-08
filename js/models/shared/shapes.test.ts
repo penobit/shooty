@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { at, ball, cyl, rbox, segment } from './shapes';
+import { at, ball, cyl, rbox, segment } from './shapes.ts';
 
 describe('shared model shapes', () => {
   const material = new THREE.MeshBasicMaterial();

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { scene } from '../core/scene';
-import { ENEMY_COUNT } from '../config/constants';
-import { collidesWithWall } from '../world/collision';
-import { getGroundHeight, getMapSize, inPit, onPlatform, onRamp } from '../world/map';
-import { buildEnemyModel } from '../models/characters/enemy';
-import { player } from './player';
-import { WEAPONS } from '../weapons/definitions';
-import { FIREARM_KEYS, type FirearmKey } from '../weapons/catalog';
-import { displayHeldFirearm } from '../models/weapons/firearms';
+import { scene } from '../core/scene.ts';
+import { ENEMY_COUNT } from '../config/constants.ts';
+import { collidesWithWall } from '../world/collision.ts';
+import { getGroundHeight, getMapSize, inPit, onPlatform, onRamp } from '../world/map.ts';
+import { buildEnemyModel } from '../models/characters/enemy.ts';
+import { player } from './player.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
+import { FIREARM_KEYS, type FirearmKey } from '../weapons/catalog.ts';
+import { displayHeldFirearm } from '../models/weapons/firearms.ts';
 
 export interface SpawnSpot {
   x: number;

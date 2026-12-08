@@ -10,8 +10,8 @@ const f = vi.hoisted(() => ({
   cancelArmor: vi.fn(),
   cancelInspect: vi.fn(),
 }));
-vi.mock('../audio/audio', () => ({ playNoise: vi.fn() }));
-vi.mock('../audio/sounds', () => ({
+vi.mock('../audio/audio.ts', () => ({ playNoise: vi.fn() }));
+vi.mock('../audio/sounds.ts', () => ({
   sounds: new Proxy(
     {},
     {
@@ -20,18 +20,18 @@ vi.mock('../audio/sounds', () => ({
     },
   ),
 }));
-vi.mock('../ui/hud', () => ({ updateHUD: f.hud }));
-vi.mock('../models/weapons/viewmodel', () => ({
+vi.mock('../ui/hud.ts', () => ({ updateHUD: f.hud }));
+vi.mock('../models/weapons/viewmodel.ts', () => ({
   finishWeaponHandSwitch: f.finishHand,
   gunGroup: { visible: true },
   setActiveWeaponModel: f.setModel,
 }));
-vi.mock('./armor', () => ({ isUsingArmor: f.usingArmor, cancelArmorUse: f.cancelArmor }));
-vi.mock('./weapon-inspect', () => ({ cancelWeaponInspect: f.cancelInspect }));
-vi.mock('./input', () => ({ input: { adsHeld: false } }));
-import { game, getEquippedWeapon } from '../state';
-import { input } from './input';
-import { gunGroup } from '../models/weapons/viewmodel';
+vi.mock('./armor.ts', () => ({ isUsingArmor: f.usingArmor, cancelArmorUse: f.cancelArmor }));
+vi.mock('./weapon-inspect.ts', () => ({ cancelWeaponInspect: f.cancelInspect }));
+vi.mock('./input.ts', () => ({ input: { adsHeld: false } }));
+import { game, getEquippedWeapon } from '../state.ts';
+import { input } from './input.ts';
+import { gunGroup } from '../models/weapons/viewmodel.ts';
 import {
   applyWeaponInventory,
   beginBuyWindow,
@@ -41,7 +41,7 @@ import {
   startReload,
   switchWeapon,
   switchWeaponSlot,
-} from './weapon-actions';
+} from './weapon-actions.ts';
 
 describe('weapon actions', () => {
   beforeEach(() => {

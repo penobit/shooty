@@ -1,27 +1,27 @@
-import { player } from '../entities/player';
-import { game, getEquippedWeapon } from '../state';
-import { WEAPONS } from '../weapons/definitions';
-import { switchWeapon, switchWeaponSlot, startReload } from './weapon-actions';
-import { startWeaponInspect, cancelWeaponInspect } from './weapon-inspect';
+import { player } from '../entities/player.ts';
+import { game, getEquippedWeapon } from '../state.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
+import { switchWeapon, switchWeaponSlot, startReload } from './weapon-actions.ts';
+import { startWeaponInspect, cancelWeaponInspect } from './weapon-inspect.ts';
 import {
   getTargetedWeaponDrop,
   handleSoloWeaponDrop,
   handleSoloWeaponInteract,
   updateWeaponPickupPrompt,
-} from './weapon-drops';
+} from './weapon-drops.ts';
 import {
   isLocalDead,
   isMultiplayerWeaponActionPending,
   mpInteractWithDroppedWeapon,
-} from './mp-game';
-import { msgEl, showMenu } from '../ui/hud';
-import { useArmor } from './armor';
-import { camera } from '../core/scene';
-import { getAds, HIP_FOV, supportsAds } from './ads';
-import { hideSlideLegs } from '../models/slide-legs';
-import { toggleWeaponHand } from '../models/weapons/viewmodel';
-import { buyMenu } from '../ui/buy-menu';
-import { pingAtCrosshair } from './pings';
+} from './mp-game.ts';
+import { msgEl, showMenu } from '../ui/hud.ts';
+import { useArmor } from './armor.ts';
+import { camera } from '../core/scene.ts';
+import { getAds, HIP_FOV, supportsAds } from './ads.ts';
+import { hideSlideLegs } from '../models/slide-legs.ts';
+import { toggleWeaponHand } from '../models/weapons/viewmodel.ts';
+import { buyMenu } from '../ui/buy-menu.ts';
+import { pingAtCrosshair } from './pings.ts';
 
 export interface InputState {
   keys: Record<string, boolean>;

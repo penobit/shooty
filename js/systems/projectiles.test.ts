@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three';
-import { impacts } from '../entities/impacts';
-import { updateImpacts } from './projectiles';
+import { impacts } from '../entities/impacts.ts';
+import { updateImpacts } from './projectiles.ts';
 
 const deps = vi.hoisted(() => ({ remove: vi.fn() }));
-vi.mock('../core/scene', () => ({ scene: { remove: deps.remove } }));
+vi.mock('../core/scene.ts', () => ({ scene: { remove: deps.remove } }));
 
 describe('impact updates', () => {
   beforeEach(() => {

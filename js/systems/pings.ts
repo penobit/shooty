@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { camera, scene } from '../core/scene';
-import { enemies } from '../entities/enemies';
-import { game } from '../state';
-import { getGroundHeight } from '../world/map';
-import { castImpactRay, getImpactTargets } from '../core/raycaster';
-import { getAvatar, getAvatarHitMeshes } from '../net/remote-players';
-import { getMyTeam, sendMultiplayerPing } from './mp-game';
-import type { PingTarget } from '../net/protocol';
-import { getSoloPingFeed } from '../ui/components/ping-feed';
+import { camera, scene } from '../core/scene.ts';
+import { enemies } from '../entities/enemies.ts';
+import { game } from '../state.ts';
+import { getGroundHeight } from '../world/map.ts';
+import { castImpactRay, getImpactTargets } from '../core/raycaster.ts';
+import { getAvatar, getAvatarHitMeshes } from '../net/remote-players.ts';
+import { getMyTeam, sendMultiplayerPing } from './mp-game.ts';
+import type { PingTarget } from '../net/protocol.ts';
+import { getSoloPingFeed } from '../ui/components/ping-feed.ts';
 
 const DURATION = 6000;
 const BAR_HEIGHT = 1.7;

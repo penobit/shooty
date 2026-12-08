@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { updateMinimap } from './minimap';
+import { updateMinimap } from './minimap.ts';
 
 interface AvatarFixture {
   id: string;
@@ -25,16 +25,16 @@ const fixtures = vi.hoisted(() => ({
   avatars: [] as AvatarFixture[],
 }));
 
-vi.mock('../state', () => ({ game: fixtures.game }));
-vi.mock('../entities/player', () => ({ player: fixtures.player }));
-vi.mock('../entities/enemies', () => ({ enemies: fixtures.enemies }));
-vi.mock('../world/map', () => ({ walls: [[0, 0, 2, 2]] }));
-vi.mock('../net/remote-players', () => ({
+vi.mock('../state.ts', () => ({ game: fixtures.game }));
+vi.mock('../entities/player.ts', () => ({ player: fixtures.player }));
+vi.mock('../entities/enemies.ts', () => ({ enemies: fixtures.enemies }));
+vi.mock('../world/map.ts', () => ({ walls: [[0, 0, 2, 2]] }));
+vi.mock('../net/remote-players.ts', () => ({
   getAvatar: (id: string | undefined) => fixtures.avatars.find((a) => a.id === id),
   getAvatarList: () => fixtures.avatars,
 }));
-vi.mock('../systems/mp-game', () => ({ getMyTeam: () => 0 }));
-vi.mock('../systems/pings', () => ({ getPings: () => fixtures.pings }));
+vi.mock('../systems/mp-game.ts', () => ({ getMyTeam: () => 0 }));
+vi.mock('../systems/pings.ts', () => ({ getPings: () => fixtures.pings }));
 
 const context = {
   setTransform: vi.fn(),

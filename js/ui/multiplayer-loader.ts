@@ -1,10 +1,10 @@
 // Lazily loads the multiplayer menus (and, through them, the PeerJS transport stack).
 // The menu buttons are rendered here immediately, so the start screen looks unchanged;
 // the heavy module is fetched on first use or during idle time in the background.
-import { msgEl, registerMenuHooks, showMenu } from './hud';
-import type { NetMode } from '../net/protocol';
+import { msgEl, registerMenuHooks, showMenu } from './hud.ts';
+import type { NetMode } from '../net/protocol.ts';
 
-type MultiplayerModule = typeof import('./multiplayer');
+type MultiplayerModule = typeof import('./multiplayer.ts');
 
 const MENU_BUTTONS =
   '<div class="mpMenuRow">' +
@@ -23,7 +23,7 @@ function setMenuButtonsDisabled(disabled: boolean): void {
 
 function ensureLoaded(): Promise<MultiplayerModule> {
   if (loaded) return Promise.resolve(loaded);
-  loading ??= import('./multiplayer')
+  loading ??= import('./multiplayer.ts')
     .then((module) => {
       loaded = module;
       // The multiplayer module registers its own menu hooks and click handler. Drop this

@@ -4,17 +4,17 @@ import {
   FIREARM_CATEGORIES,
   FIREARM_KEYS,
   type FirearmKey,
-} from '../weapons/catalog';
-import { buildFirearmModel } from '../models/weapons/firearms';
-import { game } from '../state';
-import { canKitBuyWeapon } from '../weapons/kits';
-import { buySoloWeapon, getBuySeconds } from '../systems/weapon-actions';
+} from '../weapons/catalog.ts';
+import { buildFirearmModel } from '../models/weapons/firearms.ts';
+import { game } from '../state.ts';
+import { canKitBuyWeapon } from '../weapons/kits.ts';
+import { buySoloWeapon, getBuySeconds } from '../systems/weapon-actions.ts';
 import {
   isLocalDead,
   isMultiplayerWeaponActionPending,
   mpBuyOpeningWeapon,
-} from '../systems/mp-game';
-import { flashMessage, showMenu } from './hud';
+} from '../systems/mp-game.ts';
+import { flashMessage, showMenu } from './hud.ts';
 
 class GameBuyMenu extends HTMLElement {
   private dialog?: HTMLDialogElement;

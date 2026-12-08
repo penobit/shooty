@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { scene, camera } from '../core/scene';
-import { collidesWithWall, getGroundHeight } from '../world/collision';
-import type { EnemyUserData } from './enemy-ai';
-import { dropSoloDeathWeapon } from './weapon-drops';
+import { scene, camera } from '../core/scene.ts';
+import { collidesWithWall, getGroundHeight } from '../world/collision.ts';
+import type { EnemyUserData } from './enemy-ai.ts';
+import { dropSoloDeathWeapon } from './weapon-drops.ts';
 import {
   disposeEnemyModel,
   getEnemyRenderResources,
   setEnemyHitFlash,
-} from '../models/characters/enemy';
+} from '../models/characters/enemy.ts';
 
 // Dead enemies turn into a small ragdoll: the body is split into rigid parts
 // (pelvis, torso, head, upper/lower arms, thighs and shins) joined by

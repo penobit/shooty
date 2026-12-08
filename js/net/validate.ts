@@ -9,11 +9,11 @@ import type {
   TeamId,
   WeaponChange,
   WeaponPose,
-} from './protocol';
-import { DEFAULT_MAP, isMapKey } from '../maps/definitions';
-import { KITS, type KitKey } from '../weapons/kits';
-import { WEAPON_MAG_SIZE, type FirearmKey, type WeaponKey } from '../weapons/types';
-import { getWeaponSlot, type DroppedWeapon } from '../weapons/inventory';
+} from './protocol.ts';
+import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
+import { KITS, type KitKey } from '../weapons/kits.ts';
+import { WEAPON_MAG_SIZE, type FirearmKey, type WeaponKey } from '../weapons/types.ts';
+import { getWeaponSlot, type DroppedWeapon } from '../weapons/inventory.ts';
 
 const COORD_LIMIT = 10000;
 

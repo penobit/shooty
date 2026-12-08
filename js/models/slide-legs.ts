@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { camera } from '../core/scene';
-import { player } from '../entities/player';
-import { rbox, segment } from './shared/shapes';
+import { camera } from '../core/scene.ts';
+import { player } from '../entities/player.ts';
+import { rbox, segment } from './shared/shapes.ts';
 
 // First-person legs are separate from the remote character rig so they can be
 // shown only during a slide, without obstructing the normal weapon view.

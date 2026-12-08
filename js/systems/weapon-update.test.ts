@@ -76,11 +76,11 @@ const f = vi.hoisted(() => {
   };
 });
 
-vi.mock('../state', () => ({ game: f.game, getEquippedWeapon: f.getEquippedWeapon }));
-vi.mock('../weapons/definitions', () => ({ WEAPONS: f.WEAPONS }));
-vi.mock('../audio/sounds', () => ({ sounds: { reloadEnd: f.reloadEnd } }));
-vi.mock('../ui/hud', () => ({ updateHUD: f.updateHUD }));
-vi.mock('../models/weapons/viewmodel', async () => {
+vi.mock('../state.ts', () => ({ game: f.game, getEquippedWeapon: f.getEquippedWeapon }));
+vi.mock('../weapons/definitions.ts', () => ({ WEAPONS: f.WEAPONS }));
+vi.mock('../audio/sounds.ts', () => ({ sounds: { reloadEnd: f.reloadEnd } }));
+vi.mock('../ui/hud.ts', () => ({ updateHUD: f.updateHUD }));
+vi.mock('../models/weapons/viewmodel.ts', async () => {
   const THREE = await import('three');
   return {
     gunGroup: new THREE.Group(),
@@ -90,41 +90,41 @@ vi.mock('../models/weapons/viewmodel', async () => {
     updateWeaponHand: f.updateWeaponHand,
   };
 });
-vi.mock('./input', () => ({ input: f.input }));
-vi.mock('./shooting', () => ({ shoot: f.shoot }));
-vi.mock('./weapon-actions', () => ({
+vi.mock('./input.ts', () => ({ input: f.input }));
+vi.mock('./shooting.ts', () => ({ shoot: f.shoot }));
+vi.mock('./weapon-actions.ts', () => ({
   startReload: f.startReload,
   SWITCH_TIME: 1.1,
   SWITCH_SWAP_TIME: 0.4,
   SWITCH_SHOW_TIME: 0.8,
 }));
-vi.mock('./ads', () => ({
+vi.mock('./ads.ts', () => ({
   getAds: f.getAds,
   lerp: (a: number, b: number, t: number) => a + (b - a) * t,
 }));
-vi.mock('./armor', () => ({ getArmorLower: f.getArmorLower }));
-vi.mock('../entities/player', () => ({ player: f.player }));
-vi.mock('../models/slide-legs', () => ({ updateSlideLegs: f.updateSlideLegs }));
-vi.mock('../core/scene', async () => {
+vi.mock('./armor.ts', () => ({ getArmorLower: f.getArmorLower }));
+vi.mock('../entities/player.ts', () => ({ player: f.player }));
+vi.mock('../models/slide-legs.ts', () => ({ updateSlideLegs: f.updateSlideLegs }));
+vi.mock('../core/scene.ts', async () => {
   const THREE = await import('three');
   return { camera: new THREE.PerspectiveCamera(75, 1, 0.1, 400) };
 });
-vi.mock('../world/map', () => ({ mapColliders: f.mapColliders }));
-vi.mock('./weapon-inspect', () => ({
+vi.mock('../world/map.ts', () => ({ mapColliders: f.mapColliders }));
+vi.mock('./weapon-inspect.ts', () => ({
   applyWeaponInspect: f.applyWeaponInspect,
   cancelWeaponInspect: f.cancelWeaponInspect,
 }));
-vi.mock('./mp-game', () => ({ isMultiplayerWeaponActionPending: f.pending }));
-vi.mock('../models/weapons/firearms', () => ({ getDualPistols: f.getDualPistols }));
+vi.mock('./mp-game.ts', () => ({ isMultiplayerWeaponActionPending: f.pending }));
+vi.mock('../models/weapons/firearms.ts', () => ({ getDualPistols: f.getDualPistols }));
 
-import { game } from '../state';
-import { input } from './input';
-import { gunGroup } from '../models/weapons/viewmodel';
-import { player } from '../entities/player';
-import { camera } from '../core/scene';
-import { mapColliders } from '../world/map';
-import { KNIFE_SLASH } from '../weapons/melee';
-import { updateWeapon } from './weapon-update';
+import { game } from '../state.ts';
+import { input } from './input.ts';
+import { gunGroup } from '../models/weapons/viewmodel.ts';
+import { player } from '../entities/player.ts';
+import { camera } from '../core/scene.ts';
+import { mapColliders } from '../world/map.ts';
+import { KNIFE_SLASH } from '../weapons/melee.ts';
+import { updateWeapon } from './weapon-update.ts';
 
 type Flash = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 

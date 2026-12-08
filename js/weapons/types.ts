@@ -1,7 +1,7 @@
-import { FIREARM_CATALOG, FIREARM_KEYS, type FirearmKey } from './catalog';
-import type { AudioPosition } from '../audio/audio';
+import { FIREARM_CATALOG, FIREARM_KEYS, type FirearmKey } from './catalog.ts';
+import type { AudioPosition } from '../audio/audio.ts';
 
-export type { FirearmKey } from './catalog';
+export type { FirearmKey } from './catalog.ts';
 export type WeaponKey = FirearmKey | 'knife';
 export type FiringHand = 'right' | 'left';
 export const WEAPON_MAG_SIZE = { knife: 0 } as Record<WeaponKey, number>;

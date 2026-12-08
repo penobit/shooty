@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { buildFirearmModel } from '../models/weapons/firearms';
-import { buildKnife } from '../models/weapons/knife';
-import { FIREARM_CATALOG } from '../weapons/catalog';
-import type { WeaponKey } from '../weapons/types';
+import { buildFirearmModel } from '../models/weapons/firearms.ts';
+import { buildKnife } from '../models/weapons/knife.ts';
+import { FIREARM_CATALOG } from '../weapons/catalog.ts';
+import type { WeaponKey } from '../weapons/types.ts';
 
 // The feed icons are small renders of the same procedural models used in-game, cached as data
 // URLs so each weapon is only rendered once. WebGL may be unavailable (or destroyed later); in

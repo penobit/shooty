@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import * as THREE from 'three';
-import { createArmorPickupMesh } from './armor-pickups';
+import { createArmorPickupMesh } from './armor-pickups.ts';
 
 it('builds a complete plate with front, back, ridges and rim', () => {
   const plate = createArmorPickupMesh();

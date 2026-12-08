@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { rbox, cyl, ball, segment } from '../shared/shapes';
-import { createEnemyMaterials } from '../shared/materials';
+import { rbox, cyl, ball, segment } from '../shared/shapes.ts';
+import { createEnemyMaterials } from '../shared/materials.ts';
 
 // Enemy root sits on the ground (y = 0) and faces +Z. Roughly 1.8 units tall.
 // The enemy's own right side is -X (it faces +Z), so armR/legR sit at -X.

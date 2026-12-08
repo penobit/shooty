@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const calls = vi.hoisted(() => ({ tone: vi.fn(), noise: vi.fn(), shot: vi.fn() }));
-vi.mock('./audio', () => ({
+vi.mock('./audio.ts', () => ({
   playTone: calls.tone,
   playNoise: calls.noise,
   playGunshot: calls.shot,
 }));
 
 vi.resetModules();
-const { sounds } = await import('./sounds');
+const { sounds } = await import('./sounds.ts');
 
 describe('sound bank', () => {
   it('scales enemy footstep volume down as the distance grows', () => {

@@ -11,7 +11,7 @@ import {
   peerOptions,
   waitConnOpen,
   waitPeerOpen,
-} from './transport';
+} from './transport.ts';
 
 const peerCtor = vi.hoisted(() => vi.fn());
 vi.mock('peerjs', () => ({ default: peerCtor }));

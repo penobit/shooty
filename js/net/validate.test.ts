@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanName, num, parseClientMsg, parseHostMsg, parseLobby, parsePose } from './validate';
+import { cleanName, num, parseClientMsg, parseHostMsg, parseLobby, parsePose } from './validate.ts';
 
 describe('network validation', () => {
   it('cleans names and clamps finite numbers', () => {

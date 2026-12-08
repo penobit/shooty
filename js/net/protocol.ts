@@ -3,10 +3,10 @@
 // player has ONE PeerJS DataConnection to the host. The host is authoritative for teams, hp,
 // kills, score, respawns and match end, and relays player states to everyone.
 
-import type { MapKey } from '../maps/definitions';
-import type { DroppedWeapon, FirearmLoadout, WeaponSlots } from '../weapons/inventory';
-import type { KitKey } from '../weapons/kits';
-import type { FirearmKey, FiringHand, WeaponKey } from '../weapons/types';
+import type { MapKey } from '../maps/definitions.ts';
+import type { DroppedWeapon, FirearmLoadout, WeaponSlots } from '../weapons/inventory.ts';
+import type { KitKey } from '../weapons/kits.ts';
+import type { FirearmKey, FiringHand, WeaponKey } from '../weapons/types.ts';
 
 export type TeamId = 0 | 1; // 0 = RED, 1 = BLUE
 export const TEAM_NAMES = ['RED', 'BLUE'] as const;

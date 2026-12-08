@@ -1,13 +1,13 @@
-import { game } from '../state';
-import { msgEl, showMenu, registerMenuHooks, buildKitPicker } from './hud';
-import { buildMapPicker } from './map-picker';
+import { game } from '../state.ts';
+import { msgEl, showMenu, registerMenuHooks, buildKitPicker } from './hud.ts';
+import { buildMapPicker } from './map-picker.ts';
 import {
   DEFAULT_MAX_SCORE,
   MAX_PLAYERS,
   ROOM_PREFIX,
   TEAM_COLORS,
   TEAM_NAMES,
-} from '../net/protocol';
+} from '../net/protocol.ts';
 import type {
   HostMsg,
   LobbyState,
@@ -16,13 +16,13 @@ import type {
   RoomListing,
   Session,
   TeamId,
-} from '../net/protocol';
-import { createRoom, joinRoom, listRooms } from '../net/session';
-import { preloadPeer } from '../net/transport';
-import { startMultiplayerMatch, leaveMultiplayer } from '../systems/mp-game';
-import { MAPS, DEFAULT_MAP } from '../maps/definitions';
-import { getSelectedMapKey } from '../maps/selection';
-import { buildHeadshotIcon, buildWeaponIcon } from './weapon-icon';
+} from '../net/protocol.ts';
+import { createRoom, joinRoom, listRooms } from '../net/session.ts';
+import { preloadPeer } from '../net/transport.ts';
+import { startMultiplayerMatch, leaveMultiplayer } from '../systems/mp-game.ts';
+import { MAPS, DEFAULT_MAP } from '../maps/definitions.ts';
+import { getSelectedMapKey } from '../maps/selection.ts';
+import { buildHeadshotIcon, buildWeaponIcon } from './weapon-icon.ts';
 
 // Multiplayer menus, lobby and in-match overlays. All remote strings (player/room names) are
 // written with textContent only, never innerHTML.

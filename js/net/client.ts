@@ -1,7 +1,7 @@
 // Client side of a room: one DataConnection to the host.
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
-import { Emitter } from './emitter';
+import { Emitter } from './emitter.ts';
 import {
   createPeer,
   describePeerError,
@@ -9,10 +9,10 @@ import {
   NetError,
   waitConnOpen,
   waitPeerOpen,
-} from './transport';
-import { parseHostMsg } from './validate';
-import { ROOM_PREFIX } from './protocol';
-import type { ClientMsg, HostMsg, LobbyState, NetMode, SessionEvents, TeamId } from './protocol';
+} from './transport.ts';
+import { parseHostMsg } from './validate.ts';
+import { ROOM_PREFIX } from './protocol.ts';
+import type { ClientMsg, HostMsg, LobbyState, NetMode, SessionEvents, TeamId } from './protocol.ts';
 
 export class Client {
   readonly events = new Emitter<SessionEvents>();

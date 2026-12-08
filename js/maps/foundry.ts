@@ -1,5 +1,5 @@
-import { border } from './geometry';
-import type { MapDefinition, Wall } from './types';
+import { border } from './geometry.ts';
+import type { MapDefinition, Wall } from './types.ts';
 
 const FOUNDRY_INTERIOR: Wall[] = [
   [-8, -8, 1, 8],

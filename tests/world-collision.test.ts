@@ -1,15 +1,15 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import * as THREE from 'three';
 
-vi.mock('../js/core/scene', () => ({ scene: new THREE.Scene() }));
-vi.mock('../js/core/lighting', () => ({ LAMPS: [], setLampRing: () => {} }));
-vi.mock('../js/settings/quality', () => ({ applyQuality: () => {}, setArenaHalf: () => {} }));
-vi.mock('../js/maps/selection', () => ({ getSelectedMapKey: () => 'downtown' }));
+vi.mock('../js/core/scene.ts', () => ({ scene: new THREE.Scene() }));
+vi.mock('../js/core/lighting.ts', () => ({ LAMPS: [], setLampRing: () => {} }));
+vi.mock('../js/settings/quality.ts', () => ({ applyQuality: () => {}, setArenaHalf: () => {} }));
+vi.mock('../js/maps/selection.ts', () => ({ getSelectedMapKey: () => 'downtown' }));
 vi.mock('three/examples/jsm/utils/BufferGeometryUtils.js', () => ({
   mergeGeometries: (geometries: THREE.BufferGeometry[]) =>
     geometries[0] ?? new THREE.BufferGeometry(),
 }));
-vi.mock('../js/utils/textures', () => ({
+vi.mock('../js/utils/textures.ts', () => ({
   makeConcreteFloorMaps: () => ({}),
   makePanelWallMaps: () => ({}),
   makeDiamondPlateMaps: () => ({}),
@@ -19,8 +19,8 @@ vi.mock('../js/utils/textures', () => ({
 }));
 
 const { blocksWorldMove, collidesWithWall, getGroundHeight } =
-  await import('../js/world/collision');
-const { applyMap } = await import('../js/world/map');
+  await import('../js/world/collision.ts');
+const { applyMap } = await import('../js/world/map.ts');
 
 // The map module is shared across the suite (isolate: false), so make each test
 // start from the downtown arena these coordinates were authored against.

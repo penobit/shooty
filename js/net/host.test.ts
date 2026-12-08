@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 
-import { Host } from './host';
-import type { HostConn } from './host';
-import type { HostMsg, PoseState } from './protocol';
-import { BUY_WINDOW_MS } from '../weapons/inventory';
+import { Host } from './host.ts';
+import type { HostConn } from './host.ts';
+import type { HostMsg, PoseState } from './protocol.ts';
+import { BUY_WINDOW_MS } from '../weapons/inventory.ts';
 
 function conn(id: string): HostConn & { log: HostMsg[] } {
   const log: HostMsg[] = [];

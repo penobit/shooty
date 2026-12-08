@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { scene } from '../core/scene';
+import { scene } from '../core/scene.ts';
 
 export interface Impact {
   mesh: THREE.Mesh;

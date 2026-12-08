@@ -1,5 +1,5 @@
-import { collidesWithWall } from './collision';
-import { getMapHalf, inPit, onPlatform, onRamp } from './map';
+import { collidesWithWall } from './collision.ts';
+import { getMapHalf, inPit, onPlatform, onRamp } from './map.ts';
 
 export interface SpawnPoint {
   x: number;

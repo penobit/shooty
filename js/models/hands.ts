@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rbox, segment } from './shared/shapes';
+import { rbox, segment } from './shared/shapes.ts';
 
 export interface AddHandsOptions {
   skinMat: THREE.Material;

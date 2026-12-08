@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksCharacterMove, type CharacterBody } from './character-collision';
+import { blocksCharacterMove, type CharacterBody } from './character-collision.ts';
 
 const body: CharacterBody = { x: 0, y: 0, z: 0, radius: 0.5, height: 1.8 };
 

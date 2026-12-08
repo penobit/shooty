@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as THREE from 'three';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { TEAM_COLORS, type PoseState } from './protocol';
+import { TEAM_COLORS, type PoseState } from './protocol.ts';
 import {
   avatarDamaged,
   avatarShot,
@@ -21,18 +21,18 @@ import {
   syncRoster,
   teleportAvatar,
   updateAvatars,
-} from './remote-players';
+} from './remote-players.ts';
 
-vi.mock('../core/scene', () => ({
+vi.mock('../core/scene.ts', () => ({
   scene: new THREE.Scene(),
   camera: new THREE.PerspectiveCamera(),
 }));
-vi.mock('../audio/audio', () => ({
+vi.mock('../audio/audio.ts', () => ({
   playTone: vi.fn(),
   playNoise: vi.fn(),
   playGunshot: vi.fn(),
 }));
-vi.mock('../audio/sounds', () => {
+vi.mock('../audio/sounds.ts', () => {
   const sound = (): void => undefined;
   return {
     sounds: {
@@ -59,11 +59,11 @@ vi.mock('../audio/sounds', () => {
     },
   };
 });
-vi.mock('../models/weapons/firearms', () => ({
+vi.mock('../models/weapons/firearms.ts', () => ({
   displayHeldFirearm: vi.fn(),
   selectWorldPistolMuzzle: vi.fn(),
 }));
-vi.mock('../systems/enemy-ai', () => ({
+vi.mock('../systems/enemy-ai.ts', () => ({
   animateWalk: vi.fn(),
   poseUpper: vi.fn(),
   triggerShotFx: vi.fn(),
@@ -104,13 +104,13 @@ function hitMaterialsFor(body: THREE.Group): THREE.MeshBasicMaterial[] {
   return [body.userData.hitMaterial as THREE.MeshBasicMaterial, new THREE.MeshBasicMaterial()];
 }
 
-vi.mock('../models/characters/enemy', () => ({
+vi.mock('../models/characters/enemy.ts', () => ({
   buildEnemyModel: () => buildTestBody(),
   disposeEnemyModel: vi.fn(),
   getEnemyRenderResources: (body: THREE.Group) => ({ hitMaterials: hitMaterialsFor(body) }),
   setEnemyHitFlash: vi.fn(),
 }));
-vi.mock('../models/weapons/knife', () => ({
+vi.mock('../models/weapons/knife.ts', () => ({
   buildKnife: () => {
     const knife = new THREE.Group();
     knife.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));

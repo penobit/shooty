@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { buildDialogPicker } from './dialog-picker';
+import { buildDialogPicker } from './dialog-picker.ts';
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { DEFAULT_MAP } from '../maps/definitions';
-import { joinRoom, listRooms } from './session';
+import { DEFAULT_MAP } from '../maps/definitions.ts';
+import { joinRoom, listRooms } from './session.ts';
 
-vi.mock('../world/spawn', () => ({ findRandomSpawn: vi.fn() }));
-vi.mock('../systems/weapon-drops', () => ({
+vi.mock('../world/spawn.ts', () => ({ findRandomSpawn: vi.fn() }));
+vi.mock('../systems/weapon-drops.ts', () => ({
   getWeaponDropPositionAt: vi.fn(),
   hasWeaponDropLineOfSight: vi.fn(),
   pointsAtWeaponDrop: vi.fn(),

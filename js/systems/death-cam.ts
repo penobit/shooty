@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { camera } from '../core/scene';
-import { gunGroup } from '../models/weapons/viewmodel';
-import { updateScope } from '../ui/scope';
+import { camera } from '../core/scene.ts';
+import { gunGroup } from '../models/weapons/viewmodel.ts';
+import { updateScope } from '../ui/scope.ts';
 
 // Death camera. The moment the player dies the camera detaches from the body and stays
 // at the death position while the player falls. Once the fall settles it swings (and

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('./audio/audio', () => ({ playNoise: vi.fn() }));
-vi.mock('./audio/sounds', () => ({ sounds: {} }));
-import { createMagAmmo, createWeaponState, game, getEquippedWeapon, setKit } from './state';
+vi.mock('./audio/audio.ts', () => ({ playNoise: vi.fn() }));
+vi.mock('./audio/sounds.ts', () => ({ sounds: {} }));
+import { createMagAmmo, createWeaponState, game, getEquippedWeapon, setKit } from './state.ts';
 
 describe('game state helpers', () => {
   it('creates magazine and weapon state from definitions', () => {
@@ -29,7 +29,7 @@ describe('game state helpers', () => {
   it('restores a saved kit and falls back when storage fails', async () => {
     vi.stubGlobal('localStorage', { getItem: () => 'recon', setItem: vi.fn() });
     vi.resetModules();
-    let loaded = await import('./state');
+    let loaded = await import('./state.ts');
     expect(loaded.game.kit).toBe('recon');
     vi.stubGlobal('localStorage', {
       getItem: () => {
@@ -38,7 +38,7 @@ describe('game state helpers', () => {
       setItem: vi.fn(),
     });
     vi.resetModules();
-    loaded = await import('./state');
+    loaded = await import('./state.ts');
     expect(loaded.game.kit).toBe('assault');
     vi.unstubAllGlobals();
   });

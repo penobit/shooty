@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { getPoseEyeY, Host } from './host';
-import type { HostConn } from './host';
-import type { HostMsg, PoseState, RoomConfig } from './protocol';
-import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee';
-import { MAX_PLAYERS, RESPAWN_SECONDS } from './protocol';
-import { DEFAULT_MAP } from '../maps/definitions';
+import { getPoseEyeY, Host } from './host.ts';
+import type { HostConn } from './host.ts';
+import type { HostMsg, PoseState, RoomConfig } from './protocol.ts';
+import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
+import { MAX_PLAYERS, RESPAWN_SECONDS } from './protocol.ts';
+import { DEFAULT_MAP } from '../maps/definitions.ts';
 
 type MockConn = HostConn & {
   log: HostMsg[];

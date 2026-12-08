@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-vi.mock('../audio/audio', () => ({ playNoise: vi.fn() }));
-vi.mock('../audio/sounds', () => ({ sounds: new Proxy({}, { get: () => vi.fn() }) }));
-vi.mock('./input', () => ({ input: { adsHeld: false } }));
-vi.mock('./armor', () => ({ isUsingArmor: () => false }));
-import { game } from '../state';
-import { input } from './input';
-import { getAds, lerp, supportsAds, updateAds } from './ads';
+vi.mock('../audio/audio.ts', () => ({ playNoise: vi.fn() }));
+vi.mock('../audio/sounds.ts', () => ({ sounds: new Proxy({}, { get: () => vi.fn() }) }));
+vi.mock('./input.ts', () => ({ input: { adsHeld: false } }));
+vi.mock('./armor.ts', () => ({ isUsingArmor: () => false }));
+import { game } from '../state.ts';
+import { input } from './input.ts';
+import { getAds, lerp, supportsAds, updateAds } from './ads.ts';
 
 describe('ADS helpers', () => {
   beforeEach(() => {

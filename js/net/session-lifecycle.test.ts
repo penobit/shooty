@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { EventEmitter } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { LobbyState, PoseState, WeaponPose } from './protocol';
-import { createRoom, joinRoom } from './session';
+import type { LobbyState, PoseState, WeaponPose } from './protocol.ts';
+import { createRoom, joinRoom } from './session.ts';
 
-vi.mock('../world/spawn', () => ({ findRandomSpawn: vi.fn(() => ({ x: 0, y: 0, z: 0, yaw: 0 })) }));
-vi.mock('../systems/weapon-drops', () => ({
+vi.mock('../world/spawn.ts', () => ({ findRandomSpawn: vi.fn(() => ({ x: 0, y: 0, z: 0, yaw: 0 })) }));
+vi.mock('../systems/weapon-drops.ts', () => ({
   getWeaponDropPositionAt: vi.fn(),
   hasWeaponDropLineOfSight: vi.fn(),
   pointsAtWeaponDrop: vi.fn(),
@@ -29,7 +29,7 @@ class FakePeer extends EventEmitter {
 }
 
 const fake = vi.hoisted(() => ({ peer: null as FakePeer | null }));
-vi.mock('./transport', () => ({
+vi.mock('./transport.ts', () => ({
   createPeer: vi.fn(() => fake.peer),
   waitPeerOpen: vi.fn(async () => fake.peer?.id),
   waitConnOpen: vi.fn(async () => undefined),

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import * as THREE from 'three';
-import { player } from './player';
+import { player } from './player.ts';
 
 it('starts alive at standing eye height with independent position and slide vectors', () => {
   expect(player.pos).toBeInstanceOf(THREE.Vector3);

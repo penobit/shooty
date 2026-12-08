@@ -1,30 +1,30 @@
 import * as THREE from 'three';
-import { game, getEquippedWeapon } from '../state';
-import { WEAPONS } from '../weapons/definitions';
-import type { WeaponKey } from '../weapons/definitions';
-import { sounds } from '../audio/sounds';
-import { updateHUD } from '../ui/hud';
+import { game, getEquippedWeapon } from '../state.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
+import type { WeaponKey } from '../weapons/definitions.ts';
+import { sounds } from '../audio/sounds.ts';
+import { updateHUD } from '../ui/hud.ts';
 import {
   gunGroup,
   getWeaponRestPosition,
   poseKnifeHands,
   setActiveWeaponModel,
   updateWeaponHand,
-} from '../models/weapons/viewmodel';
-import { input } from './input';
-import { shoot } from './shooting';
-import { startReload, SWITCH_TIME, SWITCH_SWAP_TIME, SWITCH_SHOW_TIME } from './weapon-actions';
-import { sampleReloadPose, sampleBoltPose, applyReloadPose, REST_POSE } from './animations';
-import { getAds, lerp } from './ads';
-import { getArmorLower } from './armor';
-import { player } from '../entities/player';
-import { updateSlideLegs } from '../models/slide-legs';
-import { camera } from '../core/scene';
-import { mapColliders } from '../world/map';
-import { applyWeaponInspect, cancelWeaponInspect } from './weapon-inspect';
-import { isMultiplayerWeaponActionPending } from './mp-game';
-import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee';
-import { getDualPistols } from '../models/weapons/firearms';
+} from '../models/weapons/viewmodel.ts';
+import { input } from './input.ts';
+import { shoot } from './shooting.ts';
+import { startReload, SWITCH_TIME, SWITCH_SWAP_TIME, SWITCH_SHOW_TIME } from './weapon-actions.ts';
+import { sampleReloadPose, sampleBoltPose, applyReloadPose, REST_POSE } from './animations.ts';
+import { getAds, lerp } from './ads.ts';
+import { getArmorLower } from './armor.ts';
+import { player } from '../entities/player.ts';
+import { updateSlideLegs } from '../models/slide-legs.ts';
+import { camera } from '../core/scene.ts';
+import { mapColliders } from '../world/map.ts';
+import { applyWeaponInspect, cancelWeaponInspect } from './weapon-inspect.ts';
+import { isMultiplayerWeaponActionPending } from './mp-game.ts';
+import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
+import { getDualPistols } from '../models/weapons/firearms.ts';
 
 type FlashMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 

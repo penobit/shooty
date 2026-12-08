@@ -7,7 +7,7 @@ const view = vi.hoisted(() => ({
   update: vi.fn(),
 }));
 
-vi.mock('./buy-menu-view', () => ({
+vi.mock('./buy-menu-view.ts', () => ({
   buyMenu: {
     get open() {
       return view.open;
@@ -26,7 +26,7 @@ describe('lazy buy menu facade', () => {
   });
 
   it('stays inert until the view chunk has loaded', async () => {
-    const { buyMenu } = await import('./buy-menu');
+    const { buyMenu } = await import('./buy-menu.ts');
 
     expect(buyMenu.open).toBe(false);
     buyMenu.update();
@@ -38,7 +38,7 @@ describe('lazy buy menu facade', () => {
   });
 
   it('delegates immediately once loaded', async () => {
-    const { buyMenu } = await import('./buy-menu');
+    const { buyMenu } = await import('./buy-menu.ts');
     buyMenu.toggle();
     await vi.waitFor(() => expect(view.toggle).toHaveBeenCalledOnce());
 
@@ -52,7 +52,7 @@ describe('lazy buy menu facade', () => {
   });
 
   it('does not queue multiple toggles while the chunk is in flight', async () => {
-    const { buyMenu } = await import('./buy-menu');
+    const { buyMenu } = await import('./buy-menu.ts');
     buyMenu.toggle();
     buyMenu.toggle();
     await vi.waitFor(() => expect(view.toggle).toHaveBeenCalledOnce());

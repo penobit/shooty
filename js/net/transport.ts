@@ -1,7 +1,7 @@
 // Thin wrapper over PeerJS with promise helpers and readable errors.
 import type Peer from 'peerjs';
 import type { DataConnection, PeerOptions } from 'peerjs';
-import type { NetMode } from './protocol';
+import type { NetMode } from './protocol.ts';
 
 export const NET_TIMEOUT_MS = 10000;
 

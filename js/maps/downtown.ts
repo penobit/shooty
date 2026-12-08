@@ -1,4 +1,4 @@
-import { border, lowWall } from './geometry';
+import { border, lowWall } from './geometry.ts';
 import type {
   MapDefinition,
   Wall,
@@ -8,7 +8,7 @@ import type {
   PitDef,
   WindowDef,
   PropDef,
-} from './types';
+} from './types.ts';
 
 // ---------- parametric buildings (walls, windows, floors, roofs, basements) ----------
 

@@ -3,11 +3,11 @@
 // black mask with a circular window that fades in as the ADS blend rises.
 // The viewmodel fades out alongside it for a smooth handoff.
 import * as THREE from 'three';
-import { game } from '../state';
-import { WEAPONS } from '../weapons/definitions';
-import { gunGroup } from '../models/weapons/viewmodel';
-import { input } from '../systems/input';
-import { player } from '../entities/player';
+import { game } from '../state.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
+import { gunGroup } from '../models/weapons/viewmodel.ts';
+import { input } from '../systems/input.ts';
+import { player } from '../entities/player.ts';
 
 export interface ScopeSway {
   pitch: number;

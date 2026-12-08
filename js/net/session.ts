@@ -1,19 +1,19 @@
 // Session implementations + entry points (createRoom / joinRoom / listRooms).
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
-import { Client } from './client';
-import { getPoseEyeY, Host } from './host';
-import type { HostConn } from './host';
-import { createPeer, describePeerError, NetError, waitPeerOpen } from './transport';
-import { ROOM_PREFIX } from './protocol';
-import { DEFAULT_MAP, isMapKey } from '../maps/definitions';
-import { findRandomSpawn } from '../world/spawn';
+import { Client } from './client.ts';
+import { getPoseEyeY, Host } from './host.ts';
+import type { HostConn } from './host.ts';
+import { createPeer, describePeerError, NetError, waitPeerOpen } from './transport.ts';
+import { ROOM_PREFIX } from './protocol.ts';
+import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
+import { findRandomSpawn } from '../world/spawn.ts';
 import {
   getWeaponDropPositionAt,
   hasWeaponDropLineOfSight,
   pointsAtWeaponDrop,
-} from '../systems/weapon-drops';
-import { WEAPON_INTERACT_RANGE } from '../weapons/inventory';
+} from '../systems/weapon-drops.ts';
+import { WEAPON_INTERACT_RANGE } from '../weapons/inventory.ts';
 import type {
   ClientMsg,
   HostMsg,
@@ -28,7 +28,7 @@ import type {
   TeamId,
   WeaponAction,
   WeaponPose,
-} from './protocol';
+} from './protocol.ts';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const LAN_HEARTBEAT_MS = 3000;

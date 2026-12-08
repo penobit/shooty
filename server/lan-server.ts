@@ -11,8 +11,8 @@ import type { NextFunction, Request, Response } from 'express';
 import { ExpressPeerServer } from 'peer';
 import { WebSocketServer } from 'ws';
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
-import { MAX_PLAYERS, type RoomListing } from '../js/net/protocol';
-import { DEFAULT_MAP, isMapKey } from '../js/maps/definitions';
+import { MAX_PLAYERS, type RoomListing } from '../js/net/protocol.ts';
+import { DEFAULT_MAP, isMapKey } from '../js/maps/definitions.ts';
 
 // Node http/https server, as accepted by ExpressPeerServer (Vite's type is wider).
 type HttpServer = Parameters<typeof ExpressPeerServer>[0];

@@ -1,5 +1,5 @@
-import { border } from './geometry';
-import type { MapDefinition, PropDef, Wall } from './types';
+import { border } from './geometry.ts';
+import type { MapDefinition, PropDef, Wall } from './types.ts';
 
 // Overgrown ruins: broken temple walls, rock outcrops and dense foliage.
 const JUNGLE_WALLS: Wall[] = [

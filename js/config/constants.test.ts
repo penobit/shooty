@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENEMY_COUNT, HALF, MAP_SIZE, WALL_H } from './constants';
+import { ENEMY_COUNT, HALF, MAP_SIZE, WALL_H } from './constants.ts';
 
 describe('arena constants', () => {
   it('keeps the arena dimensions and half size consistent', () => {

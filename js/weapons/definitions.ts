@@ -1,11 +1,11 @@
-import type { HitZone, WeaponDefinition, WeaponKey } from './types';
-import { ar } from './assault/m4a1';
-import { mp5 } from './smg/mp5';
-import { pistol } from './pistols/desert-eagle';
-import { sniper } from './snipe/awp';
-import { knife } from './knife';
-import { FIREARM_CATALOG, FIREARM_KEYS, type FirearmCategory } from './catalog';
-import { sounds } from '../audio/sounds';
+import type { HitZone, WeaponDefinition, WeaponKey } from './types.ts';
+import { ar } from './assault/m4a1.ts';
+import { mp5 } from './smg/mp5.ts';
+import { pistol } from './pistols/desert-eagle.ts';
+import { sniper } from './snipe/awp.ts';
+import { knife } from './knife.ts';
+import { FIREARM_CATALOG, FIREARM_KEYS, type FirearmCategory } from './catalog.ts';
+import { sounds } from '../audio/sounds.ts';
 
 export type {
   HitZone,
@@ -13,9 +13,9 @@ export type {
   WeaponDefinition,
   WeaponKey,
   WeaponPresentation,
-} from './types';
-export type { KitDefinition, KitKey } from './kits';
-export { KIT_KEYS, KITS } from './kits';
+} from './types.ts';
+export type { KitDefinition, KitKey } from './kits.ts';
+export { KIT_KEYS, KITS } from './kits.ts';
 
 const baseByCategory: Record<FirearmCategory, WeaponDefinition> = {
   Pistols: pistol,

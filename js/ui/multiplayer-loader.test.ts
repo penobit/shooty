@@ -8,19 +8,19 @@ const f = vi.hoisted(() => ({
   openMultiplayerMode: vi.fn(),
 }));
 
-vi.mock('./hud', () => ({
+vi.mock('./hud.ts', () => ({
   msgEl: f.msgEl,
   registerMenuHooks: f.registerMenuHooks,
   showMenu: f.showMenu,
 }));
 
-vi.mock('./multiplayer', () => ({
+vi.mock('./multiplayer.ts', () => ({
   openMultiplayerMode: f.openMultiplayerMode,
 }));
 
 describe('lazy multiplayer loader', () => {
   it('renders the multiplayer buttons without importing the multiplayer module', async () => {
-    await import('./multiplayer-loader');
+    await import('./multiplayer-loader.ts');
 
     expect(f.registerMenuHooks).toHaveBeenCalledOnce();
     const extra = f.registerMenuHooks.mock.calls[0]?.[1] as () => string;

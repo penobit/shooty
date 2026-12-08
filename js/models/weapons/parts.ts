@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rbox, cyl, at } from '../shared/shapes';
+import { rbox, cyl, at } from '../shared/shapes.ts';
 
 // Shared weapon part builders (used by pistol.js and ar.js).
 

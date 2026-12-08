@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { scene, camera } from '../core/scene';
-import { player } from '../entities/player';
-import { clearCorpses } from './corpses';
-import { enemies } from '../entities/enemies';
-import { clearImpacts } from '../entities/impacts';
-import { game, getEquippedWeapon } from '../state';
-import type { FiringHand, WeaponKey } from '../weapons/types';
-import type { FirearmKey } from '../weapons/catalog';
-import { canKitBuyWeapon } from '../weapons/kits';
-import { sounds } from '../audio/sounds';
-import { hideSlideLegs } from '../models/slide-legs';
+import { scene, camera } from '../core/scene.ts';
+import { player } from '../entities/player.ts';
+import { clearCorpses } from './corpses.ts';
+import { enemies } from '../entities/enemies.ts';
+import { clearImpacts } from '../entities/impacts.ts';
+import { game, getEquippedWeapon } from '../state.ts';
+import type { FiringHand, WeaponKey } from '../weapons/types.ts';
+import type { FirearmKey } from '../weapons/catalog.ts';
+import { canKitBuyWeapon } from '../weapons/kits.ts';
+import { sounds } from '../audio/sounds.ts';
+import { hideSlideLegs } from '../models/slide-legs.ts';
 import {
   updateHUD,
   dmgFlashEl,
@@ -17,19 +17,19 @@ import {
   clearDamageDirections,
   showHitMarker,
   showMenu,
-} from '../ui/hud';
-import { collidesWithWall, getGroundHeight } from '../world/collision';
-import { applyMap, getActiveMap, getMapHalf } from '../world/map';
-import { input } from './input';
-import { startDeathCam, updateDeathCam, resetDeathCam, isDeathCamComplete } from './death-cam';
-import { resetArmor, cancelArmorUse } from './armor';
+} from '../ui/hud.ts';
+import { collidesWithWall, getGroundHeight } from '../world/collision.ts';
+import { applyMap, getActiveMap, getMapHalf } from '../world/map.ts';
+import { input } from './input.ts';
+import { startDeathCam, updateDeathCam, resetDeathCam, isDeathCamComplete } from './death-cam.ts';
+import { resetArmor, cancelArmorUse } from './armor.ts';
 import {
   applyWeaponInventory,
   beginBuyWindow,
   getBuySeconds,
   resetWeaponLoadout,
-} from './weapon-actions';
-import { clearDroppedWeapons, getNearbyWeaponDrop, syncDroppedWeapons } from './weapon-drops';
+} from './weapon-actions.ts';
+import { clearDroppedWeapons, getNearbyWeaponDrop, syncDroppedWeapons } from './weapon-drops.ts';
 import {
   STATE_HZ,
   RESPAWN_SECONDS,
@@ -38,7 +38,7 @@ import {
   type Session,
   type TeamId,
   type WeaponAction,
-} from '../net/protocol';
+} from '../net/protocol.ts';
 import {
   syncRoster,
   pushPoses,
@@ -52,9 +52,9 @@ import {
   getAvatarWeapon,
   getAvatarTeam,
   setTeammateTagsVisible,
-} from '../net/remote-players';
-import { acceptPing, clearPings } from './pings';
-import type { PingTarget } from '../net/protocol';
+} from '../net/remote-players.ts';
+import { acceptPing, clearPings } from './pings.ts';
+import type { PingTarget } from '../net/protocol.ts';
 
 const EYE = 1.6;
 const SEND_INTERVAL = 1 / STATE_HZ;

@@ -17,23 +17,23 @@ const f = vi.hoisted(() => ({
   resources: new WeakMap<object, { materials: FakeMaterial[] }>(),
 }));
 
-vi.mock('../core/scene', async () => {
+vi.mock('../core/scene.ts', async () => {
   const THREE = await import('three');
   return { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera() };
 });
-vi.mock('../world/collision', () => ({
+vi.mock('../world/collision.ts', () => ({
   collidesWithWall: f.collide,
   getGroundHeight: f.ground,
 }));
-vi.mock('./weapon-drops', () => ({ dropSoloDeathWeapon: f.drop }));
-vi.mock('../models/characters/enemy', () => ({
+vi.mock('./weapon-drops.ts', () => ({ dropSoloDeathWeapon: f.drop }));
+vi.mock('../models/characters/enemy.ts', () => ({
   disposeEnemyModel: f.dispose,
   setEnemyHitFlash: f.flash,
   getEnemyRenderResources: (model: object) => f.resources.get(model) ?? { materials: [] },
 }));
 
-import { camera, scene } from '../core/scene';
-import { clearCorpses, killEnemy, updateCorpses } from './corpses';
+import { camera, scene } from '../core/scene.ts';
+import { clearCorpses, killEnemy, updateCorpses } from './corpses.ts';
 
 interface Rig {
   enemy: Group;

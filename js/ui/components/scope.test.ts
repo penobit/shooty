@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it } from 'vitest';
-import './scope';
+import './scope.ts';
 
 afterEach(() => {
   document.body.replaceChildren();

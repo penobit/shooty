@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIREARM_CATALOG, FIREARM_KEYS } from './catalog';
+import { FIREARM_CATALOG, FIREARM_KEYS } from './catalog.ts';
 import {
   getDualPistolHand,
   getWeaponSlot,
@@ -7,8 +7,8 @@ import {
   WEAPON_WALKOVER_RADIUS,
   WEAPON_WALKOVER_HEIGHT,
   BUY_WINDOW_MS,
-} from './inventory';
-import { WEAPON_MAG_SIZE } from './types';
+} from './inventory.ts';
+import { WEAPON_MAG_SIZE } from './types.ts';
 
 describe('weapon inventory rules', () => {
   it('assigns every firearm to a slot based on its catalog category', () => {

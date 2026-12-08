@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { MAP_KEYS, MAPS } from '../maps/definitions';
-import { getSelectedMapKey } from '../maps/selection';
-import { buildMapPicker } from './map-picker';
+import { MAP_KEYS, MAPS } from '../maps/definitions.ts';
+import { getSelectedMapKey } from '../maps/selection.ts';
+import { buildMapPicker } from './map-picker.ts';
 
-vi.mock('../world/map', () => ({ applyMap: vi.fn() }));
+vi.mock('../world/map.ts', () => ({ applyMap: vi.fn() }));
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -15,7 +15,7 @@ it('offers every map and applies the map the player selects', async () => {
   HTMLDialogElement.prototype.close = function () {
     this.removeAttribute('open');
   };
-  const { applyMap } = await import('../world/map');
+  const { applyMap } = await import('../world/map.ts');
   const picker = buildMapPicker();
   document.body.append(picker);
   const options = picker.querySelectorAll<HTMLButtonElement>('.choiceOption');

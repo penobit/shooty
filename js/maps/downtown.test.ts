@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DOWNTOWN, makeBuilding } from './downtown';
+import { DOWNTOWN, makeBuilding } from './downtown.ts';
 
 it('defines a multi-level city layout with stairs, windows, and pits', () => {
   expect(DOWNTOWN.id).toBe('downtown');

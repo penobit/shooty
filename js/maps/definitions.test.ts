@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MAP, isMapKey, MAP_KEYS, MAPS } from './definitions';
+import { DEFAULT_MAP, isMapKey, MAP_KEYS, MAPS } from './definitions.ts';
 
 describe('map definitions', () => {
   it('provides a valid, bordered definition for every map key', () => {

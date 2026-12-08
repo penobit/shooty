@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
-import './hud';
+import './hud.ts';
 
 it('creates the HUD markup when connected and preserves existing content', () => {
   const el = document.createElement('game-hud');

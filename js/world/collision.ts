@@ -1,4 +1,4 @@
-import { WALL_H } from '../config/constants';
+import { WALL_H } from '../config/constants.ts';
 import {
   walls,
   collidesWithPlatform,
@@ -6,7 +6,7 @@ import {
   collidesWithStairs,
   getGroundHeight,
   getMapCollisionPenetration,
-} from './map';
+} from './map.ts';
 
 export { getGroundHeight };
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { scene, camera, renderer } from '../core/scene';
-import { update } from './update';
+import { scene, camera, renderer } from '../core/scene.ts';
+import { update } from './update.ts';
 
 const clock = new THREE.Clock();
 

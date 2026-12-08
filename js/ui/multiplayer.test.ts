@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import { createRoom, joinRoom, listRooms } from '../net/session';
-import { Emitter } from '../net/emitter';
-import type { Session, SessionEvents } from '../net/protocol';
-import { leaveMultiplayer, startMultiplayerMatch } from '../systems/mp-game';
+import { createRoom, joinRoom, listRooms } from '../net/session.ts';
+import { Emitter } from '../net/emitter.ts';
+import type { Session, SessionEvents } from '../net/protocol.ts';
+import { leaveMultiplayer, startMultiplayerMatch } from '../systems/mp-game.ts';
 
 const hud = vi.hoisted(() => ({
   showMenu: vi.fn(),
@@ -13,7 +13,7 @@ const hooks = vi.hoisted(() => ({
   override: null as null | (() => boolean),
   extra: null as null | (() => string),
 }));
-vi.mock('./hud', () => ({
+vi.mock('./hud.ts', () => ({
   msgEl: document.getElementById('msg'),
   showMenu: hud.showMenu,
   buildKitPicker: () => document.createElement('span'),
@@ -22,29 +22,29 @@ vi.mock('./hud', () => ({
     hooks.extra = extra;
   },
 }));
-vi.mock('./map-picker', () => ({ buildMapPicker: () => document.createElement('span') }));
-vi.mock('../state', () => ({ game: { mode: 'solo', started: false } }));
-vi.mock('../audio/audio', () => ({
+vi.mock('./map-picker.ts', () => ({ buildMapPicker: () => document.createElement('span') }));
+vi.mock('../state.ts', () => ({ game: { mode: 'solo', started: false } }));
+vi.mock('../audio/audio.ts', () => ({
   playTone: vi.fn(),
   playNoise: vi.fn(),
   playGunshot: vi.fn(),
 }));
-vi.mock('../audio/sounds', () => ({
+vi.mock('../audio/sounds.ts', () => ({
   sounds: new Proxy({}, { get: () => vi.fn() }),
 }));
-vi.mock('../net/session', () => ({
+vi.mock('../net/session.ts', () => ({
   createRoom: vi.fn(),
   joinRoom: vi.fn(),
   listRooms: vi.fn(async () => []),
 }));
-vi.mock('../systems/mp-game', () => ({
+vi.mock('../systems/mp-game.ts', () => ({
   startMultiplayerMatch: vi.fn(),
   leaveMultiplayer: vi.fn(),
 }));
 
 document.body.innerHTML = '<div id="msg"></div><div id="hud"></div>';
 localStorage.setItem('fps.mpName', 'Stored Player');
-await import('./multiplayer');
+await import('./multiplayer.ts');
 
 it('adds multiplayer choices to the main menu and opens the online room screen', () => {
   expect(hooks.override?.()).toBe(false);
@@ -704,6 +704,6 @@ it('generates a fallback player name when storage is empty', async () => {
   localStorage.clear();
   document.body.innerHTML = '<div id="msg"></div><div id="hud"></div>';
   vi.resetModules();
-  await import('./multiplayer');
+  await import('./multiplayer.ts');
   expect(hooks.override?.()).toBe(false);
 });

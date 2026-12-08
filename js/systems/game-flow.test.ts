@@ -27,7 +27,7 @@ const f = vi.hoisted(() => ({
   exitLock: vi.fn(),
   equipped: vi.fn<() => 'ar' | 'knife' | null>(() => 'ar'),
 }));
-vi.mock('../entities/player', () => ({
+vi.mock('../entities/player.ts', () => ({
   player: {
     pos: new Vector3(),
     stance: 'standing',
@@ -43,43 +43,43 @@ vi.mock('../entities/player', () => ({
     hp: 100,
   },
 }));
-vi.mock('../state', () => ({
+vi.mock('../state.ts', () => ({
   game: { started: false, gameOver: false, mode: 'solo', weapon: { ammo: 5 }, score: 0, armor: 2 },
   getEquippedWeapon: () => f.equipped(),
 }));
-vi.mock('./corpses', () => ({ clearCorpses: f.clearCorpses, updateCorpses: f.updateCorpses }));
-vi.mock('./projectiles', () => ({ updateImpacts: f.updateImpacts }));
-vi.mock('./input', () => ({ input: { mouseDown: true, secondaryDown: true, adsHeld: true } }));
-vi.mock('./death-cam', () => ({
+vi.mock('./corpses.ts', () => ({ clearCorpses: f.clearCorpses, updateCorpses: f.updateCorpses }));
+vi.mock('./projectiles.ts', () => ({ updateImpacts: f.updateImpacts }));
+vi.mock('./input.ts', () => ({ input: { mouseDown: true, secondaryDown: true, adsHeld: true } }));
+vi.mock('./death-cam.ts', () => ({
   startDeathCam: f.startCam,
   updateDeathCam: f.updateCam,
   resetDeathCam: f.resetCam,
   isDeathCamComplete: f.camComplete,
 }));
-vi.mock('../entities/enemies', () => ({ spawnEnemies: f.spawn }));
-vi.mock('./pings', () => ({ clearPings: f.clearPings }));
-vi.mock('../entities/impacts', () => ({ clearImpacts: f.clearImpacts }));
-vi.mock('../ui/hud', () => ({
+vi.mock('../entities/enemies.ts', () => ({ spawnEnemies: f.spawn }));
+vi.mock('./pings.ts', () => ({ clearPings: f.clearPings }));
+vi.mock('../entities/impacts.ts', () => ({ clearImpacts: f.clearImpacts }));
+vi.mock('../ui/hud.ts', () => ({
   updateHUD: f.hud,
   msgEl: document.createElement('div'),
   showMenu: f.showMenu,
 }));
-vi.mock('./armor', () => ({ resetArmor: f.resetArmor, cancelArmorUse: f.cancelArmor }));
-vi.mock('../world/map', () => ({ applyMap: f.applyMap }));
-vi.mock('../models/slide-legs', () => ({ hideSlideLegs: f.hideLegs }));
-vi.mock('./weapon-actions', () => ({
+vi.mock('./armor.ts', () => ({ resetArmor: f.resetArmor, cancelArmorUse: f.cancelArmor }));
+vi.mock('../world/map.ts', () => ({ applyMap: f.applyMap }));
+vi.mock('../models/slide-legs.ts', () => ({ hideSlideLegs: f.hideLegs }));
+vi.mock('./weapon-actions.ts', () => ({
   beginBuyWindow: f.beginBuy,
   resetWeaponLoadout: f.resetLoadout,
 }));
-vi.mock('./weapon-drops', () => ({
+vi.mock('./weapon-drops.ts', () => ({
   clearDroppedWeapons: f.clearDrops,
   dropSoloDeathWeapon: f.drop,
 }));
-import { player } from '../entities/player';
-import { game } from '../state';
-import { input } from './input';
-import { msgEl } from '../ui/hud';
-import { endGame, resetGame, startGame, updateDeathSequence } from './game-flow';
+import { player } from '../entities/player.ts';
+import { game } from '../state.ts';
+import { input } from './input.ts';
+import { msgEl } from '../ui/hud.ts';
+import { endGame, resetGame, startGame, updateDeathSequence } from './game-flow.ts';
 
 describe('solo game flow', () => {
   beforeEach(() => {

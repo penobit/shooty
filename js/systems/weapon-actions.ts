@@ -1,7 +1,7 @@
-import { sounds } from '../audio/sounds';
-import { createMagAmmo, createWeaponState, game, getEquippedWeapon } from '../state';
-import { WEAPONS, KITS } from '../weapons/definitions';
-import type { WeaponKey } from '../weapons/definitions';
+import { sounds } from '../audio/sounds.ts';
+import { createMagAmmo, createWeaponState, game, getEquippedWeapon } from '../state.ts';
+import { WEAPONS, KITS } from '../weapons/definitions.ts';
+import type { WeaponKey } from '../weapons/definitions.ts';
 import {
   BUY_WINDOW_MS,
   getWeaponSlot,
@@ -9,18 +9,18 @@ import {
   type FirearmLoadout,
   type WeaponSlot,
   type WeaponSlots,
-} from '../weapons/inventory';
-import type { FirearmKey } from '../weapons/catalog';
-import { canKitBuyWeapon } from '../weapons/kits';
-import { updateHUD } from '../ui/hud';
+} from '../weapons/inventory.ts';
+import type { FirearmKey } from '../weapons/catalog.ts';
+import { canKitBuyWeapon } from '../weapons/kits.ts';
+import { updateHUD } from '../ui/hud.ts';
 import {
   finishWeaponHandSwitch,
   gunGroup,
   setActiveWeaponModel,
-} from '../models/weapons/viewmodel';
-import { isUsingArmor, cancelArmorUse } from './armor';
-import { cancelWeaponInspect } from './weapon-inspect';
-import { input } from './input';
+} from '../models/weapons/viewmodel.ts';
+import { isUsingArmor, cancelArmorUse } from './armor.ts';
+import { cancelWeaponInspect } from './weapon-inspect.ts';
+import { input } from './input.ts';
 
 export const SWITCH_TIME = 1.1;
 export const SWITCH_SWAP_TIME = 0.4;

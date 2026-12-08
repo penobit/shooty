@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it } from 'vitest';
-import { hideArmorBar, setArmorBar } from './armor-bar';
+import { hideArmorBar, setArmorBar } from './armor-bar.ts';
 
 afterEach(() => {
   document.body.replaceChildren();

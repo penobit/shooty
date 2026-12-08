@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { JUNGLE } from './jungle';
+import { JUNGLE } from './jungle.ts';
 
 it('defines jungle cover with trees, rocks, and bushes', () => {
   expect(JUNGLE.id).toBe('jungle');

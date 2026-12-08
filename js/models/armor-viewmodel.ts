@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { camera } from '../core/scene';
-import { rbox, at } from './shared/shapes';
-import { makePlateGeometry } from './armor-plate';
-import { getWeaponMaterials } from './weapons/weapon-materials';
+import { camera } from '../core/scene.ts';
+import { rbox, at } from './shared/shapes.ts';
+import { makePlateGeometry } from './armor-plate.ts';
+import { getWeaponMaterials } from './weapons/weapon-materials.ts';
 
 // First-person armor-plate viewmodel, in the style of Call of Duty / Battlefield.
 // Both forearms rise from the bottom of the screen, the right hand carrying a

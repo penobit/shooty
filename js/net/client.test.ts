@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { LobbyState } from './protocol';
-import { Client } from './client';
-import { createPeer, NET_TIMEOUT_MS, waitPeerOpen } from './transport';
+import type { LobbyState } from './protocol.ts';
+import { Client } from './client.ts';
+import { createPeer, NET_TIMEOUT_MS, waitPeerOpen } from './transport.ts';
 
 class FakeConnection extends EventEmitter {
   open = true;
@@ -22,7 +22,7 @@ class FakePeer extends EventEmitter {
 }
 
 const fake = vi.hoisted(() => ({ peer: null as FakePeer | null }));
-vi.mock('./transport', () => ({
+vi.mock('./transport.ts', () => ({
   createPeer: vi.fn(() => fake.peer),
   waitPeerOpen: vi.fn(async () => 'temporary-id'),
   waitConnOpen: vi.fn(async () => undefined),

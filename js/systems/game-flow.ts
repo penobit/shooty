@@ -1,19 +1,19 @@
 import * as THREE from 'three';
-import { player } from '../entities/player';
-import { game, getEquippedWeapon } from '../state';
-import { clearCorpses, updateCorpses } from './corpses';
-import { updateImpacts } from './projectiles';
-import { input } from './input';
-import { startDeathCam, updateDeathCam, resetDeathCam, isDeathCamComplete } from './death-cam';
-import { spawnEnemies } from '../entities/enemies';
-import { clearPings } from './pings';
-import { clearImpacts } from '../entities/impacts';
-import { updateHUD, msgEl, showMenu } from '../ui/hud';
-import { resetArmor, cancelArmorUse } from './armor';
-import { applyMap } from '../world/map';
-import { hideSlideLegs } from '../models/slide-legs';
-import { beginBuyWindow, resetWeaponLoadout } from './weapon-actions';
-import { clearDroppedWeapons, dropSoloDeathWeapon } from './weapon-drops';
+import { player } from '../entities/player.ts';
+import { game, getEquippedWeapon } from '../state.ts';
+import { clearCorpses, updateCorpses } from './corpses.ts';
+import { updateImpacts } from './projectiles.ts';
+import { input } from './input.ts';
+import { startDeathCam, updateDeathCam, resetDeathCam, isDeathCamComplete } from './death-cam.ts';
+import { spawnEnemies } from '../entities/enemies.ts';
+import { clearPings } from './pings.ts';
+import { clearImpacts } from '../entities/impacts.ts';
+import { updateHUD, msgEl, showMenu } from '../ui/hud.ts';
+import { resetArmor, cancelArmorUse } from './armor.ts';
+import { applyMap } from '../world/map.ts';
+import { hideSlideLegs } from '../models/slide-legs.ts';
+import { beginBuyWindow, resetWeaponLoadout } from './weapon-actions.ts';
+import { clearDroppedWeapons, dropSoloDeathWeapon } from './weapon-drops.ts';
 
 const DEATH_MENU_DELAY = 5; // safety stop if the death camera never completes
 let deathTimer = -1; // < 0 when not dying

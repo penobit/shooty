@@ -1,10 +1,10 @@
-import type { MapKey, MapDefinition } from './types';
-import { DOWNTOWN } from './downtown';
-import { FOUNDRY } from './foundry';
-import { COURTYARD } from './courtyard';
-import { BUNKER } from './bunker';
-import { JUNGLE } from './jungle';
-export * from './types';
+import type { MapKey, MapDefinition } from './types.ts';
+import { DOWNTOWN } from './downtown.ts';
+import { FOUNDRY } from './foundry.ts';
+import { COURTYARD } from './courtyard.ts';
+import { BUNKER } from './bunker.ts';
+import { JUNGLE } from './jungle.ts';
+export * from './types.ts';
 
 export const MAPS: Record<MapKey, MapDefinition> = {
   downtown: DOWNTOWN,

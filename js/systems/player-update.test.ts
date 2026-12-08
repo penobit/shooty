@@ -15,8 +15,8 @@ const f = vi.hoisted(() => ({
   equipped: vi.fn<() => 'ar' | null>(() => 'ar'),
   avatars: vi.fn<() => unknown[]>(() => []),
 }));
-vi.mock('../core/scene', () => ({ camera: new PerspectiveCamera(75) }));
-vi.mock('../entities/player', () => ({
+vi.mock('../core/scene.ts', () => ({ camera: new PerspectiveCamera(75) }));
+vi.mock('../entities/player.ts', () => ({
   player: {
     pos: new Vector3(0, 1.6, 0),
     yaw: 0,
@@ -37,7 +37,7 @@ vi.mock('../entities/player', () => ({
     gravity: 9.8,
   },
 }));
-vi.mock('./input', () => ({
+vi.mock('./input.ts', () => ({
   input: {
     keys: {},
     crouchPressed: false,
@@ -46,41 +46,41 @@ vi.mock('./input', () => ({
     adsHeld: false,
   },
 }));
-vi.mock('../world/collision', () => ({ blocksWorldMove: f.blockWorld, getGroundHeight: () => 0 }));
-vi.mock('../world/map', () => ({ getMapHalf: () => 20 }));
-vi.mock('../audio/sounds', () => ({ sounds: { step: f.step, jump: f.jump, land: f.land } }));
-vi.mock('./recoil', () => ({
+vi.mock('../world/collision.ts', () => ({ blocksWorldMove: f.blockWorld, getGroundHeight: () => 0 }));
+vi.mock('../world/map.ts', () => ({ getMapHalf: () => 20 }));
+vi.mock('../audio/sounds.ts', () => ({ sounds: { step: f.step, jump: f.jump, land: f.land } }));
+vi.mock('./recoil.ts', () => ({
   updateRecoil: f.recoil,
   getRecoilKick: () => 0,
   getViewAngles: (pitch: number, yaw: number) => ({ pitch, yaw }),
 }));
-vi.mock('../state', () => ({
+vi.mock('../state.ts', () => ({
   game: { currentWeaponKey: 'ar', mode: 'solo' },
   getEquippedWeapon: () => f.equipped(),
 }));
-vi.mock('../weapons/definitions', () => ({
+vi.mock('../weapons/definitions.ts', () => ({
   WEAPONS: { ar: { weight: 1, adsMoveMul: 0.5, scoped: false, adsFov: 50, scopeFov: 5 } },
   getWeaponSprintMultiplier: () => 1,
 }));
-vi.mock('./ads', () => ({
+vi.mock('./ads.ts', () => ({
   updateAds: f.ads,
   lerp: (a: number, b: number, t: number) => a + (b - a) * t,
   HIP_FOV: 75,
 }));
-vi.mock('./armor', () => ({ isUsingArmor: f.armor }));
-vi.mock('../ui/hud', () => ({ updateCrosshair: f.crosshair }));
-vi.mock('../ui/scope', () => ({ updateScope: f.scope }));
-vi.mock('../entities/enemies', () => ({ enemies: [] }));
-vi.mock('../net/remote-players', () => ({ getAvatarColliders: f.avatars }));
-vi.mock('../world/character-collision', () => ({ blocksCharacterMove: f.blockChar }));
+vi.mock('./armor.ts', () => ({ isUsingArmor: f.armor }));
+vi.mock('../ui/hud.ts', () => ({ updateCrosshair: f.crosshair }));
+vi.mock('../ui/scope.ts', () => ({ updateScope: f.scope }));
+vi.mock('../entities/enemies.ts', () => ({ enemies: [] }));
+vi.mock('../net/remote-players.ts', () => ({ getAvatarColliders: f.avatars }));
+vi.mock('../world/character-collision.ts', () => ({ blocksCharacterMove: f.blockChar }));
 import { Group } from 'three';
-import { player } from '../entities/player';
-import { input } from './input';
-import { camera } from '../core/scene';
-import { enemies } from '../entities/enemies';
-import { game } from '../state';
-import { WEAPONS } from '../weapons/definitions';
-import { updatePlayer } from './player-update';
+import { player } from '../entities/player.ts';
+import { input } from './input.ts';
+import { camera } from '../core/scene.ts';
+import { enemies } from '../entities/enemies.ts';
+import { game } from '../state.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
+import { updatePlayer } from './player-update.ts';
 
 describe('player movement update', () => {
   beforeEach(() => {

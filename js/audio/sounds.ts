@@ -1,5 +1,5 @@
-import { playTone, playNoise, playGunshot, type AudioPosition } from './audio';
-import { enemyStepVolume, ENEMY_STEP_PANNER_RANGE } from './footsteps';
+import { playTone, playNoise, playGunshot, type AudioPosition } from './audio.ts';
+import { enemyStepVolume, ENEMY_STEP_PANNER_RANGE } from './footsteps.ts';
 
 /** Listener-space position for a cue; omit to play it centred. */
 export type SoundCue = (position?: AudioPosition) => void;

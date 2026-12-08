@@ -1,7 +1,7 @@
-import { MAPS, MAP_KEYS } from '../maps/definitions';
-import { getSelectedMapKey, setSelectedMap } from '../maps/selection';
-import { applyMap } from '../world/map';
-import { buildDialogPicker } from './dialog-picker';
+import { MAPS, MAP_KEYS } from '../maps/definitions.ts';
+import { getSelectedMapKey, setSelectedMap } from '../maps/selection.ts';
+import { applyMap } from '../world/map.ts';
+import { buildDialogPicker } from './dialog-picker.ts';
 
 export function buildMapPicker(): HTMLElement {
   const options = MAP_KEYS.map((key) => ({

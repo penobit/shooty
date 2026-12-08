@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Quaternion, Vector3 } from 'three';
-import { lookQuat, solveArm } from './enemy-rig';
+import { lookQuat, solveArm } from './enemy-rig.ts';
 
 describe('enemy rig helpers', () => {
   it('orients forward to a horizontal or vertical direction', () => {

@@ -1,4 +1,4 @@
-import type { Wall } from './types';
+import type { Wall } from './types.ts';
 
 export function border(size = 48): Wall[] {
   const half = size / 2;

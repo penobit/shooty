@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { camera } from '../core/scene';
-import type { AudioPosition } from './audio';
+import { camera } from '../core/scene.ts';
+import type { AudioPosition } from './audio.ts';
 
 /** Anything with a world position that can be heard. */
 export interface SpatialSource {

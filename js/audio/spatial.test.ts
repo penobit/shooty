@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../core/scene', async () => {
+vi.mock('../core/scene.ts', async () => {
   const THREE = await import('three');
   return { camera: new THREE.PerspectiveCamera() };
 });
 
-import { camera } from '../core/scene';
-import { toListenerSpace } from './spatial';
+import { camera } from '../core/scene.ts';
+import { toListenerSpace } from './spatial.ts';
 
 describe('toListenerSpace', () => {
   beforeEach(() => {

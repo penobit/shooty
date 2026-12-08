@@ -1,11 +1,11 @@
 // Authoritative room logic. Transport-agnostic: connections are injected via HostConn so the
 // rules can be tested without WebRTC.
-import { Emitter } from './emitter';
-import { parseClientMsg, cleanName, isWeaponKey } from './validate';
-import { DEFAULT_MAP, isMapKey } from '../maps/definitions';
-import { KITS, canKitBuyWeapon, type KitKey } from '../weapons/kits';
-import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types';
-import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee';
+import { Emitter } from './emitter.ts';
+import { parseClientMsg, cleanName, isWeaponKey } from './validate.ts';
+import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
+import { KITS, canKitBuyWeapon, type KitKey } from '../weapons/kits.ts';
+import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types.ts';
+import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import {
   getWeaponSlot,
   BUY_WINDOW_MS,
@@ -15,8 +15,8 @@ import {
   type DroppedWeapon,
   type FirearmLoadout,
   type WeaponSlots,
-} from '../weapons/inventory';
-import { MAX_PLAYERS, RESPAWN_SECONDS, STATE_HZ, TEAM_SPAWNS } from './protocol';
+} from '../weapons/inventory.ts';
+import { MAX_PLAYERS, RESPAWN_SECONDS, STATE_HZ, TEAM_SPAWNS } from './protocol.ts';
 import type {
   ClientMsg,
   HostMsg,
@@ -30,7 +30,7 @@ import type {
   WeaponAction,
   WeaponChange,
   WeaponPose,
-} from './protocol';
+} from './protocol.ts';
 
 export interface HostConn {
   readonly id: string; // remote peer id

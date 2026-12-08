@@ -1,20 +1,20 @@
 import * as THREE from 'three';
-import { camera } from '../core/scene';
-import { player } from '../entities/player';
-import { input } from './input';
-import { blocksWorldMove, getGroundHeight } from '../world/collision';
-import { getMapHalf } from '../world/map';
-import { sounds } from '../audio/sounds';
-import { updateRecoil, getRecoilKick, getViewAngles } from './recoil';
-import { game, getEquippedWeapon } from '../state';
-import { getWeaponSprintMultiplier, WEAPONS } from '../weapons/definitions';
-import { updateAds, lerp, HIP_FOV } from './ads';
-import { isUsingArmor } from './armor';
-import { updateCrosshair } from '../ui/hud';
-import { updateScope } from '../ui/scope';
-import { enemies } from '../entities/enemies';
-import { getAvatarColliders } from '../net/remote-players';
-import { blocksCharacterMove, type CharacterBody } from '../world/character-collision';
+import { camera } from '../core/scene.ts';
+import { player } from '../entities/player.ts';
+import { input } from './input.ts';
+import { blocksWorldMove, getGroundHeight } from '../world/collision.ts';
+import { getMapHalf } from '../world/map.ts';
+import { sounds } from '../audio/sounds.ts';
+import { updateRecoil, getRecoilKick, getViewAngles } from './recoil.ts';
+import { game, getEquippedWeapon } from '../state.ts';
+import { getWeaponSprintMultiplier, WEAPONS } from '../weapons/definitions.ts';
+import { updateAds, lerp, HIP_FOV } from './ads.ts';
+import { isUsingArmor } from './armor.ts';
+import { updateCrosshair } from '../ui/hud.ts';
+import { updateScope } from '../ui/scope.ts';
+import { enemies } from '../entities/enemies.ts';
+import { getAvatarColliders } from '../net/remote-players.ts';
+import { blocksCharacterMove, type CharacterBody } from '../world/character-collision.ts';
 
 export interface PlayerUpdateResult {
   moving: boolean;

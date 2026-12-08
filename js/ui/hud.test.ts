@@ -22,28 +22,28 @@ const fixtures = vi.hoisted(() => ({
   }>,
   mpOpponents: [] as Array<{ name: string; weapon?: string }>,
 }));
-vi.mock('../state', () => ({
+vi.mock('../state.ts', () => ({
   game: fixtures.game,
   getEquippedWeapon: () => fixtures.equipped,
   setKit: vi.fn(),
 }));
-vi.mock('../entities/player', () => ({ player: fixtures.player }));
-vi.mock('../entities/enemies', () => ({ enemies: fixtures.enemies }));
-vi.mock('../weapons/definitions', () => ({
+vi.mock('../entities/player.ts', () => ({ player: fixtures.player }));
+vi.mock('../entities/enemies.ts', () => ({ enemies: fixtures.enemies }));
+vi.mock('../weapons/definitions.ts', () => ({
   WEAPONS: { pistol: { name: 'PISTOL' }, knife: { name: 'KNIFE' } },
   KITS: { assault: { name: 'Assault', desc: 'A starter kit' } },
   KIT_KEYS: ['assault'],
 }));
-vi.mock('../settings/quality', () => ({ graphicsMenuHtml: () => '<div>Graphics</div>' }));
-vi.mock('./map-picker', () => ({ buildMapPicker: () => document.createElement('span') }));
-vi.mock('../systems/weapon-actions', () => ({ getBuySeconds: () => fixtures.buySeconds }));
-vi.mock('../systems/mp-game', () => ({
+vi.mock('../settings/quality.ts', () => ({ graphicsMenuHtml: () => '<div>Graphics</div>' }));
+vi.mock('./map-picker.ts', () => ({ buildMapPicker: () => document.createElement('span') }));
+vi.mock('../systems/weapon-actions.ts', () => ({ getBuySeconds: () => fixtures.buySeconds }));
+vi.mock('../systems/mp-game.ts', () => ({
   getMultiplayerOpponents: () => fixtures.mpOpponents,
 }));
 
 document.body.innerHTML =
   '<div id="msg"></div><div id="hud"><div id="dmgFlash"></div><span id="hp"></span><span id="score"></span><span id="enemyCount"></span><span id="ammo"></span><span id="reserve"></span><span id="weaponName"></span><div id="crosshair"></div><div id="hitMarker"></div><span id="armor"></span><div id="armorPill"></div><div id="toast"></div><ol id="opponentRoster"></ol><div id="buyHint"></div></div>';
-const hud = await import('./hud');
+const hud = await import('./hud.ts');
 
 afterEach(() => {
   vi.useRealTimers();

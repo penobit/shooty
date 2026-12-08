@@ -1,20 +1,20 @@
 import { expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
-vi.mock('../core/scene', () => ({ scene: new THREE.Scene() }));
-vi.mock('../core/lighting', () => ({
+vi.mock('../core/scene.ts', () => ({ scene: new THREE.Scene() }));
+vi.mock('../core/lighting.ts', () => ({
   LAMPS: [
     { mount: [0, 2, 0], dir: [1, 0, 0] },
     { mount: [0, 2, 0], dir: [0, 0, 1] },
   ],
   setLampRing: vi.fn(),
 }));
-vi.mock('../settings/quality', () => ({ applyQuality: vi.fn(), setArenaHalf: vi.fn() }));
-vi.mock('../maps/selection', () => ({ getSelectedMapKey: () => 'foundry' }));
+vi.mock('../settings/quality.ts', () => ({ applyQuality: vi.fn(), setArenaHalf: vi.fn() }));
+vi.mock('../maps/selection.ts', () => ({ getSelectedMapKey: () => 'foundry' }));
 vi.mock('three/examples/jsm/utils/BufferGeometryUtils.js', () => ({
   mergeGeometries: () => new THREE.BoxGeometry(),
 }));
-vi.mock('../utils/textures', () => ({
+vi.mock('../utils/textures.ts', () => ({
   makeConcreteFloorMaps: () => ({}),
   makePanelWallMaps: () => ({}),
   makeDiamondPlateMaps: () => ({}),
@@ -23,8 +23,8 @@ vi.mock('../utils/textures', () => ({
   worldUV: (geometry: THREE.BufferGeometry) => geometry,
 }));
 
-import { MAP_KEYS, MAPS, type MapDefinition } from '../maps/definitions';
-import { scene } from '../core/scene';
+import { MAP_KEYS, MAPS, type MapDefinition } from '../maps/definitions.ts';
+import { scene } from '../core/scene.ts';
 import {
   applyMap,
   collidesWithPlatform,
@@ -42,7 +42,7 @@ import {
   onRamp,
   wallGroup,
   walls,
-} from './map';
+} from './map.ts';
 
 it('rebuilds each arena and its collision geometry', () => {
   scene.fog = new THREE.Fog(0xffffff);

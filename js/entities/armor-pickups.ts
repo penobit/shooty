@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makePlateGeometry } from '../models/armor-plate';
+import { makePlateGeometry } from '../models/armor-plate.ts';
 
 // Shared geometry/materials for every armor pickup (cheap to create many).
 // Looks like a Call of Duty armor plate: a shooter's-cut ceramic plate in a

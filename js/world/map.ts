@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { scene } from '../core/scene';
-import { LAMPS, setLampRing } from '../core/lighting';
-import { WALL_H } from '../config/constants';
+import { scene } from '../core/scene.ts';
+import { LAMPS, setLampRing } from '../core/lighting.ts';
+import { WALL_H } from '../config/constants.ts';
 import {
   makeConcreteFloorMaps,
   makePanelWallMaps,
@@ -9,8 +9,8 @@ import {
   makeHazardMaps,
   makeStainTexture,
   worldUV,
-} from '../utils/textures';
-import { applyQuality, setArenaHalf } from '../settings/quality';
+} from '../utils/textures.ts';
+import { applyQuality, setArenaHalf } from '../settings/quality.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   MAPS,
@@ -21,8 +21,8 @@ import {
   type RampDef,
   type SlabDef,
   type Wall,
-} from '../maps/definitions';
-import { getSelectedMapKey } from '../maps/selection';
+} from '../maps/definitions.ts';
+import { getSelectedMapKey } from '../maps/selection.ts';
 
 export type { Wall };
 

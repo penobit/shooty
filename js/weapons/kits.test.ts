@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FIREARM_CATALOG, FIREARM_KEYS } from './catalog';
-import { canKitBuyWeapon, KIT_KEYS, KITS } from './kits';
+import { FIREARM_CATALOG, FIREARM_KEYS } from './catalog.ts';
+import { canKitBuyWeapon, KIT_KEYS, KITS } from './kits.ts';
 
 describe('kit weapon restrictions', () => {
   it('allows every kit its pistol and its own primary category', () => {

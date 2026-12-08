@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { game } from '../state';
-import { WEAPONS } from '../weapons/definitions';
+import { game } from '../state.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
 import {
   getRecoilKick,
   getSpreadScale,
@@ -8,11 +8,11 @@ import {
   recordShot,
   resetRecoil,
   updateRecoil,
-} from './recoil';
+} from './recoil.ts';
 
-vi.mock('../audio/audio', () => ({ playNoise: vi.fn() }));
-vi.mock('../audio/sounds', () => ({ sounds: new Proxy({}, { get: () => vi.fn() }) }));
-vi.mock('../ui/scope', () => ({ getScopeSway: () => ({ pitch: 0.1, yaw: -0.2 }) }));
+vi.mock('../audio/audio.ts', () => ({ playNoise: vi.fn() }));
+vi.mock('../audio/sounds.ts', () => ({ sounds: new Proxy({}, { get: () => vi.fn() }) }));
+vi.mock('../ui/scope.ts', () => ({ getScopeSway: () => ({ pitch: 0.1, yaw: -0.2 }) }));
 
 describe('view recoil', () => {
   beforeEach(() => {

@@ -13,18 +13,18 @@ const fixtures = vi.hoisted(() => ({
   input: { keys: { shift: false }, adsHeld: true },
   player: { hp: 50, maxHp: 100 },
 }));
-vi.mock('../state', () => ({ game: fixtures.game }));
-vi.mock('../weapons/definitions', () => ({
+vi.mock('../state.ts', () => ({ game: fixtures.game }));
+vi.mock('../weapons/definitions.ts', () => ({
   WEAPONS: { sniper: { scoped: true }, pistol: { scoped: false } },
 }));
-vi.mock('../systems/input', () => ({ input: fixtures.input }));
-vi.mock('../entities/player', () => ({ player: fixtures.player }));
-vi.mock('../models/weapons/viewmodel', () => ({ gunGroup: new THREE.Group() }));
+vi.mock('../systems/input.ts', () => ({ input: fixtures.input }));
+vi.mock('../entities/player.ts', () => ({ player: fixtures.player }));
+vi.mock('../models/weapons/viewmodel.ts', () => ({ gunGroup: new THREE.Group() }));
 
-import { gunGroup } from '../models/weapons/viewmodel';
+import { gunGroup } from '../models/weapons/viewmodel.ts';
 
 document.body.innerHTML = '<div id="scopeOverlay"></div><div id="scopeBreathHint"></div>';
-const scope = await import('./scope');
+const scope = await import('./scope.ts');
 
 beforeEach(() => {
   // The module keeps breath/sway state; reset it so other test files sharing the

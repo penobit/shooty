@@ -1,7 +1,7 @@
-import { input } from './input';
-import { game, getEquippedWeapon } from '../state';
-import { isUsingArmor } from './armor';
-import { WEAPONS, type WeaponKey } from '../weapons/definitions';
+import { input } from './input.ts';
+import { game, getEquippedWeapon } from '../state.ts';
+import { isUsingArmor } from './armor.ts';
+import { WEAPONS, type WeaponKey } from '../weapons/definitions.ts';
 
 // Aim-down-sights blend: 0 = hip, 1 = fully aimed.
 let adsT = 0;

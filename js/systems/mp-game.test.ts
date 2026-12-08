@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlayerInfo, PoseState, Session } from '../net/protocol';
+import type { PlayerInfo, PoseState, Session } from '../net/protocol.ts';
 
 // ------------------------------------------------------------------ module mocks
 
@@ -89,7 +89,7 @@ const f = vi.hoisted(() => {
   };
 });
 
-vi.mock('../core/scene', () => ({
+vi.mock('../core/scene.ts', () => ({
   scene: { remove: f.sceneRemove },
   camera: {
     position: { copy: f.cameraCopy },
@@ -97,7 +97,7 @@ vi.mock('../core/scene', () => ({
     getWorldDirection: f.worldDirection,
   },
 }));
-vi.mock('../entities/player', () => ({
+vi.mock('../entities/player.ts', () => ({
   player: {
     pos: f.playerPos,
     stance: 'standing',
@@ -114,10 +114,10 @@ vi.mock('../entities/player', () => ({
     maxHp: 100,
   },
 }));
-vi.mock('./corpses', () => ({ clearCorpses: f.clearCorpses }));
-vi.mock('../entities/enemies', () => ({ enemies: f.enemies }));
-vi.mock('../entities/impacts', () => ({ clearImpacts: f.clearImpacts }));
-vi.mock('../state', () => ({
+vi.mock('./corpses.ts', () => ({ clearCorpses: f.clearCorpses }));
+vi.mock('../entities/enemies.ts', () => ({ enemies: f.enemies }));
+vi.mock('../entities/impacts.ts', () => ({ clearImpacts: f.clearImpacts }));
+vi.mock('../state.ts', () => ({
   game: {
     mode: 'solo',
     started: false,
@@ -133,10 +133,10 @@ vi.mock('../state', () => ({
   },
   getEquippedWeapon: f.getEquipped,
 }));
-vi.mock('../weapons/kits', () => ({ canKitBuyWeapon: f.canKitBuy }));
-vi.mock('../audio/sounds', () => ({ sounds: { hit: f.hit, damage: f.damage, kill: f.kill } }));
-vi.mock('../models/slide-legs', () => ({ hideSlideLegs: f.hideLegs }));
-vi.mock('../ui/hud', () => ({
+vi.mock('../weapons/kits.ts', () => ({ canKitBuyWeapon: f.canKitBuy }));
+vi.mock('../audio/sounds.ts', () => ({ sounds: { hit: f.hit, damage: f.damage, kill: f.kill } }));
+vi.mock('../models/slide-legs.ts', () => ({ hideSlideLegs: f.hideLegs }));
+vi.mock('../ui/hud.ts', () => ({
   updateHUD: f.hud,
   dmgFlashEl: document.createElement('div'),
   showDamageDirection: f.showDamageDir,
@@ -144,37 +144,37 @@ vi.mock('../ui/hud', () => ({
   showHitMarker: f.showHitMarker,
   showMenu: f.showMenu,
 }));
-vi.mock('../world/collision', () => ({
+vi.mock('../world/collision.ts', () => ({
   collidesWithWall: f.collides,
   getGroundHeight: f.ground,
 }));
-vi.mock('../world/map', () => ({
+vi.mock('../world/map.ts', () => ({
   applyMap: f.applyMap,
   getActiveMap: f.getActiveMap,
   getMapHalf: f.getMapHalf,
 }));
-vi.mock('./input', () => ({
+vi.mock('./input.ts', () => ({
   input: { pointerLocked: true, mouseDown: false, secondaryDown: false, adsHeld: false },
 }));
-vi.mock('./death-cam', () => ({
+vi.mock('./death-cam.ts', () => ({
   startDeathCam: f.startDeathCam,
   updateDeathCam: f.updateDeathCam,
   resetDeathCam: f.resetDeathCam,
   isDeathCamComplete: f.deathCamComplete,
 }));
-vi.mock('./armor', () => ({ resetArmor: f.resetArmor, cancelArmorUse: f.cancelArmor }));
-vi.mock('./weapon-actions', () => ({
+vi.mock('./armor.ts', () => ({ resetArmor: f.resetArmor, cancelArmorUse: f.cancelArmor }));
+vi.mock('./weapon-actions.ts', () => ({
   applyWeaponInventory: f.applyInventory,
   beginBuyWindow: f.beginBuy,
   getBuySeconds: f.getBuySeconds,
   resetWeaponLoadout: f.resetLoadout,
 }));
-vi.mock('./weapon-drops', () => ({
+vi.mock('./weapon-drops.ts', () => ({
   clearDroppedWeapons: f.clearDrops,
   getNearbyWeaponDrop: f.nearbyDrop,
   syncDroppedWeapons: f.syncDrops,
 }));
-vi.mock('../net/remote-players', () => ({
+vi.mock('../net/remote-players.ts', () => ({
   syncRoster: f.syncRoster,
   pushPoses: f.pushPoses,
   updateAvatars: f.updateAvatars,
@@ -188,14 +188,14 @@ vi.mock('../net/remote-players', () => ({
   getAvatarTeam: f.getAvatarTeam,
   setTeammateTagsVisible: f.setTags,
 }));
-vi.mock('./pings', () => ({ acceptPing: f.acceptPing, clearPings: f.clearPings }));
+vi.mock('./pings.ts', () => ({ acceptPing: f.acceptPing, clearPings: f.clearPings }));
 
 // ------------------------------------------------------------------ imports
 
-import { player } from '../entities/player';
-import { game } from '../state';
-import { dmgFlashEl } from '../ui/hud';
-import { input } from './input';
+import { player } from '../entities/player.ts';
+import { game } from '../state.ts';
+import { dmgFlashEl } from '../ui/hud.ts';
+import { input } from './input.ts';
 import {
   getMultiplayerOpponents,
   getMyTeam,
@@ -210,7 +210,7 @@ import {
   startMultiplayerMatch,
   stopMultiplayerMatch,
   updateMultiplayer,
-} from './mp-game';
+} from './mp-game.ts';
 
 // ------------------------------------------------------------------ fake session
 

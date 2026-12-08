@@ -6,7 +6,7 @@ import {
   ROOM_PREFIX,
   TEAM_NAMES,
   TEAM_SPAWNS,
-} from './protocol';
+} from './protocol.ts';
 
 describe('shared network protocol constants', () => {
   it('keeps the room and match defaults valid', () => {

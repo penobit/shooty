@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { WEAPONS } from '../../../weapons/definitions';
-import { rbox, cyl, ball, at } from '../../shared/shapes';
-import { addHands } from '../../hands';
-import { getWeaponMaterials } from '../weapon-materials';
-import { box, buildMag, triggerGuard } from '../parts';
+import { WEAPONS } from '../../../weapons/definitions.ts';
+import { rbox, cyl, ball, at } from '../../shared/shapes.ts';
+import { addHands } from '../../hands.ts';
+import { getWeaponMaterials } from '../weapon-materials.ts';
+import { box, buildMag, triggerGuard } from '../parts.ts';
 
 // Gun-group rest position (matches viewmodel.js) and the sight line height.
 // The sight picture is the rear notch and front post top, both at SIGHT_Y.

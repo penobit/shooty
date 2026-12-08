@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { scene, camera } from '../../core/scene';
-import { buildFirearmModel, getDualPistols } from './firearms';
-import { buildKnifeViewmodel } from './knife';
-import type { WeaponKey } from '../../weapons/definitions';
-import { WEAPONS } from '../../weapons/definitions';
+import { scene, camera } from '../../core/scene.ts';
+import { buildFirearmModel, getDualPistols } from './firearms.ts';
+import { buildKnifeViewmodel } from './knife.ts';
+import type { WeaponKey } from '../../weapons/definitions.ts';
+import { WEAPONS } from '../../weapons/definitions.ts';
 
 export const gunGroup = new THREE.Group();
 // Mirror the entire pose in camera space, including its position and both arms.

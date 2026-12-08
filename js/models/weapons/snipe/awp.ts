@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { WEAPONS } from '../../../weapons/definitions';
-import { rbox, cyl, ball, at } from '../../shared/shapes';
-import { addHands } from '../../hands';
-import { getWeaponMaterials } from '../weapon-materials';
-import { box, flashHider, buildMag, triggerGuard } from '../parts';
+import { WEAPONS } from '../../../weapons/definitions.ts';
+import { rbox, cyl, ball, at } from '../../shared/shapes.ts';
+import { addHands } from '../../hands.ts';
+import { getWeaponMaterials } from '../weapon-materials.ts';
+import { box, flashHider, buildMag, triggerGuard } from '../parts.ts';
 
 const REST = new THREE.Vector3(
   WEAPONS['sniper'].presentation.restPosition.x,

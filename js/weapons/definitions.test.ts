@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
-vi.mock('../audio/sounds', () => ({ sounds: new Proxy({}, { get: () => () => undefined }) }));
-vi.mock('../audio/audio', () => ({ playNoise: () => undefined }));
-import { FIREARM_CATALOG, FIREARM_KEYS } from './catalog';
-import { getWeaponSprintMultiplier, WEAPONS, zoneDamage } from './definitions';
-import { KNIFE_SLASH, KNIFE_STAB } from './melee';
-import { WEAPON_MAG_SIZE } from './types';
+vi.mock('../audio/sounds.ts', () => ({ sounds: new Proxy({}, { get: () => () => undefined }) }));
+vi.mock('../audio/audio.ts', () => ({ playNoise: () => undefined }));
+import { FIREARM_CATALOG, FIREARM_KEYS } from './catalog.ts';
+import { getWeaponSprintMultiplier, WEAPONS, zoneDamage } from './definitions.ts';
+import { KNIFE_SLASH, KNIFE_STAB } from './melee.ts';
+import { WEAPON_MAG_SIZE } from './types.ts';
 
 describe('weapon definitions', () => {
   it('provides a definition consistent with each firearm catalog entry', () => {

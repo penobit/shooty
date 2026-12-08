@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { addHands } from '../hands';
-import { at, ball, cyl, rbox } from '../shared/shapes';
-import { FIREARM_CATALOG, type FirearmKey } from '../../weapons/catalog';
-import { WEAPONS } from '../../weapons/definitions';
-import type { FiringHand } from '../../weapons/types';
-import { buildAR } from './assault/m4a1';
-import { buildPistol } from './pistols/deset-eagle';
-import { buildMP5 } from './smg/mp5';
-import { buildSniper } from './snipe/awp';
-import { buildMag, triggerGuard } from './parts';
-import { getWeaponMaterials } from './weapon-materials';
+import { addHands } from '../hands.ts';
+import { at, ball, cyl, rbox } from '../shared/shapes.ts';
+import { FIREARM_CATALOG, type FirearmKey } from '../../weapons/catalog.ts';
+import { WEAPONS } from '../../weapons/definitions.ts';
+import type { FiringHand } from '../../weapons/types.ts';
+import { buildAR } from './assault/m4a1.ts';
+import { buildPistol } from './pistols/deset-eagle.ts';
+import { buildMP5 } from './smg/mp5.ts';
+import { buildSniper } from './snipe/awp.ts';
+import { buildMag, triggerGuard } from './parts.ts';
+import { getWeaponMaterials } from './weapon-materials.ts';
 
 const existingModels = { ar: buildAR, pistol: buildPistol, mp5: buildMP5, sniper: buildSniper };
 type NewFirearm = Exclude<FirearmKey, keyof typeof existingModels>;

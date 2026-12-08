@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three';
-import type { PingTarget } from '../net/protocol';
+import type { PingTarget } from '../net/protocol.ts';
 
 const f = vi.hoisted(() => ({
   add: vi.fn(),
@@ -13,22 +13,22 @@ const f = vi.hoisted(() => ({
   feedClear: vi.fn(),
   avatar: vi.fn<() => { team: number; dead: boolean; group: Group } | null>(() => null),
 }));
-vi.mock('../core/scene', () => ({
+vi.mock('../core/scene.ts', () => ({
   camera: new PerspectiveCamera(),
   scene: { add: f.add, remove: f.remove },
 }));
-vi.mock('../entities/enemies', () => ({ enemies: [] }));
-vi.mock('../state', () => ({ game: { mode: 'solo' } }));
-vi.mock('../world/map', () => ({ getGroundHeight: () => 0 }));
-vi.mock('../core/raycaster', () => ({ castImpactRay: f.ray, getImpactTargets: f.targets }));
-vi.mock('../net/remote-players', () => ({ getAvatar: f.avatar, getAvatarHitMeshes: () => [] }));
-vi.mock('./mp-game', () => ({ getMyTeam: () => 0, sendMultiplayerPing: f.send }));
-vi.mock('../ui/components/ping-feed', () => ({
+vi.mock('../entities/enemies.ts', () => ({ enemies: [] }));
+vi.mock('../state.ts', () => ({ game: { mode: 'solo' } }));
+vi.mock('../world/map.ts', () => ({ getGroundHeight: () => 0 }));
+vi.mock('../core/raycaster.ts', () => ({ castImpactRay: f.ray, getImpactTargets: f.targets }));
+vi.mock('../net/remote-players.ts', () => ({ getAvatar: f.avatar, getAvatarHitMeshes: () => [] }));
+vi.mock('./mp-game.ts', () => ({ getMyTeam: () => 0, sendMultiplayerPing: f.send }));
+vi.mock('../ui/components/ping-feed.ts', () => ({
   getSoloPingFeed: () => ({ show: f.feedShow, clear: f.feedClear }),
 }));
-import { camera } from '../core/scene';
-import { game } from '../state';
-import { acceptPing, clearPings, getPings, pingAtCrosshair, updatePings } from './pings';
+import { camera } from '../core/scene.ts';
+import { game } from '../state.ts';
+import { acceptPing, clearPings, getPings, pingAtCrosshair, updatePings } from './pings.ts';
 
 describe('ping markers', () => {
   beforeEach(() => {
@@ -87,7 +87,7 @@ describe('ping markers', () => {
   });
 
   it('tags visible enemy meshes while resolving a solo crosshair ping', async () => {
-    const { enemies } = await import('../entities/enemies');
+    const { enemies } = await import('../entities/enemies.ts');
     const enemy = new Group();
     const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
     enemy.add(mesh);
@@ -117,7 +117,7 @@ describe('ping markers', () => {
   });
 
   it('hides enemy markers for invisible enemies and drops dead mp avatars', async () => {
-    const { enemies } = await import('../entities/enemies');
+    const { enemies } = await import('../entities/enemies.ts');
     const invisible = new Group();
     invisible.visible = false;
     const parent = new Group();
@@ -153,7 +153,7 @@ describe('ping markers', () => {
     acceptPing({ kind: 'enemy', id: 'plain' });
     expect(ctx.fillStyle).toBe('#df1025');
 
-    const { enemies } = await import('../entities/enemies');
+    const { enemies } = await import('../entities/enemies.ts');
     const enemy = new Group();
     const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
     enemy.add(mesh);
@@ -183,7 +183,7 @@ describe('ping markers', () => {
   });
 
   it('tracks a visible enemy and removes its marker when the enemy disappears', async () => {
-    const { enemies } = await import('../entities/enemies');
+    const { enemies } = await import('../entities/enemies.ts');
     const enemy = new Group();
     enemy.name = 'Guard';
     const parent = new Group();

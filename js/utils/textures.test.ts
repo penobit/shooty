@@ -2,7 +2,7 @@
 import { beforeAll, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
-vi.mock('../settings/quality', () => ({ getQuality: () => ({ texSize: 16 }) }));
+vi.mock('../settings/quality.ts', () => ({ getQuality: () => ({ texSize: 16 }) }));
 
 import {
   fbm,
@@ -14,7 +14,7 @@ import {
   makePanelWallMaps,
   makeStainTexture,
   worldUV,
-} from './textures';
+} from './textures.ts';
 
 beforeAll(() => {
   const context = {

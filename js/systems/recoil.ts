@@ -3,10 +3,10 @@
 // mouse aim is never permanently modified. The offset decays back to zero after
 // firing stops, and mouse movement made during recovery adds on top naturally.
 
-import { game } from '../state';
-import { WEAPONS } from '../weapons/definitions';
-import type { WeaponDefinition, WeaponKey } from '../weapons/definitions';
-import { getScopeSway } from '../ui/scope';
+import { game } from '../state.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
+import type { WeaponDefinition, WeaponKey } from '../weapons/definitions.ts';
+import { getScopeSway } from '../ui/scope.ts';
 
 export interface ViewAngles {
   pitch: number;

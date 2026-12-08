@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { FOUNDRY } from './foundry';
+import { FOUNDRY } from './foundry.ts';
 
 it('defines a raised platform with a connecting ramp', () => {
   expect(FOUNDRY.id).toBe('foundry');

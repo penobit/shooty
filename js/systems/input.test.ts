@@ -25,8 +25,8 @@ const f = vi.hoisted(() => ({
   adsSupported: vi.fn(() => true),
   weapon: vi.fn<() => 'ar' | 'knife'>(() => 'ar'),
 }));
-vi.mock('../entities/player', () => ({ player: { yaw: 0, pitch: 0 } }));
-vi.mock('../state', () => ({
+vi.mock('../entities/player.ts', () => ({ player: { yaw: 0, pitch: 0 } }));
+vi.mock('../state.ts', () => ({
   game: {
     started: true,
     gameOver: false,
@@ -36,42 +36,42 @@ vi.mock('../state', () => ({
   },
   getEquippedWeapon: () => f.weapon(),
 }));
-vi.mock('../weapons/definitions', () => ({
+vi.mock('../weapons/definitions.ts', () => ({
   WEAPONS: { ar: { adsSensMul: 0.6, magSize: 30 }, knife: { adsSensMul: 1, magSize: 0 } },
 }));
-vi.mock('./weapon-actions', () => ({
+vi.mock('./weapon-actions.ts', () => ({
   switchWeapon: f.switchWeapon,
   switchWeaponSlot: f.slot,
   startReload: f.reload,
 }));
-vi.mock('./weapon-inspect', () => ({
+vi.mock('./weapon-inspect.ts', () => ({
   startWeaponInspect: f.inspect,
   cancelWeaponInspect: f.cancelInspect,
 }));
-vi.mock('./weapon-drops', () => ({
+vi.mock('./weapon-drops.ts', () => ({
   getTargetedWeaponDrop: f.target,
   handleSoloWeaponDrop: f.drop,
   handleSoloWeaponInteract: f.interact,
   updateWeaponPickupPrompt: f.prompt,
 }));
-vi.mock('./mp-game', () => ({
+vi.mock('./mp-game.ts', () => ({
   isLocalDead: f.dead,
   isMultiplayerWeaponActionPending: f.pending,
   mpInteractWithDroppedWeapon: f.mpDrop,
 }));
-vi.mock('../ui/hud', () => ({ msgEl: document.createElement('div'), showMenu: f.showMenu }));
-vi.mock('./armor', () => ({ useArmor: f.useArmor }));
-vi.mock('../core/scene', () => ({ camera: new PerspectiveCamera(75) }));
-vi.mock('./ads', () => ({ getAds: f.ads, HIP_FOV: 75, supportsAds: f.adsSupported }));
-vi.mock('../models/slide-legs', () => ({ hideSlideLegs: f.hideLegs }));
-vi.mock('../models/weapons/viewmodel', () => ({ toggleWeaponHand: f.toggleHand }));
-vi.mock('../ui/buy-menu', () => ({ buyMenu: { toggle: f.buy, open: false } }));
-vi.mock('./pings', () => ({ pingAtCrosshair: f.ping }));
-import { player } from '../entities/player';
-import { game } from '../state';
-import { buyMenu } from '../ui/buy-menu';
-import { msgEl } from '../ui/hud';
-import { input } from './input';
+vi.mock('../ui/hud.ts', () => ({ msgEl: document.createElement('div'), showMenu: f.showMenu }));
+vi.mock('./armor.ts', () => ({ useArmor: f.useArmor }));
+vi.mock('../core/scene.ts', () => ({ camera: new PerspectiveCamera(75) }));
+vi.mock('./ads.ts', () => ({ getAds: f.ads, HIP_FOV: 75, supportsAds: f.adsSupported }));
+vi.mock('../models/slide-legs.ts', () => ({ hideSlideLegs: f.hideLegs }));
+vi.mock('../models/weapons/viewmodel.ts', () => ({ toggleWeaponHand: f.toggleHand }));
+vi.mock('../ui/buy-menu.ts', () => ({ buyMenu: { toggle: f.buy, open: false } }));
+vi.mock('./pings.ts', () => ({ pingAtCrosshair: f.ping }));
+import { player } from '../entities/player.ts';
+import { game } from '../state.ts';
+import { buyMenu } from '../ui/buy-menu.ts';
+import { msgEl } from '../ui/hud.ts';
+import { input } from './input.ts';
 
 const menuState = buyMenu as unknown as { open: boolean };
 

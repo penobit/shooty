@@ -15,27 +15,27 @@ const deps = vi.hoisted(() => ({
   reloadStart: vi.fn(),
   reloadEnd: vi.fn(),
 }));
-vi.mock('../core/scene', () => ({ scene: { add: deps.add, remove: deps.remove } }));
-vi.mock('../entities/player', () => ({
+vi.mock('../core/scene.ts', () => ({ scene: { add: deps.add, remove: deps.remove } }));
+vi.mock('../entities/player.ts', () => ({
   player: { hp: 50, maxHp: 100, pos: new Vector3(0, 1.6, 0), stanceHeight: 1.6 },
 }));
-vi.mock('../entities/armor-pickups', () => ({ createArmorPickupMesh: deps.make }));
-vi.mock('../state', () => ({ game: { started: true, gameOver: false, armor: 2 } }));
-vi.mock('../audio/sounds', () => ({
+vi.mock('../entities/armor-pickups.ts', () => ({ createArmorPickupMesh: deps.make }));
+vi.mock('../state.ts', () => ({ game: { started: true, gameOver: false, armor: 2 } }));
+vi.mock('../audio/sounds.ts', () => ({
   sounds: {
     switchWeapon: deps.switchSound,
     reloadStart: deps.reloadStart,
     reloadEnd: deps.reloadEnd,
   },
 }));
-vi.mock('../ui/hud', () => ({ updateHUD: deps.hud, flashMessage: deps.flash }));
-vi.mock('../models/armor-viewmodel', () => ({
+vi.mock('../ui/hud.ts', () => ({ updateHUD: deps.hud, flashMessage: deps.flash }));
+vi.mock('../models/armor-viewmodel.ts', () => ({
   updateArmorViewmodel: deps.updateView,
   hideArmorViewmodel: deps.hideView,
 }));
-vi.mock('../ui/armor-bar', () => ({ setArmorBar: deps.setBar, hideArmorBar: deps.hideBar }));
-import { player } from '../entities/player';
-import { game } from '../state';
+vi.mock('../ui/armor-bar.ts', () => ({ setArmorBar: deps.setBar, hideArmorBar: deps.hideBar }));
+import { player } from '../entities/player.ts';
+import { game } from '../state.ts';
 import {
   ARMOR_USE_TIME,
   cancelArmorUse,
@@ -46,7 +46,7 @@ import {
   resetArmor,
   updateArmor,
   useArmor,
-} from './armor';
+} from './armor.ts';
 
 describe('armor system', () => {
   beforeEach(() => {

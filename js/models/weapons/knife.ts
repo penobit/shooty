@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { buildWeaponPalm } from '../hands';
-import { at, rbox } from '../shared/shapes';
-import { getWeaponMaterials } from './weapon-materials';
+import { buildWeaponPalm } from '../hands.ts';
+import { at, rbox } from '../shared/shapes.ts';
+import { getWeaponMaterials } from './weapon-materials.ts';
 
 export function buildKnife(showHandle = true): THREE.Group {
   const materials = getWeaponMaterials();

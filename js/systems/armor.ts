@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { scene } from '../core/scene';
-import { player } from '../entities/player';
-import { createArmorPickupMesh } from '../entities/armor-pickups';
-import { game } from '../state';
-import { sounds } from '../audio/sounds';
-import { updateHUD, flashMessage } from '../ui/hud';
-import { updateArmorViewmodel, hideArmorViewmodel } from '../models/armor-viewmodel';
-import { setArmorBar, hideArmorBar } from '../ui/armor-bar';
+import { scene } from '../core/scene.ts';
+import { player } from '../entities/player.ts';
+import { createArmorPickupMesh } from '../entities/armor-pickups.ts';
+import { game } from '../state.ts';
+import { sounds } from '../audio/sounds.ts';
+import { updateHUD, flashMessage } from '../ui/hud.ts';
+import { updateArmorViewmodel, hideArmorViewmodel } from '../models/armor-viewmodel.ts';
+import { setArmorBar, hideArmorBar } from '../ui/armor-bar.ts';
 
 export interface ArmorPickup {
   mesh: THREE.Object3D;

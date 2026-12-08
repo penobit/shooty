@@ -19,29 +19,29 @@ const f = vi.hoisted(() => ({
   buy: vi.fn(),
   pings: vi.fn(),
 }));
-vi.mock('../state', () => ({ game: { started: false, mode: 'solo', gameOver: false } }));
-vi.mock('./input', () => ({ input: { pointerLocked: true } }));
-vi.mock('./player-update', () => ({ updatePlayer: f.player }));
-vi.mock('./weapon-update', () => ({ updateWeapon: f.weapon }));
-vi.mock('./projectiles', () => ({ updateImpacts: f.impacts }));
-vi.mock('./corpses', () => ({ updateCorpses: f.corpses }));
-vi.mock('./enemy-ai', () => ({ updateEnemies: f.enemies }));
-vi.mock('../ui/hud', () => ({ updateHUD: f.hud }));
-vi.mock('../ui/minimap', () => ({ updateMinimap: f.minimap }));
-vi.mock('./armor', () => ({ updateArmor: f.armor }));
-vi.mock('./game-flow', () => ({ updateDeathSequence: f.death }));
-vi.mock('./death-cam', () => ({ isDeathCamComplete: f.deathComplete }));
-vi.mock('./mp-game', () => ({ updateMultiplayer: f.multiplayer, isLocalDead: f.dead }));
-vi.mock('./weapon-drops', () => ({
+vi.mock('../state.ts', () => ({ game: { started: false, mode: 'solo', gameOver: false } }));
+vi.mock('./input.ts', () => ({ input: { pointerLocked: true } }));
+vi.mock('./player-update.ts', () => ({ updatePlayer: f.player }));
+vi.mock('./weapon-update.ts', () => ({ updateWeapon: f.weapon }));
+vi.mock('./projectiles.ts', () => ({ updateImpacts: f.impacts }));
+vi.mock('./corpses.ts', () => ({ updateCorpses: f.corpses }));
+vi.mock('./enemy-ai.ts', () => ({ updateEnemies: f.enemies }));
+vi.mock('../ui/hud.ts', () => ({ updateHUD: f.hud }));
+vi.mock('../ui/minimap.ts', () => ({ updateMinimap: f.minimap }));
+vi.mock('./armor.ts', () => ({ updateArmor: f.armor }));
+vi.mock('./game-flow.ts', () => ({ updateDeathSequence: f.death }));
+vi.mock('./death-cam.ts', () => ({ isDeathCamComplete: f.deathComplete }));
+vi.mock('./mp-game.ts', () => ({ updateMultiplayer: f.multiplayer, isLocalDead: f.dead }));
+vi.mock('./weapon-drops.ts', () => ({
   updateSoloWeaponDrops: f.drops,
   updateWeaponPickupPrompt: f.prompt,
 }));
-vi.mock('./weapon-inspect', () => ({ cancelWeaponInspect: f.cancelInspect }));
-vi.mock('../ui/buy-menu', () => ({ buyMenu: { update: f.buy } }));
-vi.mock('./pings', () => ({ updatePings: f.pings }));
-import { game } from '../state';
-import { input } from './input';
-import { update } from './update';
+vi.mock('./weapon-inspect.ts', () => ({ cancelWeaponInspect: f.cancelInspect }));
+vi.mock('../ui/buy-menu.ts', () => ({ buyMenu: { update: f.buy } }));
+vi.mock('./pings.ts', () => ({ updatePings: f.pings }));
+import { game } from '../state.ts';
+import { input } from './input.ts';
+import { update } from './update.ts';
 
 describe('frame update dispatch', () => {
   beforeEach(() => {

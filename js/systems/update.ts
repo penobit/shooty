@@ -1,20 +1,20 @@
-import { game } from '../state';
-import { input } from './input';
-import { updatePlayer } from './player-update';
-import { updateWeapon } from './weapon-update';
-import { updateImpacts } from './projectiles';
-import { updateCorpses } from './corpses';
-import { updateEnemies } from './enemy-ai';
-import { updateHUD } from '../ui/hud';
-import { updateMinimap } from '../ui/minimap';
-import { updateArmor } from './armor';
-import { updateDeathSequence } from './game-flow';
-import { isDeathCamComplete } from './death-cam';
-import { updateMultiplayer, isLocalDead } from './mp-game';
-import { updateSoloWeaponDrops, updateWeaponPickupPrompt } from './weapon-drops';
-import { cancelWeaponInspect } from './weapon-inspect';
-import { buyMenu } from '../ui/buy-menu';
-import { updatePings } from './pings';
+import { game } from '../state.ts';
+import { input } from './input.ts';
+import { updatePlayer } from './player-update.ts';
+import { updateWeapon } from './weapon-update.ts';
+import { updateImpacts } from './projectiles.ts';
+import { updateCorpses } from './corpses.ts';
+import { updateEnemies } from './enemy-ai.ts';
+import { updateHUD } from '../ui/hud.ts';
+import { updateMinimap } from '../ui/minimap.ts';
+import { updateArmor } from './armor.ts';
+import { updateDeathSequence } from './game-flow.ts';
+import { isDeathCamComplete } from './death-cam.ts';
+import { updateMultiplayer, isLocalDead } from './mp-game.ts';
+import { updateSoloWeaponDrops, updateWeaponPickupPrompt } from './weapon-drops.ts';
+import { cancelWeaponInspect } from './weapon-inspect.ts';
+import { buyMenu } from '../ui/buy-menu.ts';
+import { updatePings } from './pings.ts';
 
 function updateMp(dt: number): void {
   // network time never pauses: remote avatars and pose sending run even while ESC is held.

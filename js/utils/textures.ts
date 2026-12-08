@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getQuality } from '../settings/quality';
+import { getQuality } from '../settings/quality.ts';
 
 // Procedural PBR-ish texture generation (canvas + typed arrays, no external assets).
 // Every surface map set is tileable. Geometry UVs are scaled to world size with

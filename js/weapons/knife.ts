@@ -1,6 +1,6 @@
-import { playNoise } from '../audio/audio';
-import { KNIFE_SLASH } from './melee';
-import type { WeaponDefinition } from './types';
+import { playNoise } from '../audio/audio.ts';
+import { KNIFE_SLASH } from './melee.ts';
+import type { WeaponDefinition } from './types.ts';
 
 export const knife: WeaponDefinition = {
   presentation: {

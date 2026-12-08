@@ -12,15 +12,15 @@ it('skips definition when the components are already registered', async () => {
 
   // Query suffixes create fresh module instances without clearing the global module cache.
   // @ts-expect-error - side-effect-only custom element modules have no exports
-  await import('./fps-counter?already-registered');
+  await import('./fps-counter.ts?already-registered');
   // @ts-expect-error - side-effect-only custom element modules have no exports
-  await import('./hud?already-registered');
+  await import('./hud.ts?already-registered');
   // @ts-expect-error - side-effect-only custom element modules have no exports
-  await import('./scope?already-registered');
+  await import('./scope.ts?already-registered');
   // @ts-expect-error - side-effect-only custom element modules have no exports
-  await import('./menu?already-registered');
+  await import('./menu.ts?already-registered');
   // @ts-expect-error - query suffix bypasses the shared module cache
-  await import('./ping-feed?already-registered');
+  await import('./ping-feed.ts?already-registered');
 
   expect(define).not.toHaveBeenCalled();
 });

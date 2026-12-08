@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { player } from '../entities/player';
-import { enemies } from '../entities/enemies';
-import { game, getEquippedWeapon, setKit } from '../state';
-import { WEAPONS, KITS, KIT_KEYS } from '../weapons/definitions';
-import { TEAM_NAMES } from '../net/protocol';
-import { graphicsMenuHtml } from '../settings/quality';
-import { buildMapPicker } from './map-picker';
-import { buildDialogPicker } from './dialog-picker';
-import { getBuySeconds } from '../systems/weapon-actions';
-import { getMultiplayerOpponents } from '../systems/mp-game';
-import type { EnemyUserData } from '../systems/enemy-ai';
+import { player } from '../entities/player.ts';
+import { enemies } from '../entities/enemies.ts';
+import { game, getEquippedWeapon, setKit } from '../state.ts';
+import { WEAPONS, KITS, KIT_KEYS } from '../weapons/definitions.ts';
+import { TEAM_NAMES } from '../net/protocol.ts';
+import { graphicsMenuHtml } from '../settings/quality.ts';
+import { buildMapPicker } from './map-picker.ts';
+import { buildDialogPicker } from './dialog-picker.ts';
+import { getBuySeconds } from '../systems/weapon-actions.ts';
+import { getMultiplayerOpponents } from '../systems/mp-game.ts';
+import type { EnemyUserData } from '../systems/enemy-ai.ts';
 
 export const msgEl = document.getElementById('msg') as HTMLElement;
 export const dmgFlashEl = document.getElementById('dmgFlash') as HTMLElement;

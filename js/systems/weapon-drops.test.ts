@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Group, Mesh, BoxGeometry, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three';
-import type { DroppedWeapon } from '../weapons/inventory';
+import type { DroppedWeapon } from '../weapons/inventory.ts';
 
 const f = vi.hoisted(() => ({
   add: vi.fn(),
@@ -9,11 +9,11 @@ const f = vi.hoisted(() => ({
   apply: vi.fn(),
   equipped: vi.fn<() => 'ar' | 'pistol' | 'knife' | null>(() => 'ar'),
 }));
-vi.mock('../core/scene', () => ({ camera: new PerspectiveCamera(), scene: { add: f.add } }));
-vi.mock('../entities/player', () => ({
+vi.mock('../core/scene.ts', () => ({ camera: new PerspectiveCamera(), scene: { add: f.add } }));
+vi.mock('../entities/player.ts', () => ({
   player: { pos: new Vector3(0, 1.6, 0), stanceHeight: 1.6, yaw: 0 },
 }));
-vi.mock('../models/weapons/firearms', () => ({
+vi.mock('../models/weapons/firearms.ts', () => ({
   getWorldFirearmModel: (weapon: string) => {
     const group = new Group();
     const depth = weapon === 'pistol' ? 0 : 0.8;
@@ -21,7 +21,7 @@ vi.mock('../models/weapons/firearms', () => ({
     return group;
   },
 }));
-vi.mock('../state', () => ({
+vi.mock('../state.ts', () => ({
   game: {
     weaponSlots: ['pistol', 'ar'],
     weapon: { ammo: 8 },
@@ -30,15 +30,15 @@ vi.mock('../state', () => ({
   },
   getEquippedWeapon: () => f.equipped(),
 }));
-vi.mock('../weapons/definitions', () => ({
+vi.mock('../weapons/definitions.ts', () => ({
   WEAPONS: { ar: { name: 'Rifle' }, pistol: { name: 'Pistol' } },
 }));
-vi.mock('../world/collision', () => ({ collidesWithWall: f.collide, getGroundHeight: () => 0 }));
-vi.mock('../world/map', () => ({ getMapHalf: () => 20, mapColliders: [] }));
-vi.mock('./weapon-actions', () => ({ applyWeaponInventory: f.apply }));
-import { player } from '../entities/player';
-import { game } from '../state';
-import { camera } from '../core/scene';
+vi.mock('../world/collision.ts', () => ({ collidesWithWall: f.collide, getGroundHeight: () => 0 }));
+vi.mock('../world/map.ts', () => ({ getMapHalf: () => 20, mapColliders: [] }));
+vi.mock('./weapon-actions.ts', () => ({ applyWeaponInventory: f.apply }));
+import { player } from '../entities/player.ts';
+import { game } from '../state.ts';
+import { camera } from '../core/scene.ts';
 import {
   clearDroppedWeapons,
   dropSoloDeathWeapon,
@@ -52,7 +52,7 @@ import {
   syncDroppedWeapons,
   updateSoloWeaponDrops,
   updateWeaponPickupPrompt,
-} from './weapon-drops';
+} from './weapon-drops.ts';
 
 const drop = (id: number, x = 0, z = -1): DroppedWeapon => ({
   id,

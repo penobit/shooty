@@ -39,8 +39,8 @@ vi.mock('three', async (importOriginal) => {
     },
   };
 });
-vi.mock('../state', () => ({ game: mocks.game }));
-vi.mock('../models/weapons/firearms', async () => {
+vi.mock('../state.ts', () => ({ game: mocks.game }));
+vi.mock('../models/weapons/firearms.ts', async () => {
   const three = await import('three');
   return {
     buildFirearmModel: () => {
@@ -55,18 +55,18 @@ vi.mock('../models/weapons/firearms', async () => {
     },
   };
 });
-vi.mock('../systems/weapon-actions', () => ({
+vi.mock('../systems/weapon-actions.ts', () => ({
   buySoloWeapon: mocks.buySoloWeapon,
   getBuySeconds: () => mocks.buySeconds,
 }));
-vi.mock('../systems/mp-game', () => ({
+vi.mock('../systems/mp-game.ts', () => ({
   isLocalDead: () => mocks.dead,
   isMultiplayerWeaponActionPending: () => mocks.pending,
   mpBuyOpeningWeapon: mocks.mpBuyOpeningWeapon,
 }));
-vi.mock('./hud', () => ({ flashMessage: mocks.flashMessage, showMenu: mocks.showMenu }));
+vi.mock('./hud.ts', () => ({ flashMessage: mocks.flashMessage, showMenu: mocks.showMenu }));
 
-import './buy-menu-view';
+import './buy-menu-view.ts';
 
 function openMenu(menu: HTMLElement): void {
   (menu as HTMLElement & { toggle(): void }).toggle();

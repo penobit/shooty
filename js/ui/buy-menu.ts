@@ -13,7 +13,7 @@ let loading: Promise<BuyMenuHandle> | null = null;
 let opening = false;
 
 function load(): Promise<BuyMenuHandle> {
-  loading ??= import('./buy-menu-view')
+  loading ??= import('./buy-menu-view.ts')
     .then((module) => {
       const view = module.buyMenu;
       if (!view) throw new Error('game-buy-menu element is missing');

@@ -58,7 +58,7 @@ beforeAll(() => {
 
 describe('audio synthesis', () => {
   it('starts and stops tones with optional decay', async () => {
-    const { playTone } = await import('./audio');
+    const { playTone } = await import('./audio.ts');
     playTone(440, 0.2);
     expect(audio.ctx.resume).toHaveBeenCalled();
     expect(audio.ctx.createOscillator).toHaveBeenCalledOnce();
@@ -70,7 +70,7 @@ describe('audio synthesis', () => {
   });
 
   it('fills and plays a filtered noise buffer', async () => {
-    const { playNoise } = await import('./audio');
+    const { playNoise } = await import('./audio.ts');
     playNoise(0.5, 0.2, 800);
     expect(audio.ctx.createBuffer).toHaveBeenCalledWith(1, 5, 10);
     expect(audio.ctx.createBiquadFilter.mock.results[0]!.value.frequency.value).toBe(800);
@@ -78,7 +78,7 @@ describe('audio synthesis', () => {
   });
 
   it('synthesizes gunshot layers and optional echo using a cached noise buffer', async () => {
-    const { playGunshot } = await import('./audio');
+    const { playGunshot } = await import('./audio.ts');
     const options = {
       tail: 0.2,
       volume: 0.4,
@@ -95,7 +95,7 @@ describe('audio synthesis', () => {
   });
 
   it('spatializes sounds with an HRTF panner at the listener-space position', async () => {
-    const { playTone, playNoise, playGunshot } = await import('./audio');
+    const { playTone, playNoise, playGunshot } = await import('./audio.ts');
     audio.ctx.createPanner.mockClear();
     playTone(440, 0.1, 'square', 0.15, true, { x: -2, y: 0.5, z: 3 });
     playNoise(0.1, 0.2, 800, { x: 4, y: 1, z: -5 });
@@ -120,14 +120,14 @@ describe('audio synthesis', () => {
   });
 
   it('lets callers widen the panner range when they scale volume themselves', async () => {
-    const { playNoise } = await import('./audio');
+    const { playNoise } = await import('./audio.ts');
     audio.ctx.createPanner.mockClear();
     playNoise(0.1, 0.08, 350, { x: 0, y: 0, z: 40 }, 1000);
     expect(audio.ctx.createPanner.mock.results[0]!.value.maxDistance).toBe(1000);
   });
 
   it('falls back to a stereo panner when HRTF is unavailable', async () => {
-    const { playNoise } = await import('./audio');
+    const { playNoise } = await import('./audio.ts');
     const original = audio.ctx.createPanner;
     audio.ctx.createPanner = undefined as unknown as typeof original;
     audio.ctx.createStereoPanner.mockClear();
@@ -148,7 +148,7 @@ describe('audio synthesis', () => {
         }
       },
     });
-    const { playTone, playNoise, playGunshot } = await import('./audio');
+    const { playTone, playNoise, playGunshot } = await import('./audio.ts');
     playTone(440, 0.1);
     playNoise(0.1);
     playGunshot({

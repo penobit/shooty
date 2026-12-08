@@ -3,28 +3,28 @@ import * as THREE from 'three';
 
 const world = vi.hoisted(() => ({ blocked: false, pit: false, ramp: false, platform: false }));
 const displayHeldFirearm = vi.hoisted(() => vi.fn());
-vi.mock('../core/scene', async () => ({ scene: new (await import('three')).Scene() }));
-vi.mock('../world/collision', () => ({ collidesWithWall: () => world.blocked }));
-vi.mock('../world/map', () => ({
+vi.mock('../core/scene.ts', async () => ({ scene: new (await import('three')).Scene() }));
+vi.mock('../world/collision.ts', () => ({ collidesWithWall: () => world.blocked }));
+vi.mock('../world/map.ts', () => ({
   getMapSize: () => 100,
   getGroundHeight: () => 3,
   inPit: () => world.pit,
   onPlatform: () => world.platform,
   onRamp: () => world.ramp,
 }));
-vi.mock('../models/characters/enemy', () => ({
+vi.mock('../models/characters/enemy.ts', () => ({
   buildEnemyModel: () => {
     const group = new THREE.Group();
     group.userData.gun = new THREE.Group();
     return group;
   },
 }));
-vi.mock('../models/weapons/firearms', () => ({ displayHeldFirearm }));
-vi.mock('../weapons/definitions', () => ({ WEAPONS: { pistol: { magSize: 7 } } }));
-vi.mock('../weapons/catalog', () => ({ FIREARM_KEYS: ['pistol'] }));
+vi.mock('../models/weapons/firearms.ts', () => ({ displayHeldFirearm }));
+vi.mock('../weapons/definitions.ts', () => ({ WEAPONS: { pistol: { magSize: 7 } } }));
+vi.mock('../weapons/catalog.ts', () => ({ FIREARM_KEYS: ['pistol'] }));
 
-import { createEnemy, enemies, spawnEnemies } from './enemies';
-import { scene } from '../core/scene';
+import { createEnemy, enemies, spawnEnemies } from './enemies.ts';
+import { scene } from '../core/scene.ts';
 
 afterEach(() => {
   for (const enemy of enemies) scene.remove(enemy);

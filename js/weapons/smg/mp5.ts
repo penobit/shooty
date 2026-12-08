@@ -1,5 +1,5 @@
-import { sounds } from '../../audio/sounds';
-import { WEAPON_MAG_SIZE, type WeaponDefinition } from '../types';
+import { sounds } from '../../audio/sounds.ts';
+import { WEAPON_MAG_SIZE, type WeaponDefinition } from '../types.ts';
 
 export const mp5: WeaponDefinition = {
   presentation: {

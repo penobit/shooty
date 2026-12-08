@@ -12,12 +12,12 @@ const f = vi.hoisted(() => {
     now,
   };
 });
-vi.mock('../core/scene', () => ({
+vi.mock('../core/scene.ts', () => ({
   scene: {},
   camera: { aspect: 1, updateProjectionMatrix: vi.fn() },
   renderer: { render: f.render, setSize: vi.fn() },
 }));
-vi.mock('./update', () => ({ update: f.update }));
+vi.mock('./update.ts', () => ({ update: f.update }));
 vi.mock('three', async (importOriginal) => {
   const actual = await importOriginal<typeof import('three')>();
   return {
@@ -29,7 +29,7 @@ vi.mock('three', async (importOriginal) => {
     },
   };
 });
-import { animate } from './loop';
+import { animate } from './loop.ts';
 
 describe('render loop FPS counter', () => {
   beforeEach(() => {

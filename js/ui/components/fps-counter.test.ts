@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
-import './fps-counter';
+import './fps-counter.ts';
 
 it('registers the fps element and supplies its default id', () => {
   const el = document.createElement('game-fps-counter');

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Emitter } from './emitter';
+import { Emitter } from './emitter.ts';
 
 interface Events {
   score: (team: number, points: number) => void;

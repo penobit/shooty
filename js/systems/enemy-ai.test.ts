@@ -26,14 +26,14 @@ const h = vi.hoisted(() => ({
   mapColliders: [] as THREE.Object3D[],
 }));
 
-vi.mock('../core/scene', async () => {
+vi.mock('../core/scene.ts', async () => {
   const THREE = await import('three');
   return { camera: new THREE.PerspectiveCamera() };
 });
-vi.mock('../core/raycaster', () => ({
+vi.mock('../core/raycaster.ts', () => ({
   raycaster: { set: h.raySet, far: 0, intersectObjects: h.intersect },
 }));
-vi.mock('../entities/player', async () => {
+vi.mock('../entities/player.ts', async () => {
   const THREE = await import('three');
   return {
     player: {
@@ -47,43 +47,43 @@ vi.mock('../entities/player', async () => {
     },
   };
 });
-vi.mock('../entities/enemies', () => ({ enemies: h.enemies, spawnEnemies: h.spawn }));
-vi.mock('../state', () => ({ game: { score: 0 } }));
-vi.mock('../audio/sounds', () => ({
+vi.mock('../entities/enemies.ts', () => ({ enemies: h.enemies, spawnEnemies: h.spawn }));
+vi.mock('../state.ts', () => ({ game: { score: 0 } }));
+vi.mock('../audio/sounds.ts', () => ({
   sounds: { enemyStep: h.enemyStep, damage: h.damageSound },
 }));
-vi.mock('../ui/hud', () => ({
+vi.mock('../ui/hud.ts', () => ({
   updateHUD: h.hud,
   dmgFlashEl: h.dmgFlash,
   showDamageDirection: h.showDir,
 }));
-vi.mock('../world/collision', () => ({
+vi.mock('../world/collision.ts', () => ({
   collidesWithWall: h.collides,
   getGroundHeight: h.ground,
 }));
-vi.mock('../world/map', () => ({ getMapHalf: h.mapHalf, mapColliders: h.mapColliders }));
-vi.mock('../world/character-collision', () => ({ blocksCharacterMove: h.blocks }));
-vi.mock('./game-flow', () => ({ endGame: h.endGame }));
-vi.mock('./corpses', () => ({ killEnemy: h.killEnemy }));
-vi.mock('./enemy-rig', () => ({ solveArm: h.solveArm, lookQuat: h.lookQuat }));
-vi.mock('../weapons/definitions', () => ({
+vi.mock('../world/map.ts', () => ({ getMapHalf: h.mapHalf, mapColliders: h.mapColliders }));
+vi.mock('../world/character-collision.ts', () => ({ blocksCharacterMove: h.blocks }));
+vi.mock('./game-flow.ts', () => ({ endGame: h.endGame }));
+vi.mock('./corpses.ts', () => ({ killEnemy: h.killEnemy }));
+vi.mock('./enemy-rig.ts', () => ({ solveArm: h.solveArm, lookQuat: h.lookQuat }));
+vi.mock('../weapons/definitions.ts', () => ({
   WEAPONS: {
     ar: { magSize: 30, hipSpread: 0.1, damage: 20, pellets: 0, sound: h.weaponSound },
     elites: { magSize: 12, hipSpread: 0.05, damage: 25, pellets: 7, sound: h.weaponSound },
   },
 }));
-vi.mock('../models/weapons/firearms', () => ({ selectWorldPistolMuzzle: h.selectMuzzle }));
-vi.mock('../weapons/inventory', () => ({ getDualPistolHand: h.dualHand }));
-vi.mock('../models/characters/enemy', () => ({
+vi.mock('../models/weapons/firearms.ts', () => ({ selectWorldPistolMuzzle: h.selectMuzzle }));
+vi.mock('../weapons/inventory.ts', () => ({ getDualPistolHand: h.dualHand }));
+vi.mock('../models/characters/enemy.ts', () => ({
   setEnemyHitFlash: h.setHitFlash,
   LEG: { hipX: 0.11, hipY: 0.94, thigh: 0.46, shin: 0.42, ankleY: 0.06 },
   ARM: { upper: 0.3, fore: 0.3 },
 }));
 
-import { camera } from '../core/scene';
-import { player } from '../entities/player';
-import { enemies } from '../entities/enemies';
-import { game } from '../state';
+import { camera } from '../core/scene.ts';
+import { player } from '../entities/player.ts';
+import { enemies } from '../entities/enemies.ts';
+import { game } from '../state.ts';
 import {
   alertEnemiesNear,
   alertEnemy,
@@ -93,7 +93,7 @@ import {
   poseUpper,
   triggerShotFx,
   updateEnemies,
-} from './enemy-ai';
+} from './enemy-ai.ts';
 
 const randomSpy = vi.spyOn(Math, 'random');
 

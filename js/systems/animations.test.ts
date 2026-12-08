@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
-import { applyReloadPose, sampleBoltPose, sampleReloadPose } from './animations';
+import { applyReloadPose, sampleBoltPose, sampleReloadPose } from './animations.ts';
 
 function makeModel(overrides: Record<string, unknown> = {}) {
   const group = new Group();

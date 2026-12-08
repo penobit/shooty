@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { scene, SUN_DIR } from './scene';
-import { registerRenderTargets } from '../settings/quality';
+import { scene, SUN_DIR } from './scene.ts';
+import { registerRenderTargets } from '../settings/quality.ts';
 
 export interface LampFixture {
   mount: [number, number, number];

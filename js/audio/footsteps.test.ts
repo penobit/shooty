@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enemyStepVolume, ENEMY_STEP_RANGE } from './footsteps';
+import { enemyStepVolume, ENEMY_STEP_RANGE } from './footsteps.ts';
 
 describe('enemyStepVolume', () => {
   it('is loudest at the source and fades with distance', () => {

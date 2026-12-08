@@ -1,4 +1,4 @@
-import { FIREARM_CATALOG, type FirearmKey, type FirearmCategory } from './catalog';
+import { FIREARM_CATALOG, type FirearmKey, type FirearmCategory } from './catalog.ts';
 
 // Kit-specific firearms on keys 2 and 3. Every kit also has a knife on key 1.
 export type KitKey = 'assault' | 'recon' | 'engineer' | 'medic';

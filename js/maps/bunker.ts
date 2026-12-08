@@ -1,5 +1,5 @@
-import { border } from './geometry';
-import type { MapDefinition, Wall } from './types';
+import { border } from './geometry.ts';
+import type { MapDefinition, Wall } from './types.ts';
 
 // Tight corridors with a central block and four side rooms.
 const BUNKER_INTERIOR: Wall[] = [

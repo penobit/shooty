@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { getSelectedMapKey, setSelectedMap } from './selection';
+import { getSelectedMapKey, setSelectedMap } from './selection.ts';
 
 describe('map selection persistence', () => {
   afterEach(() => localStorage.clear());

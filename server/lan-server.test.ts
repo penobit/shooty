@@ -26,7 +26,7 @@ vi.mock('peer', async () => {
   };
 });
 
-import { lanPlugin } from './lan-server';
+import { lanPlugin } from './lan-server.ts';
 
 let server: Server | undefined;
 beforeEach(() => {

@@ -1,6 +1,6 @@
-import { WEAPONS, KITS } from './weapons/definitions';
-import type { WeaponKey, KitKey } from './weapons/definitions';
-import type { WeaponSlots } from './weapons/inventory';
+import { WEAPONS, KITS } from './weapons/definitions.ts';
+import type { WeaponKey, KitKey } from './weapons/definitions.ts';
+import type { WeaponSlots } from './weapons/inventory.ts';
 
 export interface WeaponState {
   ammo: number;
