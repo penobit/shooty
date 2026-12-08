@@ -183,6 +183,11 @@ body {
   color: #e7d2a0;
   font-size: 13px;
 }
+.buy-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  gap: 14px;
+}
 .buy-categories {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
@@ -216,8 +221,68 @@ body {
   text-align: left;
 }
 .buy-categories button[aria-pressed='true'] {
+  background: #394b60;
+  border-color: #e7d2a0;
+  color: #fff0c8;
+}
+.buy-categories button.owned:not([aria-pressed='true']) {
   border-color: #b39157;
   color: #f3d9a3;
+}
+.buy-preview {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  padding: 12px;
+  border: 1px solid #485267;
+  border-radius: 8px;
+  background: #171f2d;
+}
+.buy-preview-stage {
+  height: 190px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: radial-gradient(circle, #34425a, #111a28 75%);
+}
+.buy-preview-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.buy-preview-name {
+  margin-top: 12px;
+  color: #f3d9a3;
+}
+.buy-preview-details {
+  min-height: 48px;
+  margin-top: 7px;
+  color: #b3c2d9;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.buy-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.buy-actions button {
+  flex: 1;
+}
+.buy-confirm:not(:disabled) {
+  border-color: #b39157;
+  background: #66502d;
+}
+@media (max-width: 650px) {
+  .buy-content {
+    grid-template-columns: 1fr;
+  }
+  .buy-preview {
+    position: static;
+    grid-row: 1;
+  }
+  .buy-preview-stage {
+    height: 140px;
+  }
 }
 .buy-dialog button:not(:disabled):hover,
 .buy-dialog button:focus-visible {
