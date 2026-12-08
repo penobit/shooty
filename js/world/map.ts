@@ -12,6 +12,7 @@ import {
 } from '../utils/textures.ts';
 import { applyQuality, setArenaHalf } from '../settings/quality.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { clearGlass, createGlassPane } from '../entities/glass.ts';
 import {
   MAPS,
   type MapDefinition,
@@ -99,17 +100,6 @@ const decalMats = [makeStainTexture(3), makeStainTexture(7)].map(
       polygonOffsetFactor: -2,
     }),
 );
-
-const glassMat = new THREE.MeshStandardMaterial({
-  color: 0x9fd4e8,
-  roughness: 0.12,
-  metalness: 0.35,
-  transparent: true,
-  opacity: 0.32,
-  depthWrite: false,
-  emissive: 0x223a4a,
-  emissiveIntensity: 0.35,
-});
 
 // Persistent groups: applyMap() clears and rebuilds their children in place, so
 // references imported elsewhere (walls, mapColliders) stay valid across maps.
@@ -566,14 +556,7 @@ function buildWalls(): void {
 
 function buildWindows(): void {
   for (const w of activeMap.windows) {
-    const pane = new THREE.Mesh(
-      w.axis === 'x'
-        ? new THREE.BoxGeometry(w.length, w.height, 0.05)
-        : new THREE.BoxGeometry(0.05, w.height, w.length),
-      glassMat,
-    );
-    pane.position.set(w.x, w.y, w.z);
-    decorGroup.add(pane);
+    decorGroup.add(createGlassPane(w));
     // window frames
     const frame = new THREE.Mesh(
       w.axis === 'x'
@@ -913,6 +896,7 @@ export function applyMap(key: MapKey = getSelectedMapKey()): void {
   setLampRing(half);
   setArenaHalf(half);
 
+  clearGlass();
   clearGroup(floorGroup);
   clearGroup(platformGroup);
   clearGroup(wallGroup);

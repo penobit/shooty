@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mapColliders } from '../world/map.ts';
+import { glassTargets } from '../entities/glass.ts';
 
 export const raycaster: THREE.Raycaster = new THREE.Raycaster();
 
 // Shots and pings use the same surfaces and nearest-hit rule.
 export function getImpactTargets(actors: readonly THREE.Object3D[]): THREE.Object3D[] {
-  return [...actors, ...mapColliders];
+  return [...actors, ...mapColliders, ...glassTargets];
 }
 
 export function castImpactRay(

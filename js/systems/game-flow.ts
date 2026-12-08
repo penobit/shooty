@@ -3,6 +3,7 @@ import { player } from '../entities/player.ts';
 import { game, getEquippedWeapon } from '../state.ts';
 import { clearCorpses, updateCorpses } from './corpses.ts';
 import { updateImpacts } from './projectiles.ts';
+import { updateGlass } from '../entities/glass.ts';
 import { input } from './input.ts';
 import { startDeathCam, updateDeathCam, resetDeathCam, isDeathCamComplete } from './death-cam.ts';
 import { spawnEnemies } from '../entities/enemies.ts';
@@ -42,6 +43,7 @@ export function updateDeathSequence(dt: number): void {
   updateDeathCam(dt);
   updateCorpses(dt);
   updateImpacts(dt);
+  updateGlass(dt);
   deathTimer += dt;
   if (isDeathCamComplete() || deathTimer >= DEATH_MENU_DELAY) {
     deathTimer = -1;

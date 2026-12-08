@@ -3,6 +3,7 @@ import { input } from './input.ts';
 import { updatePlayer } from './player-update.ts';
 import { updateWeapon } from './weapon-update.ts';
 import { updateImpacts } from './projectiles.ts';
+import { updateGlass } from '../entities/glass.ts';
 import { updateCorpses } from './corpses.ts';
 import { updateEnemies } from './enemy-ai.ts';
 import { updateHUD } from '../ui/hud.ts';
@@ -27,6 +28,7 @@ function updateMp(dt: number): void {
     updateArmor(dt);
   }
   updateImpacts(dt);
+  updateGlass(dt);
   updateMultiplayer(dt, localSprinting);
   const isPlaying = input.pointerLocked && !isLocalDead() && !game.gameOver;
   updateWeaponPickupPrompt(isPlaying);
@@ -66,6 +68,7 @@ export function update(dt: number): void {
   updateSoloWeaponDrops();
   updateWeapon(dt, moving, sprinting);
   updateImpacts(dt);
+  updateGlass(dt);
   updateEnemies(dt);
   updateCorpses(dt);
   updateArmor(dt);

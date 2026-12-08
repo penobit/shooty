@@ -5,6 +5,7 @@ import { player } from '../entities/player.ts';
 import { killEnemy } from './corpses.ts';
 import { enemies } from '../entities/enemies.ts';
 import { spawnImpact } from '../entities/impacts.ts';
+import { damageGlass } from '../entities/glass.ts';
 import { game, getEquippedWeapon } from '../state.ts';
 import type { HitZone } from '../weapons/definitions.ts';
 import { WEAPONS, zoneDamage } from '../weapons/definitions.ts';
@@ -62,7 +63,7 @@ function fireGun(pistol?: DualPistol): boolean {
 
   // sound
   weapon.sound();
-  if (game.mode !== 'mp') alertEnemiesNear(camera.position, GUNSHOT_HEARING);
+  if (game.mode !== 'mp') alertEnemiesNear(player.pos, GUNSHOT_HEARING);
   return true;
 }
 
@@ -160,6 +161,11 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
       continue;
     }
     const zone = (hit.object.userData.zone as HitZone | undefined) ?? 'torso';
+    const hitNormal = hit.face ? hit.face.normal : direction.clone().negate();
+    if (damageGlass(hit.object, hit.point)) {
+      spawnImpact(hit.point, hitNormal);
+      continue;
+    }
     const damage = melee?.damage ?? zoneDamage(weapon, zone);
     const playerId = hit.object.userData.playerId as string | undefined;
     if (mp && playerId) {
@@ -188,7 +194,7 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
         });
       }
     }
-    spawnImpact(hit.point, hit.face ? hit.face.normal : direction.clone().negate());
+    spawnImpact(hit.point, hitNormal);
   }
   for (const [id, hit] of remoteDamage) mpRegisterHit(id, hit.damage, hit.headshot);
   for (const [enemy, hit] of localDamage) {
