@@ -40,6 +40,7 @@ it('validates LAN room listings and supplies defaults for optional values', asyn
           maxPlayers: 8,
           maxScore: 30,
           map: 'foundry',
+          camera: 'free',
           phase: 'playing',
         },
         { code: 'WXYZ', name: 'Fallback', players: null, map: 'unknown', phase: 'unknown' },
@@ -54,6 +55,7 @@ it('validates LAN room listings and supplies defaults for optional values', asyn
       maxPlayers: 8,
       maxScore: 30,
       map: 'foundry',
+      camera: 'free',
       phase: 'playing',
     },
     {
@@ -63,6 +65,7 @@ it('validates LAN room listings and supplies defaults for optional values', asyn
       maxPlayers: 0,
       maxScore: 0,
       map: DEFAULT_MAP,
+      camera: 'free',
       phase: 'lobby',
     },
   ]);

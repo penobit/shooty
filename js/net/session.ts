@@ -5,7 +5,7 @@ import { Client } from './client.ts';
 import { getPoseEyeY, Host } from './host.ts';
 import type { HostConn } from './host.ts';
 import { createPeer, describePeerError, NetError, waitPeerOpen } from './transport.ts';
-import { ROOM_PREFIX } from './protocol.ts';
+import { isCameraMode, ROOM_PREFIX } from './protocol.ts';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
 import { findRandomSpawn } from '../world/spawn.ts';
 import {
@@ -171,6 +171,7 @@ class HostSession implements Session {
       maxPlayers: l.config.maxPlayers,
       maxScore: l.config.maxScore,
       map: l.config.map,
+      camera: l.config.camera,
       phase: l.phase,
     };
     try {
@@ -322,6 +323,7 @@ export async function listRooms(mode: NetMode): Promise<RoomListing[]> {
         maxPlayers: Number(o.maxPlayers) || 0,
         maxScore: Number(o.maxScore) || 0,
         map: isMapKey(o.map) ? o.map : DEFAULT_MAP,
+        camera: isCameraMode(o.camera) ? o.camera : 'free',
         phase,
       });
     }

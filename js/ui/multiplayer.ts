@@ -2,6 +2,7 @@ import { game } from '../state.ts';
 import { msgEl, showMenu, registerMenuHooks, buildKitPicker } from './hud.ts';
 import { buildMapPicker } from './map-picker.ts';
 import {
+  CAMERA_MODES,
   DEFAULT_MAX_SCORE,
   MAX_PLAYERS,
   ROOM_PREFIX,
@@ -9,6 +10,7 @@ import {
   TEAM_NAMES,
 } from '../net/protocol.ts';
 import type {
+  CameraMode,
   HostMsg,
   LobbyState,
   NetMode,
@@ -23,6 +25,7 @@ import { startMultiplayerMatch, leaveMultiplayer } from '../systems/mp-game.ts';
 import { MAPS, DEFAULT_MAP } from '../maps/definitions.ts';
 import { getSelectedMapKey } from '../maps/selection.ts';
 import { buildHeadshotIcon, buildWeaponIcon } from './weapon-icon.ts';
+import { buildDialogPicker } from './dialog-picker.ts';
 
 // Multiplayer menus, lobby and in-match overlays. All remote strings (player/room names) are
 // written with textContent only, never innerHTML.
@@ -33,9 +36,43 @@ type EndMsg = Extract<HostMsg, { t: 'end' }>;
 type Screen = 'none' | 'menu' | 'lobby' | 'playing' | 'ended';
 
 const NAME_KEY = 'fps.mpName';
+const CAMERA_KEY = 'fps.mpCamera';
 const LAN_POLL_MS = 2000;
 const FEED_MAX = 5;
 const FEED_MS = 5000;
+
+const CAMERA_LABELS: Record<CameraMode, string> = {
+  free: 'FREE CAMERA · Z SWITCHES',
+  tpp: 'THIRD PERSON',
+  fpp: 'FIRST PERSON',
+};
+
+const CAMERA_DESCRIPTIONS: Record<CameraMode, string> = {
+  free: 'Players switch between FPP and TPP with Z',
+  tpp: 'Everyone plays over the shoulder',
+  fpp: 'Everyone plays in first person',
+};
+
+function loadCameraMode(): CameraMode {
+  try {
+    const v = localStorage.getItem(CAMERA_KEY);
+    if (v === 'tpp' || v === 'fpp' || v === 'free') return v;
+  } catch {
+    /* storage unavailable */
+  }
+  return 'free';
+}
+
+let selectedCamera: CameraMode = loadCameraMode();
+
+function saveCameraMode(mode: CameraMode): void {
+  selectedCamera = mode;
+  try {
+    localStorage.setItem(CAMERA_KEY, mode);
+  } catch {
+    /* ignore */
+  }
+}
 
 let screen: Screen = 'none';
 let mode: NetMode = 'internet';
@@ -146,6 +183,19 @@ function setBusy(b: boolean): void {
   });
 }
 
+function buildCameraPicker(): HTMLElement {
+  return buildDialogPicker({
+    label: 'CAMERA MODE',
+    options: CAMERA_MODES.map((key) => ({
+      key,
+      name: CAMERA_LABELS[key],
+      description: CAMERA_DESCRIPTIONS[key],
+    })),
+    getSelected: () => selectedCamera,
+    onSelect: saveCameraMode,
+  });
+}
+
 // typing in menu fields must not trigger game hotkeys (Q/R/1/2/4 ...) on document
 for (const t of ['keydown', 'keyup'] as const)
   msgEl.addEventListener(t, (e: Event) => {
@@ -205,6 +255,7 @@ function renderModeScreen(m: NetMode): void {
     field('MAX SCORE', scoreIn),
     field('MAX PLAYERS', playersIn),
     buildMapPicker(),
+    buildCameraPicker(),
   );
   const createBtn = el('button', 'mpBtn primary', 'CREATE ROOM');
   createBtn.type = 'submit';
@@ -216,6 +267,7 @@ function renderModeScreen(m: NetMode): void {
       maxScore: clampInt(scoreIn.value, 5, 200, DEFAULT_MAX_SCORE),
       maxPlayers: clampInt(playersIn.value, 2, MAX_PLAYERS, MAX_PLAYERS),
       map: getSelectedMapKey() || DEFAULT_MAP,
+      camera: selectedCamera,
     };
     void connect(() => createRoom(m, cleanName(), cfg), 'Creating room…');
   });
@@ -351,7 +403,9 @@ function renderRooms(list: HTMLElement, rooms: RoomListing[]): void {
             '/' +
             r.maxPlayers +
             ' players · first to ' +
-            r.maxScore,
+            r.maxScore +
+            ' · ' +
+            CAMERA_LABELS[r.camera],
         ),
       );
       const full = r.players >= r.maxPlayers;
@@ -429,7 +483,8 @@ function renderLobby(): void {
         l.players.length +
         '/' +
         l.config.maxPlayers +
-        ' players',
+        ' players · ' +
+        CAMERA_LABELS[l.config.camera],
     ),
   );
 

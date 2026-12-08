@@ -36,6 +36,7 @@ function makeHost(
       maxScore: opts.maxScore ?? 5,
       maxPlayers: opts.maxPlayers ?? 8,
       map: 'foundry',
+      camera: 'free',
     },
     { manualPoseFlush: true, ...opts.options },
   );
@@ -136,6 +137,7 @@ it('normalizes room config, eye heights, direct joins, and single-player pose fl
       maxScore: 0,
       maxPlayers: 0,
       map: 'nope' as RoomConfig['map'],
+      camera: 'free',
     },
     { manualPoseFlush: true },
   );
@@ -144,6 +146,7 @@ it('normalizes room config, eye heights, direct joins, and single-player pose fl
     maxScore: 1,
     maxPlayers: MAX_PLAYERS,
     map: DEFAULT_MAP,
+    camera: 'free',
   });
   expect(getPoseEyeY({ ...pose, eyeHeight: 1.7 })).toBe(1.7);
   expect(getPoseEyeY({ ...pose, prone: true })).toBe(0.52);
@@ -222,7 +225,7 @@ it('routes every player message type and ignores malformed or stopped input', ()
   const ticking = new Host(
     'tick',
     'Tick',
-    { name: 'Tick', maxScore: 5, maxPlayers: 4, map: 'foundry' },
+    { name: 'Tick', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
     {},
   );
   vi.advanceTimersByTime(150);

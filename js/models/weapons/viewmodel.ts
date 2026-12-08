@@ -4,6 +4,7 @@ import { buildFirearmModel, getDualPistols } from './firearms.ts';
 import { buildKnifeViewmodel } from './knife.ts';
 import type { WeaponKey } from '../../weapons/definitions.ts';
 import { WEAPONS } from '../../weapons/definitions.ts';
+import { getWeaponHandSide, toggleWeaponHandSide } from './weapon-hand.ts';
 
 export const gunGroup = new THREE.Group();
 // Mirror the entire pose in camera space, including its position and both arms.
@@ -15,11 +16,12 @@ scene.add(camera);
 const HAND_LOWER_TIME = 0.15;
 const HAND_RAISE_TIME = 0.25;
 const HAND_SWITCH_TIME = HAND_LOWER_TIME + HAND_RAISE_TIME;
-let requestedHand = 1;
+let requestedHand = getWeaponHandSide();
 let handSwitchTime = 0;
 
 export function toggleWeaponHand(): void {
-  requestedHand *= -1;
+  toggleWeaponHandSide();
+  requestedHand = getWeaponHandSide();
 }
 
 export function updateWeaponHand(dt: number): void {

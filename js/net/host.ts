@@ -16,7 +16,7 @@ import {
   type FirearmLoadout,
   type WeaponSlots,
 } from '../weapons/inventory.ts';
-import { MAX_PLAYERS, RESPAWN_SECONDS, STATE_HZ, TEAM_SPAWNS } from './protocol.ts';
+import { isCameraMode, MAX_PLAYERS, RESPAWN_SECONDS, STATE_HZ, TEAM_SPAWNS } from './protocol.ts';
 import type {
   ClientMsg,
   HostMsg,
@@ -156,6 +156,7 @@ export class Host {
       maxScore: Math.max(1, Math.floor(config.maxScore) || 1),
       maxPlayers: Math.max(2, Math.min(MAX_PLAYERS, Math.floor(config.maxPlayers) || MAX_PLAYERS)),
       map: isMapKey(config.map) ? config.map : DEFAULT_MAP,
+      camera: isCameraMode(config.camera) ? config.camera : 'free',
     };
     this.addPlayer(selfId, cleanName(selfName), 0, null);
     if (!opts.manualPoseFlush)

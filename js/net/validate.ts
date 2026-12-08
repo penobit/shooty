@@ -10,6 +10,7 @@ import type {
   WeaponChange,
   WeaponPose,
 } from './protocol.ts';
+import { isCameraMode } from './protocol.ts';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
 import { KITS, type KitKey } from '../weapons/kits.ts';
 import { WEAPON_MAG_SIZE, type FirearmKey, type WeaponKey } from '../weapons/types.ts';
@@ -250,6 +251,7 @@ export function parseLobby(v: unknown): LobbyState | null {
       maxScore,
       maxPlayers,
       map: isMapKey(v.config.map) ? v.config.map : DEFAULT_MAP,
+      camera: isCameraMode(v.config.camera) ? v.config.camera : 'free',
     },
     players,
     scores,

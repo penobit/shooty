@@ -39,7 +39,7 @@ vi.mock('./transport.ts', () => ({
 }));
 
 const lobby: LobbyState = {
-  config: { name: 'Arena', maxScore: 5, maxPlayers: 4, map: 'foundry' },
+  config: { name: 'Arena', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
   players: [],
   scores: [0, 0],
   phase: 'lobby',

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { camera } from '../core/scene.ts';
 import { raycaster } from '../core/raycaster.ts';
 import { player } from '../entities/player.ts';
 import { enemies, spawnEnemies } from '../entities/enemies.ts';
@@ -351,7 +350,7 @@ export function triggerShotFx(e: THREE.Group): void {
 export function hasClearShot(enemy: THREE.Group): boolean {
   const from = enemy.position.clone();
   from.y += 1.2;
-  const toEye = camera.position.clone().sub(from);
+  const toEye = player.pos.clone().sub(from);
   const dist = toEye.length();
   raycaster.set(from, toEye.normalize());
   raycaster.far = dist;
@@ -372,7 +371,7 @@ export function enemyShoot(enemy: THREE.Group): void {
 
   const from = enemy.position.clone();
   from.y += 1.2;
-  const eye = camera.position.clone();
+  const eye = player.pos.clone();
   const toEye = eye.clone().sub(from);
   const dist = toEye.length();
 
@@ -418,7 +417,7 @@ export function alertEnemy(e: THREE.Group): void {
   u.awareness = 1;
   u.lostT = 0;
   u.canSee = true;
-  u.lastSeen.copy(camera.position);
+  u.lastSeen.copy(player.pos);
 }
 
 // A loud noise (a gunshot) alerts everyone within earshot.
@@ -497,7 +496,7 @@ function moveEnemy(e: THREE.Group, dx: number, dz: number, careful: boolean): bo
 export function updateEnemies(dt: number): void {
   for (const e of enemies) {
     const u = e.userData as EnemyUserData;
-    const toPlayer = new THREE.Vector3().subVectors(camera.position, e.position);
+    const toPlayer = new THREE.Vector3().subVectors(player.pos, e.position);
     toPlayer.y = 0;
     const dist = toPlayer.length();
     toPlayer.normalize();
@@ -513,7 +512,7 @@ export function updateEnemies(dt: number): void {
         u.awareness = Math.min(1, u.awareness + dt * 2.5 * (1.2 - dist / SIGHT_RANGE));
         if (u.awareness >= 1) alertEnemy(e);
       } else {
-        u.lastSeen.copy(camera.position);
+        u.lastSeen.copy(player.pos);
         u.lostT = 0;
       }
     } else if (u.alert) {
@@ -534,7 +533,7 @@ export function updateEnemies(dt: number): void {
 
     if (u.alert) {
       // Face and approach the player, or the last place they were seen.
-      const tgt = u.canSee ? camera.position : u.lastSeen;
+      const tgt = u.canSee ? player.pos : u.lastSeen;
       _dir.set(tgt.x - e.position.x, 0, tgt.z - e.position.z);
       const tdist = _dir.length();
       _dir.normalize();
@@ -632,7 +631,7 @@ export function updateEnemies(dt: number): void {
     const camG = new THREE.Vector3();
     if (u.alert) {
       camG
-        .subVectors(u.canSee ? camera.position : u.lastSeen, e.position)
+        .subVectors(u.canSee ? player.pos : u.lastSeen, e.position)
         .applyAxisAngle(AXIS_Y, -e.rotation.y);
     } else {
       // Unaware: eyes sweep slowly left and right ahead of them.

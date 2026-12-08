@@ -18,6 +18,8 @@ const f = vi.hoisted(() => ({
   cancelInspect: vi.fn(),
   buy: vi.fn(),
   pings: vi.fn(),
+  avatar: vi.fn(),
+  hideAvatar: vi.fn(),
 }));
 vi.mock('../state.ts', () => ({ game: { started: false, mode: 'solo', gameOver: false } }));
 vi.mock('./input.ts', () => ({ input: { pointerLocked: true } }));
@@ -39,6 +41,10 @@ vi.mock('./weapon-drops.ts', () => ({
 vi.mock('./weapon-inspect.ts', () => ({ cancelWeaponInspect: f.cancelInspect }));
 vi.mock('../ui/buy-menu.ts', () => ({ buyMenu: { update: f.buy } }));
 vi.mock('./pings.ts', () => ({ updatePings: f.pings }));
+vi.mock('./third-person-avatar.ts', () => ({
+  updateThirdPersonAvatar: f.avatar,
+  hideThirdPersonAvatar: f.hideAvatar,
+}));
 import { game } from '../state.ts';
 import { input } from './input.ts';
 import { update } from './update.ts';

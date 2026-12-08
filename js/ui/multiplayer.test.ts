@@ -103,7 +103,7 @@ it('renders a host lobby, starts the match, and shows its scoreboard', async () 
     code: 'ABCD',
     myId: 'tfps-ABCD',
     lobby: {
-      config: { name: 'Test Room', maxScore: 5, maxPlayers: 4, map: 'foundry' },
+      config: { name: 'Test Room', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
       players: [
         { id: 'tfps-ABCD', name: 'Host', team: 0, kills: 1, deaths: 0, alive: true },
         { id: 'guest', name: 'Guest', team: 1, kills: 0, deaths: 1, alive: true },
@@ -161,6 +161,7 @@ it('lists LAN rooms and disables joining a full room', async () => {
       maxPlayers: 4,
       maxScore: 5,
       map: 'foundry',
+      camera: 'free',
       phase: 'lobby',
     },
     {
@@ -170,6 +171,7 @@ it('lists LAN rooms and disables joining a full room', async () => {
       maxPlayers: 4,
       maxScore: 5,
       map: 'foundry',
+      camera: 'free',
       phase: 'playing',
     },
   ]);
@@ -192,7 +194,7 @@ function makeSession(overrides: Partial<Session> = {}): {
     code: 'WXYZ',
     myId: 'tfps-WXYZ',
     lobby: {
-      config: { name: 'Host Room', maxScore: 6, maxPlayers: 4, map: 'foundry' },
+      config: { name: 'Host Room', maxScore: 6, maxPlayers: 4, map: 'foundry', camera: 'free' },
       players: [
         { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
         { id: 'blue-1', name: 'Blue', team: 1, kills: 0, deaths: 0, alive: true },
@@ -335,7 +337,7 @@ it('renders a non-host lobby with an empty team and the waiting hint', async () 
     code: 'JOIN',
     myId: 'guest',
     lobby: {
-      config: { name: 'Join Room', maxScore: 5, maxPlayers: 4, map: 'foundry' },
+      config: { name: 'Join Room', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
       players: [{ id: 'host', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true }],
       scores: [0, 0],
       phase: 'lobby',
@@ -358,7 +360,7 @@ it('renders a non-host lobby with an empty team and the waiting hint', async () 
 it('shows the host start hint and drives in-match overlays, feeds and match end', async () => {
   const { session, events } = makeSession({
     lobby: {
-      config: { name: 'Match Room', maxScore: 6, maxPlayers: 4, map: 'foundry' },
+      config: { name: 'Match Room', maxScore: 6, maxPlayers: 4, map: 'foundry', camera: 'free' },
       players: [{ id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true }],
       scores: [0, 0],
       phase: 'lobby',
@@ -561,6 +563,7 @@ it('joins an open LAN room from the list', async () => {
       maxPlayers: 4,
       maxScore: 5,
       map: 'foundry',
+      camera: 'free',
       phase: 'lobby',
     },
   ]);
@@ -569,7 +572,7 @@ it('joins an open LAN room from the list', async () => {
     code: 'LANR',
     isHost: false,
     lobby: {
-      config: { name: 'LAN Room', maxScore: 5, maxPlayers: 4, map: 'foundry' },
+      config: { name: 'LAN Room', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
       players: [
         { id: 'host', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
         { id: 'blue-1', name: 'Blue', team: 1, kills: 0, deaths: 0, alive: true },

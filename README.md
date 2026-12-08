@@ -10,6 +10,7 @@ Shooty is a browser-based, 3D first-person shooter built with Three.js and TypeS
 - **Weapon selection and handling:** Choose from a broad catalog of pistols, shotguns, SMGs, rifles, sniper rifles, and machine guns. Weapons have distinct damage, magazine size, firing rate, spread, reload, and handling characteristics. Switch weapons, reload, aim down sights, and inspect your weapon.
 - **Kits and loadouts:** Choose a kit and use the opening buy period to select an eligible weapon. Weapons can also be picked up or dropped during play.
 - **Movement and combat options:** Sprint, jump, crouch, slide, and go prone. Use armor plates to add protection. Some weapons support scoped aiming.
+- **First- and third-person cameras:** Switch between first person and an over-the-shoulder third-person view with `Z`. Third-person aiming tucks the camera in behind the weapon shoulder, with full body walk, aim, crouch, prone, slide, knife, and firing poses.
 - **Combat feedback and interface:** Health and armor HUD, ammo display, minimap, weapon pickup prompts, hit effects, death camera, and optional FPS counter.
 - **3D presentation and audio:** Three.js-rendered maps, procedural weapon and character models, lighting, spatial sound effects, and footsteps.
 
@@ -40,34 +41,35 @@ The production files are generated in `dist/`. `bun start` serves that build and
 
 ## Controls
 
-| Input                     | Action                                           |
-| ------------------------- | ------------------------------------------------ |
-| `W` `A` `S` `D`           | Move                                             |
-| Mouse                     | Look / aim                                       |
-| Left mouse button         | Fire or use melee weapon                         |
-| Right mouse button (hold) | Aim down sights; scope support depends on weapon |
-| `Shift`                   | Sprint                                           |
-| `Space`                   | Jump                                             |
-| `C`                       | Crouch / slide                                   |
-| `Ctrl`                    | Go prone                                         |
-| `1`                       | Equip primary weapon                             |
-| `2`                       | Equip sidearm                                    |
-| `3`                       | Equip knife                                      |
-| `Q`                       | Cycle to another weapon                          |
-| `R`                       | Reload; restart a solo run after defeat          |
-| `4`                       | Use armor                                        |
-| `B`                       | Open the weapon buy menu during the buy period   |
-| `F`                       | Pick up or interact with a nearby dropped weapon |
-| `G`                       | Drop your current firearm                        |
-| `E`                       | Inspect your current weapon                      |
-| `H`                       | Switch weapon hand                               |
-| Middle mouse button       | Ping the location at the crosshair (multiplayer) |
-| `Tab`                     | Show/hide the multiplayer scoreboard             |
-| `Esc`                     | Release pointer lock and open the menu           |
+| Input                     | Action                                                         |
+| ------------------------- | -------------------------------------------------------------- |
+| `W` `A` `S` `D`           | Move                                                           |
+| Mouse                     | Look / aim                                                     |
+| Left mouse button         | Fire or use melee weapon                                       |
+| Right mouse button (hold) | Aim down sights; scope support depends on weapon               |
+| `Shift`                   | Sprint                                                         |
+| `Space`                   | Jump                                                           |
+| `C`                       | Crouch / slide                                                 |
+| `Ctrl`                    | Go prone                                                       |
+| `1`                       | Equip primary weapon                                           |
+| `2`                       | Equip sidearm                                                  |
+| `3`                       | Equip knife                                                    |
+| `Q`                       | Cycle to another weapon                                        |
+| `R`                       | Reload; restart a solo run after defeat                        |
+| `4`                       | Use armor                                                      |
+| `B`                       | Open the weapon buy menu during the buy period                 |
+| `F`                       | Pick up or interact with a nearby dropped weapon               |
+| `G`                       | Drop your current firearm                                      |
+| `E`                       | Inspect your current weapon                                    |
+| `H`                       | Switch weapon hand                                             |
+| `Z`                       | Switch between first and third person (free camera rooms/solo) |
+| Middle mouse button       | Ping the location at the crosshair (multiplayer)               |
+| `Tab`                     | Show/hide the multiplayer scoreboard                           |
+| `Esc`                     | Release pointer lock and open the menu                         |
 
 ## Multiplayer
 
-The host starts the game with `bun run dev` or `bun start`. On startup, the terminal prints a `LAN multiplayer: http://<ip>:<port>` address for each available network interface. Share the appropriate address with players on the same LAN or Wi-Fi. In the multiplayer menu, host a room or join a listed room/code.
+The host starts the game with `bun run dev` or `bun start`. On startup, the terminal prints a `LAN multiplayer: http://<ip>:<port>` address for each available network interface. Share the appropriate address with players on the same LAN or Wi-Fi. In the multiplayer menu, host a room or join a listed room/code. When creating a room, the host chooses the camera mode: **free** (players switch with `Z`), **third person**, or **first person**.
 
 Both LAN and Online modes use PeerJS signalling on the same Bun server as the game; neither mode contacts public PeerJS, STUN, or TURN services. Match state is exchanged over direct WebRTC data channels. Every player must open the same game server URL, and Online players join with a room code. To share the game across the internet, make the `bun start` URL reachable to players. Signalling alone cannot make peers behind restrictive NATs connect: no TURN relay is included, so direct WebRTC connections may fail across networks. Room listings live in memory and disappear when the server restarts. For setup details and troubleshooting, see [MULTIPLAYER.md](MULTIPLAYER.md).
 

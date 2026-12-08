@@ -47,7 +47,13 @@ vi.mock('./transport.ts', () => ({
   },
 }));
 
-const config = { name: 'Arena', maxScore: 5, maxPlayers: 4, map: 'foundry' as const };
+const config = {
+  name: 'Arena',
+  maxScore: 5,
+  maxPlayers: 4,
+  map: 'foundry' as const,
+  camera: 'free' as const,
+};
 const pose: PoseState = {
   x: 0,
   y: 0,

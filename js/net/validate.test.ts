@@ -279,7 +279,7 @@ describe('network validation', () => {
     expect(parseHostMsg({ t: 'start' })).toEqual({ t: 'start' });
 
     const lobby = {
-      config: { name: 'Arena', maxScore: 30, maxPlayers: 8, map: 'foundry' },
+      config: { name: 'Arena', maxScore: 30, maxPlayers: 8, map: 'foundry', camera: 'free' },
       players: [],
       scores: [0, 0] as [number, number],
       phase: 'lobby' as const,
@@ -386,7 +386,7 @@ describe('network validation', () => {
         phase: 'ended',
       }),
     ).toEqual({
-      config: { name: 'Room', maxScore: 30, maxPlayers: 8, map: 'downtown' },
+      config: { name: 'Room', maxScore: 30, maxPlayers: 8, map: 'downtown', camera: 'free' },
       players: [],
       scores: [0, 0],
       phase: 'ended',

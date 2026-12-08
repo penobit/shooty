@@ -24,7 +24,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   const h = new Host(
     'tfps-AAAA',
     'host',
-    { name: 'r', maxScore: 2, maxPlayers: 3, map: 'foundry' },
+    { name: 'r', maxScore: 2, maxPlayers: 3, map: 'foundry', camera: 'free' },
     { manualPoseFlush: true },
   );
   const a = conn('a'),
@@ -62,7 +62,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   const weaponsHost = new Host(
     host,
     'host',
-    { name: 'weapon test', maxScore: 5, maxPlayers: 3, map: 'foundry' },
+    { name: 'weapon test', maxScore: 5, maxPlayers: 3, map: 'foundry', camera: 'free' },
     { manualPoseFlush: true },
   );
   const victim = conn('victim');
@@ -196,7 +196,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   const buyHost = new Host(
     host,
     'host',
-    { name: 'buy window', maxScore: 5, maxPlayers: 3, map: 'foundry' },
+    { name: 'buy window', maxScore: 5, maxPlayers: 3, map: 'foundry', camera: 'free' },
     { now: () => openingClock, manualPoseFlush: true, spawnLoadout: () => ['glock', 'famas'] },
   );
   const buyer = conn('buyer');

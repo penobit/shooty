@@ -3,7 +3,7 @@ import { camera } from '../core/scene.ts';
 import { player } from '../entities/player.ts';
 import { input } from './input.ts';
 import { blocksWorldMove, getGroundHeight } from '../world/collision.ts';
-import { getMapHalf } from '../world/map.ts';
+import { getMapHalf, mapColliders } from '../world/map.ts';
 import { sounds } from '../audio/sounds.ts';
 import { updateRecoil, getRecoilKick, getViewAngles } from './recoil.ts';
 import { game, getEquippedWeapon } from '../state.ts';
@@ -15,6 +15,9 @@ import { updateScope } from '../ui/scope.ts';
 import { enemies } from '../entities/enemies.ts';
 import { getAvatarColliders } from '../net/remote-players.ts';
 import { blocksCharacterMove, type CharacterBody } from '../world/character-collision.ts';
+import { isThirdPerson } from './view-mode.ts';
+import { positionThirdPersonCamera } from './third-person-camera.ts';
+import { getWeaponHandSide } from '../models/weapons/weapon-hand.ts';
 
 export interface PlayerUpdateResult {
   moving: boolean;
@@ -217,14 +220,30 @@ export function updatePlayer(dt: number): PlayerUpdateResult {
   }
 
   // camera
-  camera.position.copy(player.pos);
+  const thirdPerson = isThirdPerson();
   const view = getViewAngles(player.pitch, player.yaw);
-  camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ');
+  if (thirdPerson) {
+    positionThirdPersonCamera(camera, {
+      eye: player.pos,
+      stanceHeight: player.stanceHeight,
+      yaw: view.yaw,
+      pitch: view.pitch,
+      adsT,
+      handSide: getWeaponHandSide(),
+      colliders: mapColliders,
+    });
+  } else {
+    camera.position.copy(player.pos);
+    camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ');
+  }
 
   // zoom: only touch the projection matrix when the FOV actually changes
   // scoped weapons: modest zoom while the gun comes up, then the scope zoom once the eyepiece is at the eye
   let fov: number;
-  if (weapon.scoped) {
+  if (thirdPerson) {
+    // The third-person ADS tuck replaces the scope view; keep a plain ADS zoom.
+    fov = lerp(HIP_FOV, weapon.adsFov, adsT);
+  } else if (weapon.scoped) {
     const p = Math.min(1, adsT / 0.5);
     const z = Math.min(1, Math.max(0, (adsT - 0.4) / 0.35));
     const zs = z * z * (3 - 2 * z);
@@ -236,8 +255,8 @@ export function updatePlayer(dt: number): PlayerUpdateResult {
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
-  updateCrosshair(adsT, getRecoilKick(), sprinting || player.sliding, dt);
-  updateScope(adsT, dt);
+  updateCrosshair(thirdPerson ? 0 : adsT, getRecoilKick(), sprinting || player.sliding, dt);
+  updateScope(thirdPerson ? 0 : adsT, dt);
 
   return {
     moving: move.lengthSq() > 0 && player.onGround,

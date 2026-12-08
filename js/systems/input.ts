@@ -14,14 +14,15 @@ import {
   isMultiplayerWeaponActionPending,
   mpInteractWithDroppedWeapon,
 } from './mp-game.ts';
-import { msgEl, showMenu } from '../ui/hud.ts';
+import { msgEl, showMenu, flashMessage } from '../ui/hud.ts';
 import { useArmor } from './armor.ts';
 import { camera } from '../core/scene.ts';
 import { getAds, HIP_FOV, supportsAds } from './ads.ts';
 import { hideSlideLegs } from '../models/slide-legs.ts';
-import { toggleWeaponHand } from '../models/weapons/viewmodel.ts';
+import { gunGroup, toggleWeaponHand } from '../models/weapons/viewmodel.ts';
 import { buyMenu } from '../ui/buy-menu.ts';
 import { pingAtCrosshair } from './pings.ts';
+import { isThirdPerson, toggleViewMode } from './view-mode.ts';
 
 export interface InputState {
   keys: Record<string, boolean>;
@@ -120,6 +121,18 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
     return;
   }
   if (!input.pointerLocked || !game.started || game.gameOver || isLocalDead()) return;
+  if (e.code === 'KeyZ') {
+    if (!e.repeat) {
+      if (toggleViewMode()) {
+        // Keep the viewmodel and the third-person body from overlapping for a frame.
+        gunGroup.visible = !isThirdPerson();
+        if (isThirdPerson()) hideSlideLegs();
+      } else {
+        flashMessage('CAMERA LOCKED BY ROOM');
+      }
+    }
+    return;
+  }
   if (e.code === 'KeyH') {
     if (!e.repeat) toggleWeaponHand();
     return;

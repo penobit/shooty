@@ -55,6 +55,7 @@ import {
 } from '../net/remote-players.ts';
 import { acceptPing, clearPings } from './pings.ts';
 import type { PingTarget } from '../net/protocol.ts';
+import { resetViewModeForSolo, setMatchCameraMode } from './view-mode.ts';
 
 const EYE = 1.6;
 const SEND_INTERVAL = 1 / STATE_HZ;
@@ -425,6 +426,7 @@ export function startMultiplayerMatch(s: Session): void {
 
   // Build the arena the host picked before spawns are resolved.
   applyMap(s.lobby.config.map);
+  setMatchCameraMode(s.lobby.config.camera);
 
   // solo enemies out
   for (const e of enemies) scene.remove(e);
@@ -502,6 +504,7 @@ export function leaveMultiplayer(): void {
   game.score = 0;
   game.mpScores = [0, 0];
   player.hp = player.maxHp;
+  resetViewModeForSolo();
   camera.rotation.z = 0;
   dmgFlashEl.style.opacity = '0';
   clearDamageDirections();

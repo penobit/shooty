@@ -80,7 +80,6 @@ vi.mock('../models/characters/enemy.ts', () => ({
   ARM: { upper: 0.3, fore: 0.3 },
 }));
 
-import { camera } from '../core/scene.ts';
 import { player } from '../entities/player.ts';
 import { enemies } from '../entities/enemies.ts';
 import { game } from '../state.ts';
@@ -180,7 +179,7 @@ beforeEach(() => {
   h.dualHand.mockReturnValue('right');
   h.lookQuat.mockImplementation((_f, out) => out);
   h.dmgFlash.style.opacity = '0';
-  camera.position.set(0, 1.6, 0);
+  player.pos.set(0, 1.6, 0);
   player.pos.set(0, 0, 0);
   player.hp = 100;
   player.yaw = 0;
@@ -261,7 +260,7 @@ describe('poseUpper', () => {
 describe('hasClearShot', () => {
   it('reports clear, blocked and out-of-range wall hits', () => {
     const e = makeEnemy();
-    camera.position.set(0, 1.6, 10);
+    player.pos.set(0, 1.6, 10);
     h.intersect.mockReturnValue([]);
     expect(hasClearShot(e)).toBe(true);
     h.intersect.mockReturnValue([{ distance: 1 }]);
@@ -285,7 +284,7 @@ describe('triggerShotFx', () => {
 describe('enemyShoot', () => {
   it('reloads an empty magazine, hits the player and starts the damage flash', () => {
     const e = makeEnemy({ ammo: 0 });
-    camera.position.set(0, 1.2, 10);
+    player.pos.set(0, 1.2, 10);
     h.intersect.mockReturnValue([]);
     player.hp = 100;
     enemyShoot(e);
@@ -302,7 +301,7 @@ describe('enemyShoot', () => {
 
   it('ends the game when the shot kills the player', () => {
     const e = makeEnemy({ ammo: 2 });
-    camera.position.set(0, 1.2, 10);
+    player.pos.set(0, 1.2, 10);
     h.intersect.mockReturnValue([]);
     player.hp = 1;
     enemyShoot(e);
@@ -312,7 +311,7 @@ describe('enemyShoot', () => {
 
   it('switches the dual pistol muzzle hand for elite bots', () => {
     const e = makeEnemy({ ammo: 5, weapon: 'elites' });
-    camera.position.set(0, 1.2, 10);
+    player.pos.set(0, 1.2, 10);
     h.intersect.mockReturnValue([]);
     h.dualHand.mockReturnValue('left');
     enemyShoot(e);
@@ -322,7 +321,7 @@ describe('enemyShoot', () => {
 
   it('stops the shot at a wall', () => {
     const e = makeEnemy({ ammo: 3 });
-    camera.position.set(0, 1.2, 10);
+    player.pos.set(0, 1.2, 10);
     h.intersect.mockReturnValue([{ distance: 1 }]);
     player.hp = 100;
     enemyShoot(e);
@@ -333,7 +332,7 @@ describe('enemyShoot', () => {
 
   it('misses when the spread pushes the line away from the player', () => {
     const e = makeEnemy({ ammo: 3 });
-    camera.position.set(0, 1.2, 10);
+    player.pos.set(0, 1.2, 10);
     h.intersect.mockReturnValue([]);
     randomSpy.mockReturnValue(0);
     player.hp = 100;
@@ -346,7 +345,7 @@ describe('enemyShoot', () => {
 describe('alerting', () => {
   it('alerts a living enemy with a reaction delay and records the player position', () => {
     const e = makeEnemy({ shootTimer: 0 });
-    camera.position.set(1, 1.6, 2);
+    player.pos.set(1, 1.6, 2);
     alertEnemy(e);
     expect(e.userData.alert).toBe(true);
     expect(e.userData.awareness).toBe(1);
@@ -380,7 +379,7 @@ describe('alerting', () => {
 describe('updateEnemies perception', () => {
   it('fills awareness and alerts when the player is in view', () => {
     const e = addEnemy({ losT: 0 });
-    camera.position.set(0, 1.6, 4);
+    player.pos.set(0, 1.6, 4);
     h.intersect.mockReturnValue([]);
     updateEnemies(0.5);
     expect(e.userData.canSee).toBe(true);
@@ -391,7 +390,7 @@ describe('updateEnemies perception', () => {
 
   it('keeps tracking the player while alerted and visible', () => {
     const e = addEnemy({ alert: true, canSee: true, losT: 99, lostT: 3 });
-    camera.position.set(0, 1.6, 8);
+    player.pos.set(0, 1.6, 8);
     updateEnemies(0.1);
     expect(e.userData.lastSeen.toArray()).toEqual([0, 1.6, 8]);
     expect(e.userData.lostT).toBe(0);
@@ -399,7 +398,7 @@ describe('updateEnemies perception', () => {
 
   it('gives up searching after losing sight for long enough', () => {
     const e = addEnemy({ alert: true, canSee: false, losT: 99, lostT: 0, awareness: 0.4 });
-    camera.position.set(0, 1.6, 8);
+    player.pos.set(0, 1.6, 8);
     updateEnemies(8);
     expect(e.userData.alert).toBe(false);
     expect(e.userData.awareness).toBe(0);
@@ -408,7 +407,7 @@ describe('updateEnemies perception', () => {
 
   it('decays partial awareness when the player is out of range', () => {
     const e = addEnemy({ losT: 0, awareness: 0.5 });
-    camera.position.set(0, 1.6, 30);
+    player.pos.set(0, 1.6, 30);
     updateEnemies(0.5);
     expect(e.userData.canSee).toBe(false);
     expect(e.userData.awareness).toBeCloseTo(0.3, 5);
@@ -417,7 +416,7 @@ describe('updateEnemies perception', () => {
   it('does not notice a player outside the view cone', () => {
     const e = addEnemy({ losT: 0 });
     e.rotation.y = 0;
-    camera.position.set(0, 1.6, -10);
+    player.pos.set(0, 1.6, -10);
     updateEnemies(0.5);
     expect(e.userData.canSee).toBe(false);
     expect(e.userData.awareness).toBe(0);
@@ -425,7 +424,7 @@ describe('updateEnemies perception', () => {
 
   it('fails line of sight through a wall', () => {
     const e = addEnemy({ losT: 0 });
-    camera.position.set(0, 1.6, 10);
+    player.pos.set(0, 1.6, 10);
     h.intersect.mockReturnValue([{ distance: 0.5 }]);
     updateEnemies(0.5);
     expect(e.userData.canSee).toBe(false);
@@ -433,7 +432,7 @@ describe('updateEnemies perception', () => {
 
   it('builds awareness slowly without spotting the player yet', () => {
     const e = addEnemy({ losT: 0, awareness: 0.1 });
-    camera.position.set(0, 1.6, 20);
+    player.pos.set(0, 1.6, 20);
     h.intersect.mockReturnValue([]);
     updateEnemies(0.1);
     expect(e.userData.canSee).toBe(true);
@@ -446,7 +445,7 @@ describe('updateEnemies combat steering', () => {
   it('wraps a positive turn difference larger than a half turn', () => {
     const e = addEnemy({ alert: true, canSee: true, losT: 99 });
     e.rotation.y = -3;
-    camera.position.set(Math.sin(3) * 10, 1.6, Math.cos(3) * 10);
+    player.pos.set(Math.sin(3) * 10, 1.6, Math.cos(3) * 10);
     updateEnemies(0.01);
     expect(e.rotation.y).not.toBe(-3);
   });
@@ -454,14 +453,14 @@ describe('updateEnemies combat steering', () => {
   it('wraps a negative turn difference smaller than a half turn', () => {
     const e = addEnemy({ alert: true, canSee: true, losT: 99 });
     e.rotation.y = 3;
-    camera.position.set(Math.sin(-3) * 10, 1.6, Math.cos(-3) * 10);
+    player.pos.set(Math.sin(-3) * 10, 1.6, Math.cos(-3) * 10);
     updateEnemies(0.01);
     expect(e.rotation.y).not.toBe(3);
   });
 
   it('resets an old hold and advances on a distant visible player', () => {
     const e = addEnemy({ alert: true, canSee: true, losT: 99, engaged: true, holdT: 0 });
-    camera.position.set(0, 1.6, 15);
+    player.pos.set(0, 1.6, 15);
     updateEnemies(0.1);
     expect(e.userData.engaged).toBe(false);
     expect(e.position.z).toBeGreaterThan(0);
@@ -469,7 +468,7 @@ describe('updateEnemies combat steering', () => {
 
   it('stops to hold and shoot inside hold range', () => {
     const e = addEnemy({ alert: true, canSee: true, losT: 99, engaged: false, holdT: 0 });
-    camera.position.set(0, 1.6, 5);
+    player.pos.set(0, 1.6, 5);
     updateEnemies(0.1);
     expect(e.userData.engaged).toBe(true);
     expect(e.userData.holdT).toBeCloseTo(0.8, 5);
@@ -486,7 +485,7 @@ describe('updateEnemies combat steering', () => {
       holdT: 2,
       lastSeen: new THREE.Vector3(0, 0, 10),
     });
-    camera.position.set(0, 1.6, 5);
+    player.pos.set(0, 1.6, 5);
     updateEnemies(0.1);
     expect(e.userData.engaged).toBe(false);
     expect(e.userData.holdT).toBe(0);
@@ -500,7 +499,7 @@ describe('updateEnemies combat steering', () => {
       losT: 99,
       lastSeen: new THREE.Vector3(0, 0, 0.5),
     });
-    camera.position.set(0, 1.6, 5);
+    player.pos.set(0, 1.6, 5);
     updateEnemies(0.1);
     expect(e.position.x).toBe(0);
     expect(e.position.z).toBe(0);
@@ -513,7 +512,7 @@ describe('updateEnemies combat steering', () => {
     const dead = makeEnemy({ losT: 99, idleT: 5, dead: true });
     dead.position.set(-5, 0, -5);
     h.enemies.push(other, dead);
-    camera.position.set(0, 1.6, 15);
+    player.pos.set(0, 1.6, 15);
     player.stance = 'prone';
     player.stanceHeight = 0.6;
     let call = 0;
@@ -530,7 +529,7 @@ describe('updateEnemies combat steering', () => {
 describe('updateEnemies idle behaviour', () => {
   it('wanders slowly when the path is clear', () => {
     const e = addEnemy({ losT: 99, idleT: 0, idleWalk: false });
-    camera.position.set(0, 1.6, -10);
+    player.pos.set(0, 1.6, -10);
     updateEnemies(0.5);
     expect(e.position.z).toBeGreaterThan(0);
   });
@@ -538,7 +537,7 @@ describe('updateEnemies idle behaviour', () => {
   it('turns away and stops when the idle walk is blocked', () => {
     const e = addEnemy({ losT: 99, idleT: 0, idleWalk: false });
     e.rotation.y = 0.1;
-    camera.position.set(0, 1.6, -10);
+    player.pos.set(0, 1.6, -10);
     h.blocks.mockReturnValue(true);
     updateEnemies(0.5);
     expect(e.userData.idleWalk).toBe(false);
@@ -574,7 +573,7 @@ describe('updateEnemies gravity', () => {
 describe('updateEnemies shooting and contact', () => {
   it('fires while engaged, flashes the muzzle and resets the eye glow', () => {
     const e = addEnemy({ alert: true, canSee: true, losT: 99, shootTimer: 0, ammo: 5 });
-    camera.position.set(0, 1.6, 8);
+    player.pos.set(0, 1.6, 8);
     h.intersect.mockReturnValue([]);
     updateEnemies(0.1);
     expect(h.weaponSound).toHaveBeenCalledOnce();
@@ -589,7 +588,7 @@ describe('updateEnemies shooting and contact', () => {
 
   it('damages the player on contact and can end the game', () => {
     const e = addEnemy({ alert: true, canSee: true, losT: 99 });
-    camera.position.set(0, 1.6, 1);
+    player.pos.set(0, 1.6, 1);
     player.hp = 5;
     updateEnemies(0.1);
     expect(player.hp).toBe(0);
@@ -602,7 +601,7 @@ describe('updateEnemies shooting and contact', () => {
 
   it('damages but does not end the game on a non-lethal contact', () => {
     addEnemy({ alert: true, canSee: true, losT: 99 });
-    camera.position.set(0, 1.6, 1);
+    player.pos.set(0, 1.6, 1);
     player.hp = 100;
     updateEnemies(0.1);
     expect(player.hp).toBeCloseTo(94, 5);
@@ -611,7 +610,7 @@ describe('updateEnemies shooting and contact', () => {
 
   it('leaves the eye glow alone when the enemy dies before it resets', () => {
     const e = addEnemy({ alert: true, canSee: true, losT: 99, shootTimer: 0, ammo: 5 });
-    camera.position.set(0, 1.6, 8);
+    player.pos.set(0, 1.6, 8);
     h.intersect.mockReturnValue([]);
     updateEnemies(0.1);
     const eye = e.userData.eyes[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;

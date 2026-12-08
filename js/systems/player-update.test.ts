@@ -50,7 +50,7 @@ vi.mock('../world/collision.ts', () => ({
   blocksWorldMove: f.blockWorld,
   getGroundHeight: () => 0,
 }));
-vi.mock('../world/map.ts', () => ({ getMapHalf: () => 20 }));
+vi.mock('../world/map.ts', () => ({ getMapHalf: () => 20, mapColliders: [] }));
 vi.mock('../audio/sounds.ts', () => ({
   sounds: { step: f.step, jump: f.jump, land: f.land },
 }));
@@ -90,10 +90,12 @@ import { enemies } from '../entities/enemies.ts';
 import { game } from '../state.ts';
 import { WEAPONS } from '../weapons/definitions.ts';
 import { updatePlayer } from './player-update.ts';
+import { resetViewModeForSolo, setMatchCameraMode } from './view-mode.ts';
 
 describe('player movement update', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetViewModeForSolo();
     f.blockWorld.mockReturnValue(false);
     f.blockChar.mockReturnValue(false);
     f.ads.mockReturnValue(0);
@@ -292,5 +294,19 @@ describe('player movement update', () => {
     f.avatars.mockReturnValue([{ x: 1, y: 0, z: -1, radius: 0.5, height: 1.8 }]);
     updatePlayer(0.1);
     expect(f.blockChar).toHaveBeenCalled();
+  });
+
+  it('moves the camera behind the player in third person and closer while aiming', () => {
+    setMatchCameraMode('tpp');
+    f.ads.mockReturnValue(0);
+    updatePlayer(0.1);
+    const hipDistance = camera.position.distanceTo(player.pos);
+    expect(hipDistance).toBeGreaterThan(2.5);
+    expect(camera.position.z).toBeGreaterThan(player.pos.z);
+    expect(camera.rotation.x).toBeCloseTo(0);
+
+    f.ads.mockReturnValue(1);
+    updatePlayer(0.1);
+    expect(camera.position.distanceTo(player.pos)).toBeLessThan(hipDistance);
   });
 });

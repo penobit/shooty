@@ -20,11 +20,20 @@ export const RESPAWN_SECONDS = 3;
 
 export type NetMode = 'internet' | 'lan';
 
+// 'free' lets each player switch FPP/TPP with Z; the other values lock the match view.
+export type CameraMode = 'free' | 'tpp' | 'fpp';
+export const CAMERA_MODES: readonly CameraMode[] = ['free', 'tpp', 'fpp'];
+
+export function isCameraMode(value: unknown): value is CameraMode {
+  return value === 'free' || value === 'tpp' || value === 'fpp';
+}
+
 export interface RoomConfig {
   name: string; // display name of the room
   maxScore: number; // default DEFAULT_MAX_SCORE
   maxPlayers: number; // <= MAX_PLAYERS
   map: MapKey; // arena both teams play on
+  camera: CameraMode; // camera rule chosen by the room creator
 }
 
 export interface PlayerInfo {
@@ -169,6 +178,7 @@ export interface RoomListing {
   maxPlayers: number;
   maxScore: number;
   map: MapKey;
+  camera: CameraMode;
   phase: LobbyState['phase'];
 }
 

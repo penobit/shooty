@@ -18,13 +18,14 @@ import { sampleReloadPose, sampleBoltPose, applyReloadPose, REST_POSE } from './
 import { getAds, lerp } from './ads.ts';
 import { getArmorLower } from './armor.ts';
 import { player } from '../entities/player.ts';
-import { updateSlideLegs } from '../models/slide-legs.ts';
+import { hideSlideLegs, updateSlideLegs } from '../models/slide-legs.ts';
 import { camera } from '../core/scene.ts';
 import { mapColliders } from '../world/map.ts';
 import { applyWeaponInspect, cancelWeaponInspect } from './weapon-inspect.ts';
 import { isMultiplayerWeaponActionPending } from './mp-game.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import { getDualPistols } from '../models/weapons/firearms.ts';
+import { isThirdPerson } from './view-mode.ts';
 
 type FlashMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
@@ -54,7 +55,14 @@ function smooth(e0: number, e1: number, x: number): number {
 
 export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): void {
   updateWeaponHand(dt);
-  const slidePose = updateSlideLegs(dt);
+  const thirdPerson = isThirdPerson();
+  let slidePose: number;
+  if (thirdPerson) {
+    hideSlideLegs();
+    slidePose = 0;
+  } else {
+    slidePose = updateSlideLegs(dt);
+  }
   if (getEquippedWeapon() === null) {
     cancelWeaponInspect();
     gunGroup.visible = false;
@@ -339,4 +347,7 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
   // muzzle flash decay
   fadeMuzzleFlash(gunGroup.userData.flash as FlashMesh | undefined, dt);
   fadeMuzzleFlash(dual?.left.flash, dt);
+
+  // In third person the body (systems/third-person-avatar.ts) is the weapon view.
+  if (thirdPerson) gunGroup.visible = false;
 }

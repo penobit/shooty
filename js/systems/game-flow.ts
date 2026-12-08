@@ -15,6 +15,7 @@ import { applyMap } from '../world/map.ts';
 import { hideSlideLegs } from '../models/slide-legs.ts';
 import { beginBuyWindow, resetWeaponLoadout } from './weapon-actions.ts';
 import { clearDroppedWeapons, dropSoloDeathWeapon } from './weapon-drops.ts';
+import { resetViewModeForSolo } from './view-mode.ts';
 
 const DEATH_MENU_DELAY = 5; // safety stop if the death camera never completes
 let deathTimer = -1; // < 0 when not dying
@@ -87,6 +88,7 @@ export function resetGame(): void {
 
 export function startGame(): void {
   clearPings();
+  resetViewModeForSolo();
   game.started = true;
   resetGame();
   msgEl.classList.add('hidden');
