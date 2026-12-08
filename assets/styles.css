@@ -880,6 +880,7 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: #fff;
 }
 .mpTag {
   font-size: 10px;

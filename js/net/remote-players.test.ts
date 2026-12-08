@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as THREE from 'three';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
-import type { PoseState } from './protocol';
+import { TEAM_COLORS, type PoseState } from './protocol';
 import {
   avatarDamaged,
   avatarShot,
@@ -186,13 +186,19 @@ it('draws name tags with a 2d canvas context', () => {
   };
   const getContext = vi.mocked(HTMLCanvasElement.prototype['getContext']);
   getContext.mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
-  ensureAvatar({ id: 'long', name: 'A very long player name indeed', team: 1 });
-  ensureAvatar({ id: 'short', name: 'Short', team: 0 });
+  syncRoster(
+    [
+      { id: 'long', name: 'A very long player name indeed', team: 1 },
+      { id: 'short', name: 'Short', team: 0 },
+      { id: 'self', name: 'Me', team: 1 },
+    ],
+    'self',
+  );
   getContext.mockReturnValue(null);
   expect(ctx.fillText).toHaveBeenCalledWith('A very long pla…', 128, 28);
-  expect(ctx.fillText).toHaveBeenCalledWith('BLUE', 128, 50);
+  expect(ctx.fillText).toHaveBeenCalledWith('TEAMMATE', 128, 50);
   expect(ctx.fillText).toHaveBeenCalledWith('Short', 128, 28);
-  expect(ctx.fillText).toHaveBeenCalledWith('RED', 128, 50);
+  expect(ctx.fillText).toHaveBeenCalledWith('ENEMY', 128, 50);
 });
 
 it('keeps a bounded pose buffer and ignores missing or dead players', () => {
@@ -209,15 +215,29 @@ it('keeps a bounded pose buffer and ignores missing or dead players', () => {
   teleportAvatar('missing', 0, 0, 0, 0);
 });
 
-it('uses per-team tag rendering and falls back for non-weapon labels', () => {
+it('renders teammates blue and enemies red from the viewer perspective', () => {
   const blue = ensureAvatar({ id: 'blue', name: 'Blue', team: 1 });
   ensureAvatar({ id: 'red', name: 'Red', team: 0 });
   setTeammateTagsVisible(1);
+  expect(blue.friendly).toBe(true);
+  expect(blue.body.userData.eyes[0].material.color.getHex()).toBe(TEAM_COLORS[1]);
   expect(blue.tag.material.depthTest).toBe(false);
   expect(blue.tag.renderOrder).toBe(1000);
   const red = getAvatar('red');
+  expect(red?.friendly).toBe(false);
+  expect(red?.body.userData.eyes[0].material.color.getHex()).toBe(TEAM_COLORS[0]);
   expect(red?.tag.material.depthTest).toBe(true);
   expect(red?.tag.renderOrder).toBe(0);
+
+  // Switch sides: the same avatars now render with the opposite relation.
+  setTeammateTagsVisible(0);
+  expect(blue.friendly).toBe(false);
+  expect(blue.tag.material.depthTest).toBe(true);
+  expect(blue.tag.renderOrder).toBe(0);
+  expect(red?.friendly).toBe(true);
+  expect(red?.tag.material.depthTest).toBe(false);
+  expect(red?.tag.renderOrder).toBe(1000);
+
   blue.lastWeapon = 'unarmed';
   expect(getAvatarWeapon('blue')).toBeNull();
 });

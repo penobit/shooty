@@ -11,7 +11,8 @@ import { displayHeldFirearm, selectWorldPistolMuzzle } from '../models/weapons/f
 import type { FiringHand } from '../weapons/types';
 import { animateWalk, poseUpper, triggerShotFx, type EnemyUserData } from '../systems/enemy-ai';
 import { sounds } from '../audio/sounds';
-import { TEAM_COLORS, TEAM_NAMES } from './protocol';
+import { toListenerSpace } from '../audio/spatial';
+import { TEAM_COLORS } from './protocol';
 import type { PoseState, TeamId } from './protocol';
 import { getWeaponSprintMultiplier, WEAPONS, type WeaponKey } from '../weapons/definitions';
 import type { CharacterBody } from '../world/character-collision';
@@ -36,7 +37,8 @@ interface Snapshot {
 export interface Avatar {
   id: string;
   name: string;
-  team: TeamId;
+  team: TeamId; // actual team assigned by the host
+  friendly: boolean; // how this avatar is rendered to the local viewer
   group: THREE.Group;
   body: THREE.Group;
   knife: THREE.Group;
@@ -63,16 +65,26 @@ export interface RosterEntry {
 
 const avatars = new Map<string, Avatar>();
 
+// Team colors are rendered relative to the local viewer: teammates are always BLUE and
+// enemies are always RED, regardless of the host-assigned team id.
+const ALLY_COLOR = TEAM_COLORS[1];
+const ENEMY_COLOR = TEAM_COLORS[0];
+let viewerTeam: TeamId | undefined;
+
 const now = (): number => performance.now() / 1000;
 
 const isWeaponKey = (key: string): key is WeaponKey => Object.hasOwn(WEAPONS, key);
 
-function makeTag(name: string, team: TeamId): THREE.Sprite {
+function isFriendly(team: TeamId): boolean {
+  return viewerTeam !== undefined && team === viewerTeam;
+}
+
+function makeTag(name: string, friendly: boolean): THREE.Sprite {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  const color = '#' + TEAM_COLORS[team].toString(16).padStart(6, '0');
+  const color = '#' + (friendly ? ALLY_COLOR : ENEMY_COLOR).toString(16).padStart(6, '0');
   if (ctx) {
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.fillRect(0, 0, 256, 64);
@@ -86,7 +98,7 @@ function makeTag(name: string, team: TeamId): THREE.Sprite {
     ctx.fillText(label, 128, 28);
     ctx.font = 'bold 16px sans-serif';
     ctx.fillStyle = color;
-    ctx.fillText(TEAM_NAMES[team], 128, 50);
+    ctx.fillText(friendly ? 'TEAMMATE' : 'ENEMY', 128, 50);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -97,22 +109,40 @@ function makeTag(name: string, team: TeamId): THREE.Sprite {
   return sprite;
 }
 
+function applyAvatarStyle(av: Avatar, friendly: boolean): void {
+  av.friendly = friendly;
+  const color = friendly ? ALLY_COLOR : ENEMY_COLOR;
+  const teamColor = new THREE.Color(color);
+  const tint = new THREE.Color(0xffffff).lerp(teamColor, 0.65);
+  const u = av.body.userData as EnemyUserData;
+  for (const material of getEnemyRenderResources(av.body).hitMaterials) {
+    if (material.map) material.color.copy(tint);
+  }
+  for (const eye of u.eyes) eye.material.color.copy(teamColor);
+
+  if (av.tag.userData.friendly !== friendly) {
+    av.group.remove(av.tag);
+    av.tag.material.map?.dispose();
+    av.tag.material.dispose();
+    av.tag = makeTag(av.name, friendly);
+    av.tag.userData.friendly = friendly;
+    av.group.add(av.tag);
+  }
+  // Teammate tags stay visible through geometry; enemy tags are depth-tested.
+  av.tag.material.depthTest = !friendly;
+  av.tag.renderOrder = friendly ? 1000 : 0;
+}
+
 function createAvatar(info: RosterEntry): Avatar {
   // buildEnemyModel() creates fresh materials per call, so tinting never leaks into solo enemies
   const body = buildEnemyModel();
   const group = new THREE.Group();
   group.add(body);
-  const teamColor = new THREE.Color(TEAM_COLORS[info.team]);
-  const tint = new THREE.Color(0xffffff).lerp(teamColor, 0.65);
   const u = body.userData as EnemyUserData;
 
   group.traverse((child: THREE.Object3D) => {
     child.userData.playerId = info.id; // every node; meshes are what the raycaster sees
   });
-  for (const material of getEnemyRenderResources(body).hitMaterials) {
-    if (material.map) material.color.copy(tint);
-  }
-  for (const eye of u.eyes) eye.material.color.copy(teamColor);
 
   const knife = new THREE.Group();
   const knifeModel = buildKnife();
@@ -124,7 +154,7 @@ function createAvatar(info: RosterEntry): Avatar {
   knife.scale.set(1 / u.handR.scale.x, 1 / u.handR.scale.y, 1 / u.handR.scale.z);
   u.handR.add(knife);
 
-  const tag = makeTag(info.name, info.team);
+  const tag = makeTag(info.name, isFriendly(info.team));
   group.add(tag);
   group.visible = false;
   scene.add(group);
@@ -146,10 +176,11 @@ function createAvatar(info: RosterEntry): Avatar {
   u.flashT = 0;
   u.muzzleFlash.visible = false;
 
-  return {
+  const av: Avatar = {
     id: info.id,
     name: info.name,
     team: info.team,
+    friendly: isFriendly(info.team),
     group,
     body,
     knife,
@@ -166,6 +197,9 @@ function createAvatar(info: RosterEntry): Avatar {
     slideBlend: 0,
     lastWeapon: 'pistol',
   };
+  tag.userData.friendly = av.friendly;
+  applyAvatarStyle(av, av.friendly);
+  return av;
 }
 
 function disposeAvatar(av: Avatar): void {
@@ -180,8 +214,16 @@ function disposeAvatar(av: Avatar): void {
 
 export function ensureAvatar(info: RosterEntry): Avatar {
   const existing = avatars.get(info.id);
-  if (existing && existing.team === info.team && existing.name === info.name) return existing;
-  if (existing) removeAvatar(info.id); // team / name changed: rebuild (tint + tag)
+  const friendly = isFriendly(info.team);
+  if (
+    existing &&
+    existing.team === info.team &&
+    existing.name === info.name &&
+    existing.friendly === friendly
+  ) {
+    return existing;
+  }
+  if (existing) removeAvatar(info.id); // team / name / relation changed: rebuild (tint + tag)
   const av = createAvatar(info);
   avatars.set(info.id, av);
   return av;
@@ -196,10 +238,13 @@ export function removeAvatar(id: string): void {
 
 export function clearAvatars(): void {
   for (const id of [...avatars.keys()]) removeAvatar(id);
+  viewerTeam = undefined;
 }
 
 // Create avatars for new players, drop the ones that left (`myId` is never given an avatar).
 export function syncRoster(roster: readonly RosterEntry[], myId: string): void {
+  const me = roster.find((p) => p.id === myId);
+  if (me) viewerTeam = me.team;
   const keep = new Set<string>();
   for (const p of roster) {
     if (p.id === myId) continue;
@@ -257,9 +302,10 @@ export function teleportAvatar(
 export function avatarShot(id: string, weapon: string, hand?: FiringHand): void {
   const av = avatars.get(id);
   if (!av || av.dead || !av.group.visible) return;
+  const position = toListenerSpace(av.group.position);
   if (weapon === 'knife') {
     av.knifeSwing = 0.3;
-    if (av.group.position.distanceTo(camera.position) < 12) WEAPONS.knife.sound();
+    if (av.group.position.distanceTo(camera.position) < 12) WEAPONS.knife.sound(position);
     return;
   }
   triggerShotFx(av.body);
@@ -269,8 +315,8 @@ export function avatarShot(id: string, weapon: string, hand?: FiringHand): void 
   u.flashT = FLASH_TIME;
   u.recoilT = RECOIL_TIME;
   if (av.group.position.distanceTo(camera.position) < 45) {
-    if (isWeaponKey(weapon)) WEAPONS[weapon].sound();
-    else sounds.enemyShot();
+    if (isWeaponKey(weapon)) WEAPONS[weapon].sound(position);
+    else sounds.enemyShot(position);
   }
 }
 
@@ -288,10 +334,8 @@ export function getAvatar(id: string): Avatar | undefined {
 }
 
 export function setTeammateTagsVisible(myTeam: TeamId): void {
-  for (const avatar of avatars.values()) {
-    avatar.tag.material.depthTest = avatar.team === myTeam ? false : true;
-    avatar.tag.renderOrder = avatar.team === myTeam ? 1000 : 0;
-  }
+  viewerTeam = myTeam;
+  for (const avatar of avatars.values()) applyAvatarStyle(avatar, isFriendly(avatar.team));
 }
 
 export function getAvatarWeapon(id: string): WeaponKey | null {
