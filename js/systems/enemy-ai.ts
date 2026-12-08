@@ -5,6 +5,7 @@ import { player } from '../entities/player';
 import { enemies, spawnEnemies } from '../entities/enemies';
 import { game } from '../state';
 import { sounds } from '../audio/sounds';
+import { toListenerSpace } from '../audio/spatial';
 import { updateHUD, dmgFlashEl, showDamageDirection } from '../ui/hud';
 import { collidesWithWall, getGroundHeight } from '../world/collision';
 import { getMapHalf, mapColliders } from '../world/map';
@@ -134,6 +135,7 @@ const POLE_LOW_L = new THREE.Vector3(0.15, -1, -0.25);
 const HEAD_PIVOT = new THREE.Vector3(0, 1.48, 0);
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
+const _soundPos = new THREE.Vector3();
 
 // Walk cycle tuning (also used by net/remotePlayers.ts)
 const WALK_STRIDE = 0.3; // how far each foot reaches fore/aft of its hip
@@ -209,7 +211,10 @@ export function animateWalk(e: THREE.Group, dt: number, speed: number, dist: num
   const stepIdx = Math.floor(p / Math.PI);
   if (stepIdx !== u.stepIdx) {
     u.stepIdx = stepIdx;
-    if (w > 0.5 && dist < 15) sounds.enemyStep();
+    if (w > 0.5 && dist < 15) {
+      const world = e.getWorldPosition(_soundPos);
+      sounds.enemyStep(toListenerSpace(world));
+    }
   }
 }
 
@@ -380,7 +385,8 @@ export function enemyShoot(enemy: THREE.Group): void {
   raycaster.far = dist;
   const wallHits = raycaster.intersectObjects(mapColliders, false);
   const blocked = wallHits.length > 0 && wallHits[0]!.distance < dist - 0.5;
-  weapon.sound();
+  const world = enemy.getWorldPosition(_soundPos);
+  weapon.sound(toListenerSpace(world));
   if (blocked) return;
 
   const along = eye.clone().sub(from).dot(dir);

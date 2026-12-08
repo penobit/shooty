@@ -1,30 +1,33 @@
-import { playTone, playNoise, playGunshot } from './audio';
+import { playTone, playNoise, playGunshot, type AudioPosition } from './audio';
+
+/** Listener-space position for a cue; omit to play it centred. */
+export type SoundCue = (position?: AudioPosition) => void;
 
 export interface SoundBank {
-  pistolShot: () => void;
-  arShot: () => void;
-  sniperShot: () => void;
-  shotgunShot: () => void;
-  enemyShot: () => void;
-  hit: () => void;
-  kill: () => void;
-  damage: () => void;
-  reloadStart: () => void;
-  reloadEnd: () => void;
-  switchWeapon: () => void;
-  pistolBolt: () => void;
-  arBolt: () => void;
-  sniperBolt: () => void;
-  mp5Bolt: () => void;
-  step: () => void;
-  enemyStep: () => void;
-  jump: () => void;
-  land: () => void;
-  empty: () => void;
+  pistolShot: SoundCue;
+  arShot: SoundCue;
+  sniperShot: SoundCue;
+  shotgunShot: SoundCue;
+  enemyShot: SoundCue;
+  hit: SoundCue;
+  kill: SoundCue;
+  damage: SoundCue;
+  reloadStart: SoundCue;
+  reloadEnd: SoundCue;
+  switchWeapon: SoundCue;
+  pistolBolt: SoundCue;
+  arBolt: SoundCue;
+  sniperBolt: SoundCue;
+  mp5Bolt: SoundCue;
+  step: SoundCue;
+  enemyStep: SoundCue;
+  jump: SoundCue;
+  land: SoundCue;
+  empty: SoundCue;
 }
 
 export const sounds: SoundBank = {
-  pistolShot: () => {
+  pistolShot: (position) => {
     playGunshot({
       tail: 0.22,
       volume: 0.45,
@@ -32,9 +35,10 @@ export const sounds: SoundBank = {
       thumpStart: 220,
       thumpEnd: 50,
       crack: 1,
+      position,
     });
   },
-  arShot: () => {
+  arShot: (position) => {
     playGunshot({
       tail: 0.16,
       volume: 0.4,
@@ -42,9 +46,10 @@ export const sounds: SoundBank = {
       thumpStart: 180,
       thumpEnd: 55,
       crack: 0.9,
+      position,
     });
   },
-  sniperShot: () => {
+  sniperShot: (position) => {
     playGunshot({
       tail: 0.9,
       volume: 0.6,
@@ -53,9 +58,10 @@ export const sounds: SoundBank = {
       thumpEnd: 30,
       crack: 1,
       echo: true,
+      position,
     });
   },
-  shotgunShot: () => {
+  shotgunShot: (position) => {
     playGunshot({
       tail: 0.35,
       volume: 0.6,
@@ -63,9 +69,10 @@ export const sounds: SoundBank = {
       thumpStart: 140,
       thumpEnd: 45,
       crack: 0.8,
+      position,
     });
   },
-  enemyShot: () => {
+  enemyShot: (position) => {
     playGunshot({
       tail: 0.18,
       volume: 0.3,
@@ -73,64 +80,65 @@ export const sounds: SoundBank = {
       thumpStart: 160,
       thumpEnd: 50,
       crack: 0.7,
+      position,
     });
   },
-  hit: () => {
-    playTone(800, 0.05, 'square', 0.12);
-    playTone(1200, 0.05, 'sine', 0.08);
+  hit: (position) => {
+    playTone(800, 0.05, 'square', 0.12, true, position);
+    playTone(1200, 0.05, 'sine', 0.08, true, position);
   },
-  kill: () => {
-    playTone(400, 0.1, 'square', 0.15);
-    playTone(600, 0.1, 'sine', 0.12);
-    playTone(900, 0.15, 'sine', 0.1);
+  kill: (position) => {
+    playTone(400, 0.1, 'square', 0.15, true, position);
+    playTone(600, 0.1, 'sine', 0.12, true, position);
+    playTone(900, 0.15, 'sine', 0.1, true, position);
   },
-  damage: () => {
-    playNoise(0.15, 0.2, 800);
-    playTone(80, 0.2, 'sawtooth', 0.15);
+  damage: (position) => {
+    playNoise(0.15, 0.2, 800, position);
+    playTone(80, 0.2, 'sawtooth', 0.15, true, position);
   },
-  reloadStart: () => {
-    playNoise(0.06, 0.15, 2000);
-    playTone(300, 0.06, 'square', 0.1);
+  reloadStart: (position) => {
+    playNoise(0.06, 0.15, 2000, position);
+    playTone(300, 0.06, 'square', 0.1, true, position);
   },
-  reloadEnd: () => {
-    playNoise(0.05, 0.18, 3000);
-    playTone(500, 0.08, 'square', 0.12);
-    playTone(700, 0.05, 'sine', 0.1);
+  reloadEnd: (position) => {
+    playNoise(0.05, 0.18, 3000, position);
+    playTone(500, 0.08, 'square', 0.12, true, position);
+    playTone(700, 0.05, 'sine', 0.1, true, position);
   },
-  switchWeapon: () => {
-    playNoise(0.05, 0.12, 2500);
-    playTone(350, 0.08, 'square', 0.1);
+  switchWeapon: (position) => {
+    playNoise(0.05, 0.12, 2500, position);
+    playTone(350, 0.08, 'square', 0.1, true, position);
   },
-  pistolBolt: () => {
-    playNoise(0.055, 0.18, 3200);
-    playTone(950, 0.045, 'square', 0.1);
+  pistolBolt: (position) => {
+    playNoise(0.055, 0.18, 3200, position);
+    playTone(950, 0.045, 'square', 0.1, true, position);
   },
-  arBolt: () => {
-    playNoise(0.09, 0.2, 1800);
-    playTone(520, 0.07, 'sawtooth', 0.12);
+  arBolt: (position) => {
+    playNoise(0.09, 0.2, 1800, position);
+    playTone(520, 0.07, 'sawtooth', 0.12, true, position);
   },
-  sniperBolt: () => {
-    playNoise(0.13, 0.26, 1300);
-    playTone(360, 0.1, 'square', 0.15);
-    playTone(720, 0.055, 'triangle', 0.08);
+  sniperBolt: (position) => {
+    playNoise(0.13, 0.26, 1300, position);
+    playTone(360, 0.1, 'square', 0.15, true, position);
+    playTone(720, 0.055, 'triangle', 0.08, true, position);
   },
-  mp5Bolt: () => {
-    playNoise(0.07, 0.18, 2400);
-    playTone(680, 0.05, 'square', 0.11);
+  mp5Bolt: (position) => {
+    playNoise(0.07, 0.18, 2400, position);
+    playTone(680, 0.05, 'square', 0.11, true, position);
   },
-  step: () => {
-    playNoise(0.04, 0.06, 400);
+  step: (position) => {
+    playNoise(0.04, 0.06, 400, position);
   },
-  enemyStep: () => {
-    playNoise(0.05, 0.04, 350);
+  enemyStep: (position) => {
+    playNoise(0.05, 0.04, 350, position);
   },
-  jump: () => {
-    playTone(400, 0.1, 'sine', 0.1);
+  jump: (position) => {
+    playTone(400, 0.1, 'sine', 0.1, true, position);
   },
-  land: () => {
-    playNoise(0.08, 0.12, 500);
+  land: (position) => {
+    playNoise(0.08, 0.12, 500, position);
   },
-  empty: () => {
-    playTone(200, 0.05, 'square', 0.08);
+  empty: (position) => {
+    playTone(200, 0.05, 'square', 0.08, true, position);
   },
 };

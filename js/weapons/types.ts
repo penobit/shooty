@@ -1,4 +1,5 @@
 import { FIREARM_CATALOG, FIREARM_KEYS, type FirearmKey } from './catalog';
+import type { AudioPosition } from '../audio/audio';
 
 export type { FirearmKey } from './catalog';
 export type WeaponKey = FirearmKey | 'knife';
@@ -56,7 +57,8 @@ export interface WeaponDefinition {
   scopeFov?: number;
   zoneDamage?: Record<HitZone, number>;
   recoilPattern: RecoilPattern;
-  sound: () => void;
+  /** Plays the firing cue; position spatializes it around the listener. */
+  sound: (position?: AudioPosition) => void;
   boltSound: () => void;
   reloadTime: number;
 }

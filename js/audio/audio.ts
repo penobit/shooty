@@ -6,12 +6,68 @@ const audioCtx: AudioContext = new (
   window.AudioContext || (window as unknown as WindowWithWebkitAudio).webkitAudioContext
 )();
 
+/**
+ * A sound position in listener space (metres): x is right, y is up, z is
+ * backwards, so a sound straight ahead sits at z < 0. The HRTF panner turns
+ * this into a full 360° binaural cue.
+ */
+export interface AudioPosition {
+  x: number;
+  y: number;
+  z: number;
+}
+
+const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
+
+function setPannerPosition(panner: PannerNode, position: AudioPosition): void {
+  const p = panner as PannerNode & {
+    setPosition?: (x: number, y: number, z: number) => void;
+  };
+  if (p.positionX) {
+    p.positionX.value = position.x;
+    p.positionY.value = position.y;
+    p.positionZ.value = position.z;
+  } else {
+    p.setPosition?.(position.x, position.y, position.z);
+  }
+}
+
+/**
+ * Node that sound sources should connect to. A position routes the sound
+ * through an HRTF panner (full 360°, including front/back); without one the
+ * sound is mixed evenly into both channels.
+ */
+function outputNode(position?: AudioPosition): AudioNode {
+  if (!position) return audioCtx.destination;
+
+  if (typeof audioCtx.createPanner === 'function') {
+    const panner = audioCtx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'linear';
+    panner.refDistance = 1;
+    panner.maxDistance = 60;
+    panner.rolloffFactor = 1;
+    setPannerPosition(panner, position);
+    panner.connect(audioCtx.destination);
+    return panner;
+  }
+
+  // Stereo-only fallback: project onto the left/right axis.
+  if (typeof audioCtx.createStereoPanner !== 'function') return audioCtx.destination;
+  const horizontal = Math.hypot(position.x, position.z);
+  const panner = audioCtx.createStereoPanner();
+  panner.pan.value = horizontal < 1e-4 ? 0 : clamp(position.x / horizontal, -1, 1);
+  panner.connect(audioCtx.destination);
+  return panner;
+}
+
 export function playTone(
   freq: number,
   duration: number,
   type: OscillatorType = 'square',
   volume: number = 0.15,
   decay: boolean = true,
+  position?: AudioPosition,
 ): void {
   if (audioCtx.state === 'suspended') void audioCtx.resume();
   const osc = audioCtx.createOscillator();
@@ -20,7 +76,7 @@ export function playTone(
   osc.frequency.value = freq;
   gain.gain.value = volume;
   osc.connect(gain);
-  gain.connect(audioCtx.destination);
+  gain.connect(outputNode(position));
   const now = audioCtx.currentTime;
   if (decay) {
     gain.gain.setValueAtTime(volume, now);
@@ -34,6 +90,7 @@ export function playNoise(
   duration: number,
   volume: number = 0.15,
   filterFreq: number = 1000,
+  position?: AudioPosition,
 ): void {
   if (audioCtx.state === 'suspended') void audioCtx.resume();
   const bufferSize = audioCtx.sampleRate * duration;
@@ -50,7 +107,7 @@ export function playNoise(
   gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
   source.connect(filter);
   filter.connect(gain);
-  gain.connect(audioCtx.destination);
+  gain.connect(outputNode(position));
   source.start();
   source.stop(audioCtx.currentTime + duration);
 }
@@ -69,6 +126,8 @@ export interface GunshotOptions {
   crack: number;
   /** Add a delayed echo (for loud, long-range weapons). */
   echo?: boolean;
+  /** Listener-space position for 360° spatialization. */
+  position?: AudioPosition;
 }
 
 let noiseBuffer: AudioBuffer | null = null;
@@ -87,6 +146,7 @@ export function playGunshot(o: GunshotOptions): void {
   const now = audioCtx.currentTime;
   const out = audioCtx.createGain();
   out.gain.value = o.volume;
+  const destination = outputNode(o.position);
 
   if (o.echo) {
     const delay = audioCtx.createDelay(1);
@@ -100,9 +160,9 @@ export function playGunshot(o: GunshotOptions): void {
     delay.connect(lp);
     lp.connect(fb);
     fb.connect(delay);
-    lp.connect(audioCtx.destination);
+    lp.connect(destination);
   }
-  out.connect(audioCtx.destination);
+  out.connect(destination);
 
   const noise = (offset: number, dur: number): AudioBufferSourceNode => {
     const src = audioCtx.createBufferSource();

@@ -27,6 +27,18 @@ const audio = vi.hoisted(() => {
     createBufferSource: vi.fn(node),
     createBiquadFilter: vi.fn(node),
     createDelay: vi.fn(node),
+    createStereoPanner: vi.fn(() => ({ connect: vi.fn(), pan: param() })),
+    createPanner: vi.fn(() => ({
+      connect: vi.fn(),
+      panningModel: '',
+      distanceModel: '',
+      refDistance: 0,
+      maxDistance: 0,
+      rolloffFactor: 0,
+      positionX: param(),
+      positionY: param(),
+      positionZ: param(),
+    })),
     createBuffer: vi.fn((_channels: number, size: number) => ({
       getChannelData: () => new Float32Array(size),
     })),
@@ -80,6 +92,41 @@ describe('audio synthesis', () => {
     expect(audio.ctx.createDelay).toHaveBeenCalledOnce();
     expect(audio.ctx.createBuffer).toHaveBeenCalledTimes(1);
     expect(audio.ctx.createBufferSource).toHaveBeenCalledTimes(4);
+  });
+
+  it('spatializes sounds with an HRTF panner at the listener-space position', async () => {
+    const { playTone, playNoise, playGunshot } = await import('./audio');
+    audio.ctx.createPanner.mockClear();
+    playTone(440, 0.1, 'square', 0.15, true, { x: -2, y: 0.5, z: 3 });
+    playNoise(0.1, 0.2, 800, { x: 4, y: 1, z: -5 });
+    playGunshot({
+      tail: 0.1,
+      volume: 0.2,
+      bodyFreq: 3000,
+      thumpStart: 200,
+      thumpEnd: 50,
+      crack: 0.5,
+      position: { x: 0, y: 0, z: 6 },
+    });
+    const panners = audio.ctx.createPanner.mock.results.map((r) => r.value);
+    expect(panners).toHaveLength(3);
+    expect(panners.map((p) => p.panningModel)).toEqual(['HRTF', 'HRTF', 'HRTF']);
+    expect(panners.map((p) => p.positionX.value)).toEqual([-2, 4, 0]);
+    expect(panners.map((p) => p.positionY.value)).toEqual([0.5, 1, 0]);
+    expect(panners.map((p) => p.positionZ.value)).toEqual([3, -5, 6]);
+    for (const panner of panners)
+      expect(panner.connect).toHaveBeenCalledWith(audio.ctx.destination);
+  });
+
+  it('falls back to a stereo panner when HRTF is unavailable', async () => {
+    const { playNoise } = await import('./audio');
+    const original = audio.ctx.createPanner;
+    audio.ctx.createPanner = undefined as unknown as typeof original;
+    audio.ctx.createStereoPanner.mockClear();
+    playNoise(0.1, 0.2, 800, { x: -3, y: 1, z: 4 });
+    const panner = audio.ctx.createStereoPanner.mock.results[0]!.value;
+    expect(panner.pan.value).toBeCloseTo(-0.6);
+    audio.ctx.createPanner = original;
   });
 
   it('uses the WebKit audio constructor and skips resume when already running', async () => {

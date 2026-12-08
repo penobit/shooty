@@ -32,7 +32,7 @@ export const knife: WeaponDefinition = {
     spreadGrowth: 0,
     maxSpreadScale: 1,
   },
-  sound: () => playNoise(0.13, 0.11, 1700),
+  sound: (position) => playNoise(0.13, 0.11, 1700, position),
   boltSound: () => undefined,
   reloadTime: 0,
 };
