@@ -6,6 +6,7 @@ import { enemies, spawnEnemies } from '../entities/enemies';
 import { game } from '../state';
 import { sounds } from '../audio/sounds';
 import { toListenerSpace } from '../audio/spatial';
+import { ENEMY_STEP_RANGE } from '../audio/footsteps';
 import { updateHUD, dmgFlashEl, showDamageDirection } from '../ui/hud';
 import { collidesWithWall, getGroundHeight } from '../world/collision';
 import { getMapHalf, mapColliders } from '../world/map';
@@ -211,7 +212,7 @@ export function animateWalk(e: THREE.Group, dt: number, speed: number, dist: num
   const stepIdx = Math.floor(p / Math.PI);
   if (stepIdx !== u.stepIdx) {
     u.stepIdx = stepIdx;
-    if (w > 0.5 && dist < 15) {
+    if (w > 0.5 && dist < ENEMY_STEP_RANGE) {
       const world = e.getWorldPosition(_soundPos);
       sounds.enemyStep(toListenerSpace(world));
     }

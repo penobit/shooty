@@ -217,14 +217,26 @@ describe('animateWalk', () => {
     expect(h.enemyStep).toHaveBeenCalledOnce();
   });
 
-  it('silences footsteps for a distant walker but still advances the cycle', () => {
+  it('hears a walker well beyond the old range', () => {
     const e = makeEnemy({
       aimBlend: 0,
       walkW: 1,
       walkPhase: Math.PI - 0.01,
       stepIdx: 0,
     });
-    animateWalk(e, 0.016, 3, 20);
+    animateWalk(e, 0.016, 3, 40);
+    expect(e.userData.stepIdx).toBe(1);
+    expect(h.enemyStep).toHaveBeenCalledOnce();
+  });
+
+  it('silences footsteps for a walker outside hearing range but still advances the cycle', () => {
+    const e = makeEnemy({
+      aimBlend: 0,
+      walkW: 1,
+      walkPhase: Math.PI - 0.01,
+      stepIdx: 0,
+    });
+    animateWalk(e, 0.016, 3, 80);
     expect(e.userData.stepIdx).toBe(1);
     expect(h.enemyStep).not.toHaveBeenCalled();
   });

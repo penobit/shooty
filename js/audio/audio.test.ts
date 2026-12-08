@@ -114,8 +114,16 @@ describe('audio synthesis', () => {
     expect(panners.map((p) => p.positionX.value)).toEqual([-2, 4, 0]);
     expect(panners.map((p) => p.positionY.value)).toEqual([0.5, 1, 0]);
     expect(panners.map((p) => p.positionZ.value)).toEqual([3, -5, 6]);
+    expect(panners.map((p) => p.maxDistance)).toEqual([60, 60, 60]);
     for (const panner of panners)
       expect(panner.connect).toHaveBeenCalledWith(audio.ctx.destination);
+  });
+
+  it('lets callers widen the panner range when they scale volume themselves', async () => {
+    const { playNoise } = await import('./audio');
+    audio.ctx.createPanner.mockClear();
+    playNoise(0.1, 0.08, 350, { x: 0, y: 0, z: 40 }, 1000);
+    expect(audio.ctx.createPanner.mock.results[0]!.value.maxDistance).toBe(1000);
   });
 
   it('falls back to a stereo panner when HRTF is unavailable', async () => {

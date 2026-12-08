@@ -11,6 +11,18 @@ vi.resetModules();
 const { sounds } = await import('./sounds');
 
 describe('sound bank', () => {
+  it('scales enemy footstep volume down as the distance grows', () => {
+    calls.noise.mockClear();
+    sounds.enemyStep({ x: 0, y: 0, z: 2 });
+    sounds.enemyStep({ x: 0, y: 0, z: 40 });
+    const near = calls.noise.mock.calls[0]!;
+    const far = calls.noise.mock.calls[1]!;
+    expect(near[1] as number).toBeGreaterThan(far[1] as number);
+    expect(far[1] as number).toBeGreaterThan(0);
+    // The panner range is widened so its own attenuation does not double up.
+    expect(near[4] as number).toBeGreaterThan(40);
+  });
+
   it('routes every cue to an audio primitive with weapon specific gunshot settings', () => {
     for (const cue of Object.values(sounds)) {
       const before =

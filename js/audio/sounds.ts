@@ -1,4 +1,5 @@
 import { playTone, playNoise, playGunshot, type AudioPosition } from './audio';
+import { enemyStepVolume, ENEMY_STEP_PANNER_RANGE } from './footsteps';
 
 /** Listener-space position for a cue; omit to play it centred. */
 export type SoundCue = (position?: AudioPosition) => void;
@@ -130,7 +131,8 @@ export const sounds: SoundBank = {
     playNoise(0.04, 0.06, 400, position);
   },
   enemyStep: (position) => {
-    playNoise(0.05, 0.04, 350, position);
+    const distance = position ? Math.hypot(position.x, position.y, position.z) : 0;
+    playNoise(0.05, enemyStepVolume(distance), 350, position, ENEMY_STEP_PANNER_RANGE);
   },
   jump: (position) => {
     playTone(400, 0.1, 'sine', 0.1, true, position);

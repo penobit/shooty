@@ -37,7 +37,7 @@ function setPannerPosition(panner: PannerNode, position: AudioPosition): void {
  * through an HRTF panner (full 360°, including front/back); without one the
  * sound is mixed evenly into both channels.
  */
-function outputNode(position?: AudioPosition): AudioNode {
+function outputNode(position?: AudioPosition, maxDistance: number = 60): AudioNode {
   if (!position) return audioCtx.destination;
 
   if (typeof audioCtx.createPanner === 'function') {
@@ -45,7 +45,7 @@ function outputNode(position?: AudioPosition): AudioNode {
     panner.panningModel = 'HRTF';
     panner.distanceModel = 'linear';
     panner.refDistance = 1;
-    panner.maxDistance = 60;
+    panner.maxDistance = maxDistance;
     panner.rolloffFactor = 1;
     setPannerPosition(panner, position);
     panner.connect(audioCtx.destination);
@@ -91,6 +91,8 @@ export function playNoise(
   volume: number = 0.15,
   filterFreq: number = 1000,
   position?: AudioPosition,
+  /** Panner distance range; callers that scale volume themselves can widen it. */
+  maxDistance: number = 60,
 ): void {
   if (audioCtx.state === 'suspended') void audioCtx.resume();
   const bufferSize = audioCtx.sampleRate * duration;
@@ -107,7 +109,7 @@ export function playNoise(
   gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
   source.connect(filter);
   filter.connect(gain);
-  gain.connect(outputNode(position));
+  gain.connect(outputNode(position, maxDistance));
   source.start();
   source.stop(audioCtx.currentTime + duration);
 }
