@@ -66,7 +66,7 @@ vi.mock('../systems/mp-game', () => ({
 }));
 vi.mock('./hud', () => ({ flashMessage: mocks.flashMessage, showMenu: mocks.showMenu }));
 
-import './buy-menu';
+import './buy-menu-view';
 
 function openMenu(menu: HTMLElement): void {
   (menu as HTMLElement & { toggle(): void }).toggle();
