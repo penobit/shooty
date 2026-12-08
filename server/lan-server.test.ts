@@ -84,7 +84,7 @@ function connect(
   token: string,
   onSignal?: (message: Record<string, unknown>) => void,
 ): Promise<WebSocket> {
-  const url = `${base.replace('http:', 'ws:')}/lan/peerjs?key=peerjs&id=${id}&token=${token}`;
+  const url = `${base.replace('http:', 'ws:')}/net/peerjs?key=peerjs&id=${id}&token=${token}`;
   const socket = new WebSocket(url);
   return new Promise((resolve, reject) => {
     socket.addEventListener('error', () => reject(new Error('socket failed')), { once: true });
@@ -119,11 +119,11 @@ function nextMessage(socket: WebSocket): Promise<Record<string, unknown>> {
 
 it('provides PeerJS IDs and routes signalling over native WebSockets', async () => {
   const origin = await start();
-  const id = await (await fetch(`${origin}/lan/peerjs/id`)).text();
+  const id = await (await fetch(`${origin}/net/peerjs/id`)).text();
   expect(id).toBeTruthy();
   const a = await connect('peer-a', 'token-a');
   const b = await connect('peer-b', 'token-b');
-  expect(await (await fetch(`${origin}/lan/peerjs/peers`)).json()).toEqual(['peer-a', 'peer-b']);
+  expect(await (await fetch(`${origin}/net/peerjs/peers`)).json()).toEqual(['peer-a', 'peer-b']);
   const incoming = nextMessage(b);
   a.send(JSON.stringify({ type: 'OFFER', dst: 'peer-b', payload: { sdp: 'test' }, src: 'forged' }));
   expect(await incoming).toMatchObject({

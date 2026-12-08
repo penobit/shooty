@@ -1,5 +1,5 @@
 // Bun-native LAN room directory and PeerJS-compatible signalling.
-// Vite proxies /lan here in development; production also serves dist from this server.
+// Vite proxies /net and /lan here in development; production also serves dist from this server.
 import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
@@ -105,7 +105,7 @@ export function startLanServer(options: {
     async fetch(request, bunServer) {
       const url = new URL(request.url);
       const { pathname } = url;
-      if (pathname === '/lan/peerjs' && request.headers.get('upgrade') === 'websocket') {
+      if (pathname === '/net/peerjs' && request.headers.get('upgrade') === 'websocket') {
         const id = url.searchParams.get('id');
         const token = url.searchParams.get('token');
         if (!id || !token || url.searchParams.get('key') !== 'peerjs')
@@ -116,12 +116,12 @@ export function startLanServer(options: {
           return json({ error: 'websocket upgrade failed' }, 400);
         return undefined;
       }
-      if (pathname === '/lan/peerjs/id' && request.method === 'GET') {
+      if (pathname === '/net/peerjs/id' && request.method === 'GET') {
         let id = randomUUID();
         while (peers.has(id)) id = randomUUID();
         return new Response(id, { headers: { 'content-type': 'text/plain' } });
       }
-      if (pathname === '/lan/peerjs/peers' && request.method === 'GET')
+      if (pathname === '/net/peerjs/peers' && request.method === 'GET')
         return json([...peers.keys()]);
       if (pathname === '/lan/rooms' && request.method === 'GET') {
         sweep();

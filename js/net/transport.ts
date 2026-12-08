@@ -5,13 +5,12 @@ import type { NetMode } from './protocol.ts';
 
 export const NET_TIMEOUT_MS = 10000;
 
-export function peerOptions(mode: NetMode): PeerOptions {
-  if (mode === 'internet') return {};
+export function peerOptions(_mode: NetMode): PeerOptions {
   const port = Number(location.port) || (location.protocol === 'https:' ? 443 : 80);
   return {
     host: location.hostname,
     port,
-    path: '/lan',
+    path: '/net',
     secure: location.protocol === 'https:',
     config: { iceServers: [] },
   };

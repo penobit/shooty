@@ -243,7 +243,10 @@ function renderModeScreen(m: NetMode): void {
       }
       void connect(() => joinRoom(m, cleanName(), code), 'Joining ' + code + '…');
     });
-    joinCard.append(el('div', 'mpHint', 'Ask the host for the 4-character room code.'), joinForm);
+    joinCard.append(
+      el('div', 'mpHint', 'Open the same game server URL as the host, then enter their room code.'),
+      joinForm,
+    );
   } else {
     const list = el('div', 'mpRooms');
     list.append(el('div', 'mpEmpty', 'Scanning local network…'));

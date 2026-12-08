@@ -1,4 +1,4 @@
-// SHARED CONTRACT for both multiplayer modes (internet PeerJS + LAN). Do not change shapes
+// SHARED CONTRACT for both multiplayer modes (internet + LAN). Do not change shapes
 // without updating every consumer. Topology: STAR. The room creator is the HOST; every other
 // player has ONE PeerJS DataConnection to the host. The host is authoritative for teams, hp,
 // kills, score, respawns and match end, and relays player states to everyone.
@@ -208,8 +208,11 @@ export interface Session {
 //   createRoom(mode, playerName, config)  -> Session (caller is host, auto-joined to a team)
 //   joinRoom(mode, playerName, code)      -> Session
 //   listRooms(mode)                       -> RoomListing[]   ('lan': GET /lan/rooms; 'internet': returns [], codes are shared out-of-band)
-// LAN server contract (implemented in server/lan-server.ts; Vite proxies /lan in development):
-//   PeerJS signalling server at path '/lan' on the SAME origin/port as the page (client: {host: location.hostname, port: Number(location.port)||80/443, path:'/lan', secure: location.protocol==='https:', config:{iceServers:[]}})
+// Multiplayer server contract (implemented in server/lan-server.ts; Vite proxies /net and /lan in development):
+//   Both modes use PeerJS signalling at path '/net' on the SAME origin/port as the page
+//   (client: {host: location.hostname, port: Number(location.port)||80/443, path:'/net', secure: location.protocol==='https:', config:{iceServers:[]}}).
+//   Internet room codes only work for players connected to that same server. Without
+//   STUN/TURN, peers must be directly reachable for WebRTC to connect across networks.
 //   GET    /lan/rooms            -> RoomListing[]  (entries expire 8s after last heartbeat)
 //   PUT    /lan/rooms/:code      body RoomListing JSON -> heartbeat/upsert (host calls every 3s)
 //   DELETE /lan/rooms/:code      -> remove

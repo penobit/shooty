@@ -36,11 +36,11 @@ afterEach(() => {
 });
 
 describe('peer transport', () => {
-  it('uses the public PeerJS server for internet games and local location for LAN', () => {
-    expect(peerOptions('internet')).toEqual({});
-    expect(peerOptions('lan')).toMatchObject({
+  it('uses the page server for signalling and no external ICE servers in both modes', () => {
+    expect(peerOptions('internet')).toEqual(peerOptions('lan'));
+    expect(peerOptions('internet')).toMatchObject({
       host: 'localhost',
-      path: '/lan',
+      path: '/net',
       secure: false,
       config: { iceServers: [] },
     });
@@ -59,11 +59,11 @@ describe('peer transport', () => {
     expect(describePeerError({ type: kind })).toMatchObject({ kind, message, name: 'NetError' });
   });
 
-  it('derives LAN ports from an explicit port or protocol', () => {
+  it('derives the signalling port from an explicit port or protocol', () => {
     vi.stubGlobal('location', { port: '8443', protocol: 'http:', hostname: 'example' });
-    expect(peerOptions('lan')).toMatchObject({ port: 8443, secure: false });
+    expect(peerOptions('internet')).toMatchObject({ port: 8443, secure: false });
     vi.stubGlobal('location', { port: '', protocol: 'https:', hostname: 'example' });
-    expect(peerOptions('lan')).toMatchObject({ port: 443, secure: true });
+    expect(peerOptions('internet')).toMatchObject({ port: 443, secure: true });
     vi.stubGlobal('location', { port: '', protocol: 'http:', hostname: 'example' });
     expect(peerOptions('lan')).toMatchObject({ port: 80, secure: false });
   });
@@ -86,11 +86,13 @@ describe('peer transport', () => {
 
   it('creates peers with mode options and an optional room id', async () => {
     await createPeer('internet');
-    expect(peerCtor).toHaveBeenCalledWith({});
+    expect(peerCtor).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/net', config: { iceServers: [] } }),
+    );
     await createPeer('lan', 'tfps-ABCD');
     expect(peerCtor).toHaveBeenCalledWith(
       'tfps-ABCD',
-      expect.objectContaining({ path: '/lan', config: { iceServers: [] } }),
+      expect.objectContaining({ path: '/net', config: { iceServers: [] } }),
     );
   });
 

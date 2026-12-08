@@ -36,7 +36,7 @@ bun run build
 bun start
 ```
 
-The production files are generated in `dist/`. `bun start` serves that build and LAN multiplayer directly with Bun.
+The production files are generated in `dist/`. `bun start` serves that build and multiplayer signalling directly with Bun.
 
 ## Controls
 
@@ -65,11 +65,11 @@ The production files are generated in `dist/`. `bun start` serves that build and
 | `Tab`                     | Show/hide the multiplayer scoreboard             |
 | `Esc`                     | Release pointer lock and open the menu           |
 
-## Multiplayer on a LAN
+## Multiplayer
 
 The host starts the game with `bun run dev` or `bun start`. On startup, the terminal prints a `LAN multiplayer: http://<ip>:<port>` address for each available network interface. Share the appropriate address with players on the same LAN or Wi-Fi. In the multiplayer menu, host a room or join a listed room/code.
 
-The LAN server provides room discovery and PeerJS signalling on the same HTTP server as the game; match state is exchanged over WebRTC data channels. Room listings live in memory and disappear when the server restarts. The host's firewall must allow inbound connections on the Vite port (5173 by default). Network isolation, strict NAT, and VPN routing can prevent peers from connecting. For setup details and troubleshooting, see [MULTIPLAYER.md](MULTIPLAYER.md).
+Both LAN and Online modes use PeerJS signalling on the same Bun server as the game; neither mode contacts public PeerJS, STUN, or TURN services. Match state is exchanged over direct WebRTC data channels. Every player must open the same game server URL, and Online players join with a room code. To share the game across the internet, make the `bun start` URL reachable to players. Signalling alone cannot make peers behind restrictive NATs connect: no TURN relay is included, so direct WebRTC connections may fail across networks. Room listings live in memory and disappear when the server restarts. For setup details and troubleshooting, see [MULTIPLAYER.md](MULTIPLAYER.md).
 
 ## Development
 
@@ -97,7 +97,7 @@ The project uses strict TypeScript. UI is built with Web Components, and Vitest 
 | `js/net/`      | Multiplayer protocol, host/client sessions, and transport                    |
 | `js/ui/`       | HUD, menus, map picker, multiplayer UI, and Web Components                   |
 | `js/audio/`    | Sound effects and spatial audio                                              |
-| `server/`      | LAN room directory and PeerJS signalling integration                         |
+| `server/`      | LAN room directory and PeerJS signalling for both multiplayer modes          |
 | `assets/`      | Styles, textures, audio, and model assets; see the READMEs in this directory |
 
 ## Technology
@@ -105,5 +105,5 @@ The project uses strict TypeScript. UI is built with Web Components, and Vitest 
 - [Three.js](https://threejs.org/) 0.160
 - TypeScript
 - [Vite](https://vite.dev/)
-- [PeerJS](https://peerjs.com/) and WebRTC for LAN multiplayer
+- [PeerJS](https://peerjs.com/) and WebRTC for multiplayer
 - Bun and Vitest

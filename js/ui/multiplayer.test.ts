@@ -53,7 +53,7 @@ it('adds multiplayer choices to the main menu and opens the online room screen',
   expect(menu.textContent).toContain('ONLINE MULTIPLAYER');
   menu.querySelector<HTMLButtonElement>('[data-mp="internet"]')?.click();
   expect(menu.textContent).toContain('CREATE ROOM');
-  expect(menu.textContent).toContain('Ask the host for the 4-character room code.');
+  expect(menu.textContent).toContain('Open the same game server URL as the host');
   expect(hooks.override?.()).toBe(true);
 });
 
