@@ -1,167 +1,229 @@
-// LAN discovery + PeerJS signalling, mounted into the Vite dev/preview HTTP server.
-// Same origin/port as the page, so players only need the host machine's Vite URL.
-// Contract: see the "LAN server contract" section of js/net/protocol.ts.
-
-import type { IncomingMessage } from 'node:http';
-import type { Duplex } from 'node:stream';
+// Bun-native LAN room directory and PeerJS-compatible signalling.
+// Vite proxies /lan here in development; production also serves dist from this server.
+import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
-import { Server as HttpsServer } from 'node:https';
-import express from 'express';
-import type { NextFunction, Request, Response } from 'express';
-import { ExpressPeerServer } from 'peer';
-import { WebSocketServer } from 'ws';
-import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
+import { resolve } from 'node:path';
+import type { Server, ServerWebSocket } from 'bun';
 import { MAX_PLAYERS, type RoomListing } from '../js/net/protocol.ts';
 import { DEFAULT_MAP, isMapKey } from '../js/maps/definitions.ts';
 
-// Node http/https server, as accepted by ExpressPeerServer (Vite's type is wider).
-type HttpServer = Parameters<typeof ExpressPeerServer>[0];
-
-const PEER_WS_PATH = '/lan/peerjs'; // clients connect with {host, port, path: '/lan'} -> /lan/peerjs
 const ROOM_TTL_MS = 8000;
-const SWEEP_MS = 2000;
+const PEER_TTL_MS = 90000;
+const QUEUE_TTL_MS = 5000;
+const MAX_PEERS = 5000;
 const CODE_RE = /^[A-Z0-9]{4}$/;
 const PHASES = new Set<RoomListing['phase']>(['lobby', 'playing', 'ended']);
+const SIGNAL_TYPES = new Set(['OFFER', 'ANSWER', 'CANDIDATE', 'LEAVE', 'EXPIRE']);
 
 interface Entry {
   listing: RoomListing;
   lastSeen: number;
 }
+interface PeerData {
+  id: string;
+  token: string;
+}
+interface PeerEntry {
+  socket: ServerWebSocket<PeerData>;
+  token: string;
+  lastSeen: number;
+}
+interface Signal {
+  type: string;
+  src: string;
+  dst: string;
+  payload?: unknown;
+}
+interface QueuedSignal {
+  signal: Signal;
+  queuedAt: number;
+}
 
-// Validates and normalises an untrusted body. Returns null when the shape is wrong.
 function sanitizeListing(code: string, body: unknown): RoomListing | null {
   if (typeof body !== 'object' || body === null) return null;
   const b = body as Record<string, unknown>;
-  if (b.code !== code) return null;
-  if (typeof b.name !== 'string') return null;
+  if (b.code !== code || typeof b.name !== 'string') return null;
   if (typeof b.phase !== 'string' || !PHASES.has(b.phase as RoomListing['phase'])) return null;
   const nums = [b.players, b.maxPlayers, b.maxScore];
   if (nums.some((n) => typeof n !== 'number' || !Number.isFinite(n))) return null;
-  const clamp = (v: unknown, min: number, max: number): number =>
-    Math.min(max, Math.max(min, Math.round(v as number)));
+  const clamp = (v: number, min: number, max: number): number =>
+    Math.min(max, Math.max(min, Math.round(v)));
   return {
     code,
-    name: Array.from(b.name).slice(0, 40).join(''), // code-point safe truncation
-    players: clamp(b.players, 0, MAX_PLAYERS),
-    maxPlayers: clamp(b.maxPlayers, 1, MAX_PLAYERS),
-    maxScore: clamp(b.maxScore, 1, 1000),
+    name: Array.from(b.name).slice(0, 40).join(''),
+    players: clamp(b.players as number, 0, MAX_PLAYERS),
+    maxPlayers: clamp(b.maxPlayers as number, 1, MAX_PLAYERS),
+    maxScore: clamp(b.maxScore as number, 1, 1000),
     map: isMapKey(b.map) ? b.map : DEFAULT_MAP,
     phase: b.phase as RoomListing['phase'],
   };
 }
 
-function lanUrls(port: number, protocol: string): string[] {
+function json(value: unknown, status = 200): Response {
+  return Response.json(value, { status });
+}
+
+export function lanUrls(port: number): string[] {
   const urls: string[] = [];
   for (const infos of Object.values(networkInterfaces())) {
     for (const info of infos ?? []) {
-      if (info.family === 'IPv4' && !info.internal)
-        urls.push(`${protocol}://${info.address}:${port}`);
+      if (info.family === 'IPv4' && !info.internal) urls.push(`http://${info.address}:${port}`);
     }
   }
   return urls;
 }
 
-function attachLan(server: ViteDevServer | PreviewServer, httpServer: HttpServer | null): void {
-  if (!httpServer) {
-    console.warn('[lan] no HTTP server available (middleware mode?); LAN multiplayer disabled');
-    return;
-  }
-
-  // --- PeerJS signalling -------------------------------------------------------------
-  // The peer library's default WebSocket server attaches to the shared HTTP server with a path
-  // filter and aborts every non-matching upgrade (400). That would kill Vite's HMR socket, so we
-  // run it in noServer mode and route only PEER_WS_PATH ourselves. Non-matching upgrades are left
-  // untouched for Vite.
-  let peerWss: WebSocketServer | undefined;
-  const lanApp = express();
-  const peerApp = ExpressPeerServer(httpServer, {
-    path: '/',
-    allow_discovery: true,
-    createWebSocketServer: () => {
-      peerWss = new WebSocketServer({ noServer: true });
-      return peerWss;
-    },
-  });
-  lanApp.use(peerApp); // -> /lan/peerjs/peers (discovery), /lan/peerjs/id
-
-  httpServer.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
-    if (pathname !== PEER_WS_PATH || !peerWss) return;
-    peerWss.handleUpgrade(req, socket, head, (ws) => {
-      peerWss?.emit('connection', ws, req);
-    });
-  });
-
-  // --- Room directory ----------------------------------------------------------------
+export function startLanServer(options: {
+  port: number;
+  serveFiles?: boolean;
+  announce?: boolean;
+}): Server<PeerData> {
   const rooms = new Map<string, Entry>();
-
-  const sweep = (now: number): void => {
-    for (const [code, e] of rooms) {
-      if (now - e.lastSeen > ROOM_TTL_MS) rooms.delete(code);
-    }
-  };
-
-  const sweepTimer = setInterval(() => sweep(Date.now()), SWEEP_MS);
-  httpServer.once('close', () => clearInterval(sweepTimer));
-
-  lanApp.get('/rooms', (_req: Request, res: Response) => {
+  const peers = new Map<string, PeerEntry>();
+  const pending = new Map<string, QueuedSignal[]>();
+  const sweep = (): void => {
     const now = Date.now();
-    sweep(now);
-    res.json([...rooms.values()].map((e) => e.listing));
-  });
-
-  lanApp.put('/rooms/:code', express.json({ limit: '2kb' }), (req: Request, res: Response) => {
-    const code = String(req.params.code);
-    if (!CODE_RE.test(code)) {
-      res.status(400).json({ error: 'invalid room code' });
-      return;
+    for (const [code, entry] of rooms) if (now - entry.lastSeen > ROOM_TTL_MS) rooms.delete(code);
+    for (const [id, peer] of peers) {
+      if (now - peer.lastSeen > PEER_TTL_MS) peer.socket.close();
+      if (peer.socket.readyState === 3) peers.delete(id);
     }
-    const listing = sanitizeListing(code, req.body);
-    if (!listing) {
-      res.status(400).json({ error: 'invalid room listing' });
-      return;
+    for (const [id, messages] of pending) {
+      const active = messages.filter(({ signal, queuedAt }) => {
+        if (now - queuedAt <= QUEUE_TTL_MS) return true;
+        peers.get(signal.src)?.socket.send(JSON.stringify({ type: 'EXPIRE', src: id }));
+        return false;
+      });
+      if (active.length) pending.set(id, active);
+      else pending.delete(id);
     }
-    rooms.set(code, { listing, lastSeen: Date.now() });
-    res.status(204).end();
-  });
-
-  lanApp.delete('/rooms/:code', (req: Request, res: Response) => {
-    rooms.delete(String(req.params.code));
-    res.status(204).end();
-  });
-
-  // JSON error responses (e.g. body too large, malformed JSON).
-  lanApp.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    const status = (err as { status?: number }).status ?? 500;
-    res.status(status).json({ error: status === 500 ? 'server error' : 'bad request' });
-  });
-
-  server.middlewares.use('/lan', lanApp);
-
-  // --- Startup banner ------------------------------------------------------------------
-  const printUrls = (): void => {
-    const addr = httpServer.address();
-    const port = typeof addr === 'object' && addr ? addr.port : 0;
-    const protocol = httpServer instanceof HttpsServer ? 'https' : 'http';
-    const urls = lanUrls(port, protocol);
-    if (urls.length === 0) {
-      console.log('  LAN multiplayer: no non-internal IPv4 interface found');
-      return;
-    }
-    for (const url of urls) console.log(`  LAN multiplayer: ${url}`);
   };
-  if (httpServer.listening) printUrls();
-  else httpServer.once('listening', printUrls);
+  const timer = setInterval(sweep, 2000);
+  const server = Bun.serve<PeerData>({
+    hostname: '0.0.0.0',
+    port: options.port,
+    async fetch(request, bunServer) {
+      const url = new URL(request.url);
+      const { pathname } = url;
+      if (pathname === '/lan/peerjs' && request.headers.get('upgrade') === 'websocket') {
+        const id = url.searchParams.get('id');
+        const token = url.searchParams.get('token');
+        if (!id || !token || url.searchParams.get('key') !== 'peerjs')
+          return json({ error: 'invalid peer credentials' }, 400);
+        if (peers.size >= MAX_PEERS && !peers.has(id))
+          return json({ error: 'peer limit reached' }, 503);
+        if (!bunServer.upgrade(request, { data: { id, token } }))
+          return json({ error: 'websocket upgrade failed' }, 400);
+        return undefined;
+      }
+      if (pathname === '/lan/peerjs/id' && request.method === 'GET') {
+        let id = randomUUID();
+        while (peers.has(id)) id = randomUUID();
+        return new Response(id, { headers: { 'content-type': 'text/plain' } });
+      }
+      if (pathname === '/lan/peerjs/peers' && request.method === 'GET')
+        return json([...peers.keys()]);
+      if (pathname === '/lan/rooms' && request.method === 'GET') {
+        sweep();
+        return json([...rooms.values()].map(({ listing }) => listing));
+      }
+      const room = /^\/lan\/rooms\/([^/]+)$/.exec(pathname);
+      if (room) {
+        const code = room[1];
+        if (!code) return json({ error: 'invalid room code' }, 400);
+        if (request.method === 'DELETE') {
+          rooms.delete(code);
+          return new Response(null, { status: 204 });
+        }
+        if (request.method === 'PUT') {
+          if (!CODE_RE.test(code)) return json({ error: 'invalid room code' }, 400);
+          if (Number(request.headers.get('content-length')) > 2048)
+            return json({ error: 'bad request' }, 413);
+          let body: unknown;
+          try {
+            const raw = await request.text();
+            if (new TextEncoder().encode(raw).byteLength > 2048)
+              return json({ error: 'bad request' }, 413);
+            body = JSON.parse(raw);
+          } catch {
+            return json({ error: 'bad request' }, 400);
+          }
+          const listing = sanitizeListing(code, body);
+          if (!listing) return json({ error: 'invalid room listing' }, 400);
+          rooms.set(code, { listing, lastSeen: Date.now() });
+          return new Response(null, { status: 204 });
+        }
+      }
+      if (!options.serveFiles) return new Response('Not found', { status: 404 });
+      const filePath = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).slice(1);
+      if (filePath.split('/').includes('..')) return new Response('Not found', { status: 404 });
+      const file = Bun.file(resolve('dist', filePath));
+      if (await file.exists()) return new Response(file);
+      return new Response(Bun.file(resolve('dist/index.html')));
+    },
+    websocket: {
+      open(ws) {
+        const { id, token } = ws.data;
+        const current = peers.get(id);
+        if (current && current.token !== token) {
+          ws.send(JSON.stringify({ type: 'ID-TAKEN', payload: { msg: 'ID is taken' } }));
+          ws.close();
+          return;
+        }
+        current?.socket.close();
+        peers.set(id, { socket: ws, token, lastSeen: Date.now() });
+        ws.send(JSON.stringify({ type: 'OPEN' }));
+        for (const queued of pending.get(id) ?? []) ws.send(JSON.stringify(queued.signal));
+        pending.delete(id);
+      },
+      message(ws, raw) {
+        if (peers.get(ws.data.id)?.socket !== ws) return;
+        let value: unknown;
+        try {
+          value = JSON.parse(String(raw));
+        } catch {
+          return;
+        }
+        if (typeof value !== 'object' || value === null) return;
+        const message = value as Record<string, unknown>;
+        const self = peers.get(ws.data.id);
+        if (self) self.lastSeen = Date.now();
+        if (message.type === 'HEARTBEAT') return;
+        if (
+          typeof message.type !== 'string' ||
+          !SIGNAL_TYPES.has(message.type) ||
+          typeof message.dst !== 'string'
+        )
+          return;
+        const signal: Signal = {
+          type: message.type,
+          src: ws.data.id,
+          dst: message.dst,
+          payload: message.payload,
+        };
+        const recipient = peers.get(signal.dst);
+        if (recipient) recipient.socket.send(JSON.stringify(signal));
+        else if (signal.type !== 'LEAVE' && signal.type !== 'EXPIRE') {
+          const queued = pending.get(signal.dst) ?? [];
+          queued.push({ signal, queuedAt: Date.now() });
+          pending.set(signal.dst, queued);
+        }
+      },
+      close(ws) {
+        if (peers.get(ws.data.id)?.socket === ws) peers.delete(ws.data.id);
+      },
+    },
+  });
+  const originalStop = server.stop.bind(server);
+  server.stop = ((closeActiveConnections?: boolean) => {
+    clearInterval(timer);
+    return originalStop(closeActiveConnections);
+  }) as typeof server.stop;
+  if (options.announce !== false) {
+    for (const url of lanUrls(server.port ?? options.port))
+      console.log(`  LAN multiplayer: ${url}`);
+  }
+  return server;
 }
 
-export function lanPlugin(): Plugin {
-  return {
-    name: 'tfps-lan',
-    configureServer(server) {
-      attachLan(server, server.httpServer as HttpServer | null);
-    },
-    configurePreviewServer(server) {
-      attachLan(server, server.httpServer as HttpServer | null);
-    },
-  };
-}
+if (import.meta.main) startLanServer({ port: Number(process.env.PORT ?? 5173), serveFiles: true });

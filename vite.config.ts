@@ -1,11 +1,45 @@
 import { defineConfig } from 'vite';
-import { lanPlugin } from './server/lan-server.ts';
+import type { Plugin } from 'vite';
+import { lanUrls, startLanServer } from './server/lan-server.ts';
+
+const lanPort = Number(process.env.LAN_PORT ?? 0);
+const lanProxy = { '/lan': { target: 'http://127.0.0.1:0', ws: true } };
+const startProxiedLan = () => {
+  const lan = startLanServer({ port: lanPort, announce: false });
+  lanProxy['/lan'].target = `http://127.0.0.1:${lan.port}`;
+  return lan;
+};
+const lanPlugin = (): Plugin => ({
+  name: 'tfps-lan',
+  configureServer(server) {
+    const lan = startProxiedLan();
+    server.httpServer?.once('close', () => lan.stop(true));
+    server.httpServer?.once('listening', () => {
+      const address = server.httpServer?.address();
+      if (address && typeof address !== 'string') {
+        for (const url of lanUrls(address.port)) console.log(`  LAN multiplayer: ${url}`);
+      }
+    });
+  },
+  configurePreviewServer(server) {
+    const lan = startProxiedLan();
+    server.httpServer?.once('close', () => lan.stop(true));
+    server.httpServer?.once('listening', () => {
+      const address = server.httpServer?.address();
+      if (address && typeof address !== 'string') {
+        for (const url of lanUrls(address.port)) console.log(`  LAN multiplayer: ${url}`);
+      }
+    });
+  },
+});
 
 export default defineConfig({
   plugins: [lanPlugin()],
   server: {
     host: true,
+    proxy: lanProxy,
   },
+  preview: { host: true, proxy: lanProxy },
   build: {
     target: 'es2022',
     // Three.js is intentionally a large, cacheable vendor chunk (it is not lazy-loadable

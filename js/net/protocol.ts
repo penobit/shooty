@@ -208,7 +208,7 @@ export interface Session {
 //   createRoom(mode, playerName, config)  -> Session (caller is host, auto-joined to a team)
 //   joinRoom(mode, playerName, code)      -> Session
 //   listRooms(mode)                       -> RoomListing[]   ('lan': GET /lan/rooms; 'internet': returns [], codes are shared out-of-band)
-// LAN server contract (implemented in vite plugin, see server/lanServer.ts):
+// LAN server contract (implemented in server/lan-server.ts; Vite proxies /lan in development):
 //   PeerJS signalling server at path '/lan' on the SAME origin/port as the page (client: {host: location.hostname, port: Number(location.port)||80/443, path:'/lan', secure: location.protocol==='https:', config:{iceServers:[]}})
 //   GET    /lan/rooms            -> RoomListing[]  (entries expire 8s after last heartbeat)
 //   PUT    /lan/rooms/:code      body RoomListing JSON -> heartbeat/upsert (host calls every 3s)
