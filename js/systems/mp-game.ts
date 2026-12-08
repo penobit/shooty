@@ -21,7 +21,7 @@ import {
 import { collidesWithWall, getGroundHeight } from '../world/collision';
 import { applyMap, getActiveMap, getMapHalf } from '../world/map';
 import { input } from './input';
-import { startDeathCam, updateDeathCam, resetDeathCam } from './death-cam';
+import { startDeathCam, updateDeathCam, resetDeathCam, isDeathCamComplete } from './death-cam';
 import { resetArmor, cancelArmorUse } from './armor';
 import {
   applyWeaponInventory,
@@ -159,7 +159,8 @@ export function mpRegisterHit(playerId: string, damage: number, headshot = false
   const team = getAvatarTeam(playerId);
   if (team === undefined || team === myTeam) return;
   lastHitHeadshots.set(playerId, headshot);
-  session.sendHit(playerId, damage);
+  if (headshot) session.sendHit(playerId, damage, true);
+  else session.sendHit(playerId, damage);
   if (headshot) showHitMarker(false, true);
   else showHitMarker(false);
   sounds.hit();
@@ -274,7 +275,7 @@ function sendLocalPose(s: Session, alignToCrosshair = false): void {
   );
 }
 
-function setDead(): void {
+function setDead(killerId?: string): void {
   hideSlideLegs();
   dead = true;
   deathAt = performance.now() / 1000;
@@ -283,8 +284,10 @@ function setDead(): void {
   input.secondaryDown = false;
   input.adsHeld = false;
   cancelArmorUse();
-  startDeathCam();
-  showDeathOverlay();
+  // Detach at the death spot, then let the death camera find the killer. The respawn
+  // countdown only appears once that reveal is over.
+  const killer = killerId ? session?.lobby.players.find((p) => p.id === killerId) : undefined;
+  startDeathCam(killer ? getAvatarPosition(killer.id) : undefined, killer?.name);
 }
 
 function flashDamage(): void {
@@ -362,7 +365,7 @@ function bind(s: Session): void {
       const headshot = lastHitHeadshots.get(m.victim) === true;
       lastHitHeadshots.delete(m.victim);
       if (m.victim === s.myId) {
-        setDead();
+        setDead(m.killer);
       } else {
         setAvatarDead(m.victim, true);
       }
@@ -513,7 +516,6 @@ export function updateMultiplayer(dt: number, localSprinting: boolean): void {
   if (!s) return;
 
   updateAvatars(dt);
-  if (dead) updateDeathCam(dt);
 
   // infer motion from travelled distance so ESC / dead states need no special casing
   if (dt > 0) {
@@ -524,8 +526,10 @@ export function updateMultiplayer(dt: number, localSprinting: boolean): void {
   lastX = player.pos.x;
   lastZ = player.pos.z;
 
-  if (dead) showDeathOverlay();
-  else if (input.pointerLocked) {
+  if (dead) {
+    updateDeathCam(dt);
+    if (isDeathCamComplete()) showDeathOverlay();
+  } else if (input.pointerLocked) {
     const nearby = getNearbyWeaponDrop();
     if (!nearby) lastAutoTargetId = null;
     else if (nearby.id !== lastAutoTargetId) {

@@ -50,6 +50,7 @@ const f = vi.hoisted(() => {
     startDeathCam: vi.fn(),
     updateDeathCam: vi.fn(),
     resetDeathCam: vi.fn(),
+    deathCamComplete: vi.fn(() => false),
     resetArmor: vi.fn(),
     cancelArmor: vi.fn(),
     applyInventory: vi.fn(),
@@ -159,6 +160,7 @@ vi.mock('./death-cam', () => ({
   startDeathCam: f.startDeathCam,
   updateDeathCam: f.updateDeathCam,
   resetDeathCam: f.resetDeathCam,
+  isDeathCamComplete: f.deathCamComplete,
 }));
 vi.mock('./armor', () => ({ resetArmor: f.resetArmor, cancelArmorUse: f.cancelArmor }));
 vi.mock('./weapon-actions', () => ({
@@ -294,6 +296,7 @@ const pose = (patch: Partial<PoseState> = {}): PoseState => ({
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  f.deathCamComplete.mockReturnValue(false);
 
   f.getEquipped.mockReturnValue('ar');
   f.getActiveMap.mockReturnValue({});

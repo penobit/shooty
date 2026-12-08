@@ -24,3 +24,6 @@ Thumbs.db
 *.swp
 .vscode/*
 !.vscode/extensions.json
+
+# Generated coverage output
+coverage/coverage-summary.json

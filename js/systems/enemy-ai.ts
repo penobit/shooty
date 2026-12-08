@@ -327,14 +327,15 @@ export function poseUpper(
   armIK(u.armL, u.elbowL, u.handL, gL, POLE_LOW_L.clone().lerp(POLE_AIM_L, b), gunQ);
 }
 
-function damagePlayer(amount: number, from: THREE.Vector3): void {
+function damagePlayer(amount: number, from: THREE.Vector3, killerName?: string): void {
+  if (game.gameOver) return; // already dying: the kill cam is showing, not another hit
   showDamageDirection(from);
   player.hp = Math.max(0, player.hp - amount);
   dmgFlashEl.style.opacity = '1';
   setTimeout(() => (dmgFlashEl.style.opacity = '0'), 120);
   sounds.damage();
   updateHUD();
-  if (player.hp <= 0) endGame();
+  if (player.hp <= 0) endGame(from, killerName);
 }
 
 // Starts the recoil kick and the muzzle flash.
@@ -394,7 +395,7 @@ export function enemyShoot(enemy: THREE.Group): void {
   const missDist = eye.clone().sub(from).sub(dir.clone().multiplyScalar(along)).length();
   if (along > 0 && missDist < PLAYER_HIT_RADIUS) {
     const damage = Math.max(5, Math.min(20, weapon.damage * (weapon.pellets ? 0.85 : 0.44)));
-    damagePlayer(Math.round(damage), enemy.position);
+    damagePlayer(Math.round(damage), enemy.position, enemy.name);
   }
 }
 
@@ -643,13 +644,13 @@ export function updateEnemies(dt: number): void {
     u.muzzleFlash.visible = u.flashT > 0;
     if (u.muzzleFlash.visible) u.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.4);
 
-    if (u.alert && dist < 1.3) {
+    if (!game.gameOver && u.alert && dist < 1.3) {
       player.hp = Math.max(0, player.hp - 15 * dt * 4);
       showDamageDirection(e.position);
       dmgFlashEl.style.opacity = '0.7';
       setTimeout(() => (dmgFlashEl.style.opacity = '0'), 80);
       updateHUD();
-      if (player.hp <= 0) endGame();
+      if (player.hp <= 0) endGame(e.position, e.name);
     }
 
     if (u.hitFlash > 0) {

@@ -10,6 +10,7 @@ const f = vi.hoisted(() => ({
   minimap: vi.fn(),
   armor: vi.fn(),
   death: vi.fn(),
+  deathComplete: vi.fn(() => true),
   multiplayer: vi.fn(),
   dead: vi.fn(() => false),
   drops: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock('../ui/hud', () => ({ updateHUD: f.hud }));
 vi.mock('../ui/minimap', () => ({ updateMinimap: f.minimap }));
 vi.mock('./armor', () => ({ updateArmor: f.armor }));
 vi.mock('./game-flow', () => ({ updateDeathSequence: f.death }));
+vi.mock('./death-cam', () => ({ isDeathCamComplete: f.deathComplete }));
 vi.mock('./mp-game', () => ({ updateMultiplayer: f.multiplayer, isLocalDead: f.dead }));
 vi.mock('./weapon-drops', () => ({
   updateSoloWeaponDrops: f.drops,
@@ -49,6 +51,7 @@ describe('frame update dispatch', () => {
     game.gameOver = false;
     input.pointerLocked = true;
     f.dead.mockReturnValue(false);
+    f.deathComplete.mockReturnValue(true);
   });
 
   it('updates menus and pings even before a match starts', () => {
@@ -79,6 +82,18 @@ describe('frame update dispatch', () => {
     expect(f.prompt).toHaveBeenCalledWith(false);
     expect(f.death).toHaveBeenCalledWith(0.2);
     expect(f.player).not.toHaveBeenCalled();
+    expect(f.enemies).not.toHaveBeenCalled();
+  });
+
+  it('keeps the world live while the death camera is finding the killer', () => {
+    game.gameOver = true;
+    f.deathComplete.mockReturnValue(false);
+    update(0.2);
+    expect(f.enemies).toHaveBeenCalledWith(0.2);
+    expect(f.drops).toHaveBeenCalledOnce();
+    expect(f.hud).toHaveBeenCalled();
+    expect(f.minimap).toHaveBeenCalled();
+    expect(f.death).toHaveBeenCalledWith(0.2);
   });
 
   it('keeps network time running when the local player cannot move', () => {

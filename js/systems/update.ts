@@ -9,6 +9,7 @@ import { updateHUD } from '../ui/hud';
 import { updateMinimap } from '../ui/minimap';
 import { updateArmor } from './armor';
 import { updateDeathSequence } from './game-flow';
+import { isDeathCamComplete } from './death-cam';
 import { updateMultiplayer, isLocalDead } from './mp-game';
 import { updateSoloWeaponDrops, updateWeaponPickupPrompt } from './weapon-drops';
 import { cancelWeaponInspect } from './weapon-inspect';
@@ -48,6 +49,14 @@ export function update(dt: number): void {
   if (game.gameOver) {
     cancelWeaponInspect();
     updateWeaponPickupPrompt(false);
+    // Keep the world live while the death camera finds the killer; freeze it once the
+    // reveal is over and the menu is up.
+    if (!isDeathCamComplete()) {
+      updateEnemies(dt);
+      updateSoloWeaponDrops();
+      updateHUD();
+      updateMinimap();
+    }
     updateDeathSequence(dt);
     return;
   }

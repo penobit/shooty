@@ -1,9 +1,10 @@
+import * as THREE from 'three';
 import { player } from '../entities/player';
 import { game, getEquippedWeapon } from '../state';
 import { clearCorpses, updateCorpses } from './corpses';
 import { updateImpacts } from './projectiles';
 import { input } from './input';
-import { startDeathCam, updateDeathCam, resetDeathCam } from './death-cam';
+import { startDeathCam, updateDeathCam, resetDeathCam, isDeathCamComplete } from './death-cam';
 import { spawnEnemies } from '../entities/enemies';
 import { clearPings } from './pings';
 import { clearImpacts } from '../entities/impacts';
@@ -14,10 +15,10 @@ import { hideSlideLegs } from '../models/slide-legs';
 import { beginBuyWindow, resetWeaponLoadout } from './weapon-actions';
 import { clearDroppedWeapons, dropSoloDeathWeapon } from './weapon-drops';
 
-const DEATH_MENU_DELAY = 3; // seconds of watching yourself fall before the menu appears
+const DEATH_MENU_DELAY = 5; // safety stop if the death camera never completes
 let deathTimer = -1; // < 0 when not dying
 
-export function endGame(): void {
+export function endGame(killerPosition?: THREE.Vector3, killerName?: string): void {
   if (game.gameOver) return;
   cancelArmorUse();
   hideSlideLegs();
@@ -31,17 +32,18 @@ export function endGame(): void {
   }
   game.gameOver = true; // freezes input / shooting; update.ts keeps running the death sequence
   deathTimer = 0;
-  startDeathCam();
+  startDeathCam(killerPosition, killerName);
 }
 
-// Per frame while game.gameOver in solo mode: the player falls, then the menu shows.
+// Per frame while game.gameOver in solo mode: the player falls, the camera detaches and
+// finds the killer, then the menu shows.
 export function updateDeathSequence(dt: number): void {
   if (deathTimer < 0) return;
   updateDeathCam(dt);
   updateCorpses(dt);
   updateImpacts(dt);
   deathTimer += dt;
-  if (deathTimer >= DEATH_MENU_DELAY) {
+  if (isDeathCamComplete() || deathTimer >= DEATH_MENU_DELAY) {
     deathTimer = -1;
     document.exitPointerLock();
     showMenu();

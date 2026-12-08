@@ -9,6 +9,7 @@ const f = vi.hoisted(() => ({
   startCam: vi.fn(),
   updateCam: vi.fn(),
   resetCam: vi.fn(),
+  camComplete: vi.fn(() => false),
   spawn: vi.fn(),
   clearPings: vi.fn(),
   clearImpacts: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock('./death-cam', () => ({
   startDeathCam: f.startCam,
   updateDeathCam: f.updateCam,
   resetDeathCam: f.resetCam,
+  isDeathCamComplete: f.camComplete,
 }));
 vi.mock('../entities/enemies', () => ({ spawnEnemies: f.spawn }));
 vi.mock('./pings', () => ({ clearPings: f.clearPings }));
@@ -82,6 +84,7 @@ import { endGame, resetGame, startGame, updateDeathSequence } from './game-flow'
 describe('solo game flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    f.camComplete.mockReturnValue(false);
     game.started = false;
     game.gameOver = false;
     game.mode = 'solo';
@@ -109,6 +112,8 @@ describe('solo game flow', () => {
     updateDeathSequence(1);
     expect(f.updateCam).toHaveBeenCalledWith(1);
     expect(f.updateCorpses).toHaveBeenCalledWith(1);
+    expect(f.exitLock).not.toHaveBeenCalled();
+    f.camComplete.mockReturnValue(true);
     updateDeathSequence(2);
     expect(f.exitLock).toHaveBeenCalledOnce();
     expect(f.showMenu).toHaveBeenCalledOnce();
