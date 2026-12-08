@@ -27,3 +27,6 @@ Thumbs.db
 
 # Generated coverage output
 coverage/coverage-summary.json
+
+# Playwright MCP artifacts
+.playwright-mcp/
