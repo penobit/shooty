@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { player } from '../entities/player';
 import { enemies } from '../entities/enemies';
-import { game, setKit } from '../state';
+import { game, getEquippedWeapon, setKit } from '../state';
 import { WEAPONS, KITS, KIT_KEYS } from '../weapons/definitions';
 import { TEAM_NAMES } from '../net/protocol';
 import { graphicsMenuHtml } from '../settings/quality';
 import { buildMapPicker } from './map-picker';
 import { buildDialogPicker } from './dialog-picker';
+import { getBuySeconds } from '../systems/weapon-actions';
+import { getMultiplayerOpponents } from '../systems/mp-game';
+import type { EnemyUserData } from '../systems/enemy-ai';
 
 export const msgEl = document.getElementById('msg') as HTMLElement;
 export const dmgFlashEl = document.getElementById('dmgFlash') as HTMLElement;
@@ -21,6 +24,9 @@ const hitMarkerEl = document.getElementById('hitMarker') as HTMLElement;
 const armorEl = document.getElementById('armor') as HTMLElement;
 const armorPillEl = document.getElementById('armorPill') as HTMLElement;
 const toastEl = document.getElementById('toast') as HTMLElement;
+const opponentRoster = document.getElementById('opponentRoster') as HTMLOListElement;
+const buyHint = document.getElementById('buyHint') as HTMLElement;
+let renderedOpponents = '';
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 // Short centered notice (e.g. "+1 armor"), fades out on its own
@@ -95,9 +101,42 @@ export function updateHUD(): void {
   }
   armorEl.textContent = String(game.armor);
   armorPillEl.classList.toggle('empty', game.armor <= 0);
-  ammoEl.textContent = String(game.weapon.ammo);
-  reserveEl.textContent = String(game.weapon.reserve === Infinity ? '∞' : game.weapon.reserve);
-  weaponNameEl.textContent = WEAPONS[game.currentWeaponKey].name;
+  const equipped = getEquippedWeapon();
+  const hasAmmo = equipped !== null && equipped !== 'knife';
+  ammoEl.textContent = hasAmmo ? String(game.weapon.ammo) : '–';
+  reserveEl.textContent = hasAmmo
+    ? String(game.weapon.reserve === Infinity ? '∞' : game.weapon.reserve)
+    : '–';
+  weaponNameEl.textContent = equipped ? WEAPONS[equipped].name : 'UNARMED';
+  renderOpponents();
+  const buySeconds = getBuySeconds();
+  const buyLabel = `[B] Buy weapons · ${buySeconds}s`;
+  buyHint.hidden = buySeconds === 0;
+  if (buySeconds && buyHint.textContent !== buyLabel) buyHint.textContent = buyLabel;
+}
+
+function renderOpponents(): void {
+  const opponents =
+    game.mode === 'mp'
+      ? getMultiplayerOpponents()
+      : enemies
+          .filter((enemy) => !(enemy.userData as EnemyUserData).dead)
+          .map((enemy) => ({ name: enemy.name, weapon: (enemy.userData as EnemyUserData).weapon }));
+  opponentRoster.hidden = !game.started || opponents.length === 0;
+  const snapshot = JSON.stringify(opponents);
+  if (snapshot === renderedOpponents) return;
+  renderedOpponents = snapshot;
+  opponentRoster.replaceChildren(
+    ...opponents.map(({ name, weapon }) => {
+      const item = document.createElement('li');
+      const playerName = document.createElement('strong');
+      playerName.textContent = name;
+      const gun = document.createElement('span');
+      gun.textContent = weapon ? WEAPONS[weapon].name : '—';
+      item.append(playerName, gun);
+      return item;
+    }),
+  );
 }
 
 // Kit selector (ASSAULT / RECON) shown on the menus before a game starts, solo or multiplayer.
@@ -174,7 +213,13 @@ export function showMenu(): void {
     key('SPACE', 'Jump') +
     key('SHIFT', 'Sprint') +
     key('R', 'Reload') +
-    key('Q / 1 / 2', 'Switch weapon') +
+    key('1 / 2 / 3', 'Knife / Pistol / Primary') +
+    key('Q', 'Cycle weapons') +
+    key('LMB / RMB', 'Knife slash / stab') +
+    key('G', 'Pick up, swap or drop weapon') +
+    key('F', 'Inspect weapon') +
+    key('H', 'Switch weapon hand') +
+    key('B', 'Buy weapons at match start') +
     key('4', 'Use armor') +
     key('ESC', 'Pause') +
     '</div></div></div>';

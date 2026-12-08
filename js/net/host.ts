@@ -3,6 +3,19 @@
 import { Emitter } from './emitter';
 import { parseClientMsg, cleanName } from './validate';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions';
+import { KITS } from '../weapons/kits';
+import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types';
+import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee';
+import {
+  getWeaponSlot,
+  BUY_WINDOW_MS,
+  WEAPON_INTERACT_RANGE,
+  WEAPON_WALKOVER_HEIGHT,
+  WEAPON_WALKOVER_RADIUS,
+  type DroppedWeapon,
+  type FirearmLoadout,
+  type WeaponSlots,
+} from '../weapons/inventory';
 import { MAX_PLAYERS, RESPAWN_SECONDS, STATE_HZ, TEAM_SPAWNS } from './protocol';
 import type {
   ClientMsg,
@@ -13,6 +26,9 @@ import type {
   RoomConfig,
   SessionEvents,
   TeamId,
+  WeaponAction,
+  WeaponChange,
+  WeaponPose,
 } from './protocol';
 
 export interface HostConn {
@@ -22,12 +38,19 @@ export interface HostConn {
 }
 
 export interface HostOptions {
+  spawnLoadout?: (random: () => number) => FirearmLoadout;
   random?: () => number;
   now?: () => number; // ms
   /** Disable the pose-relay interval (tests call flushPoses()). */
   manualPoseFlush?: boolean;
   /** Returns a random wall-free spawn, or null if none was found (falls back to TEAM_SPAWNS). */
   spawnFinder?: (rand: () => number) => { x: number; y: number; z: number; yaw: number } | null;
+  placeWeaponDrop?: (
+    pose: PoseState,
+    forward: boolean,
+  ) => Pick<DroppedWeapon, 'x' | 'y' | 'z' | 'yaw'>;
+  isWeaponDropVisible?: (pose: PoseState, drop: DroppedWeapon) => boolean;
+  isWeaponDropTargeted?: (pose: PoseState, drop: DroppedWeapon) => boolean;
 }
 
 interface Player {
@@ -38,12 +61,55 @@ interface Player {
   conn: HostConn | null; // null = host's own local player
   hitTimes: number[];
   respawnTimer: ReturnType<typeof setTimeout> | null;
+  weaponRevision: number;
+  inventory: { slots: WeaponSlots; ammo: [number, number]; equipped: WeaponKey | null } | null;
+  loadout?: FirearmLoadout;
 }
 
 const MAX_HP = 100;
 const MAX_HITS_PER_SEC = 20;
 const MAX_DAMAGE = 120;
 const JOIN_TIMEOUT_MS = 10000;
+const MAX_WEAPON_DROPS = 128;
+const MIN_INTERACT_DOT = 0.9;
+
+export function getPoseEyeY(pose: PoseState): number {
+  return pose.y + (pose.eyeHeight ?? (pose.prone ? 0.52 : pose.crouched ? 1.05 : 1.6));
+}
+
+function isWalkingOverDrop(pose: PoseState, drop: DroppedWeapon): boolean {
+  return (
+    Math.hypot(pose.x - drop.x, pose.z - drop.z) <= WEAPON_WALKOVER_RADIUS &&
+    Math.abs(pose.y - drop.y) <= WEAPON_WALKOVER_HEIGHT
+  );
+}
+
+function canTargetDrop(pose: PoseState, drop: DroppedWeapon): boolean {
+  const dx = drop.x - pose.x;
+  const dy = drop.y - getPoseEyeY(pose);
+  const dz = drop.z - pose.z;
+  const distance = Math.hypot(dx, dy, dz);
+  if (distance > WEAPON_INTERACT_RANGE) return false;
+  const horizontal = Math.cos(pose.pitch);
+  const projected =
+    -dx * Math.sin(pose.yaw) * horizontal +
+    dy * Math.sin(pose.pitch) -
+    dz * Math.cos(pose.yaw) * horizontal;
+  return projected >= distance * MIN_INTERACT_DOT;
+}
+
+function defaultDropPosition(
+  pose: PoseState,
+  forward: boolean,
+): Pick<DroppedWeapon, 'x' | 'y' | 'z' | 'yaw'> {
+  const distance = forward ? 1.2 : 0;
+  return {
+    x: pose.x - Math.sin(pose.yaw) * distance,
+    y: pose.y + 0.1,
+    z: pose.z - Math.cos(pose.yaw) * distance,
+    yaw: pose.yaw,
+  };
+}
 
 export class Host {
   readonly events = new Emitter<SessionEvents>();
@@ -60,6 +126,14 @@ export class Host {
   private readonly rand: () => number;
   private readonly spawnFinder: HostOptions['spawnFinder'] | null;
   private readonly now: () => number;
+  private readonly spawnLoadout: HostOptions['spawnLoadout'];
+  private buyUntil = 0;
+  private readonly placeWeaponDrop: NonNullable<HostOptions['placeWeaponDrop']>;
+  private readonly isWeaponDropVisible: NonNullable<HostOptions['isWeaponDropVisible']>;
+  private readonly isWeaponDropTargeted: NonNullable<HostOptions['isWeaponDropTargeted']>;
+  private readonly weaponDrops = new Map<number, DroppedWeapon>();
+  private readonly weaponDropOwners = new Map<number, string>();
+  private nextWeaponDropId = 1;
 
   constructor(
     readonly selfId: string,
@@ -70,6 +144,10 @@ export class Host {
     this.rand = opts.random ?? Math.random;
     this.spawnFinder = opts.spawnFinder ?? null;
     this.now = opts.now ?? Date.now;
+    this.spawnLoadout = opts.spawnLoadout;
+    this.placeWeaponDrop = opts.placeWeaponDrop ?? defaultDropPosition;
+    this.isWeaponDropVisible = opts.isWeaponDropVisible ?? (() => true);
+    this.isWeaponDropTargeted = opts.isWeaponDropTargeted ?? canTargetDrop;
     this.config = {
       name: String(config.name).slice(0, 32) || 'Room',
       maxScore: Math.max(1, Math.floor(config.maxScore) || 1),
@@ -167,7 +245,10 @@ export class Host {
         this.setTeam(p.info.id, msg.team);
         break;
       case 'pose':
-        this.pose(p.info.id, msg.s);
+        this.pose(p.info.id, msg.s, msg.weapons);
+        break;
+      case 'weaponAction':
+        this.weaponAction(p.info.id, msg.revision, msg);
         break;
       case 'shot':
         this.shot(p.info.id, msg);
@@ -195,7 +276,10 @@ export class Host {
   startMatch(): void {
     if (this.phase !== 'lobby') return;
     this.phase = 'playing';
+    this.buyUntil = this.now() + BUY_WINDOW_MS;
     this.scores = [0, 0];
+    this.weaponDrops.clear();
+    this.weaponDropOwners.clear();
     for (const p of this.players.values()) {
       p.info.kills = 0;
       p.info.deaths = 0;
@@ -203,21 +287,147 @@ export class Host {
       p.hp = MAX_HP;
       p.pose = null;
       p.poseDirty = false;
+      p.loadout = this.spawnLoadout?.(this.rand);
+      this.resetInventory(p);
     }
     this.broadcast({ t: 'start' });
     this.broadcastLobby();
     // initial team spawn positions
     for (const p of this.players.values()) {
       const s = this.randomSpawn(p.info.team);
-      this.broadcast({ t: 'respawn', id: p.info.id, ...s });
+      this.broadcast({
+        t: 'respawn',
+        id: p.info.id,
+        ...s,
+        weaponRevision: p.weaponRevision,
+        loadout: p.loadout,
+      });
     }
   }
 
-  pose(id: string, s: PoseState): void {
+  pose(id: string, s: PoseState, weapons?: WeaponPose): void {
     const p = this.players.get(id);
     if (!p || this.phase !== 'playing' || !p.info.alive) return;
-    p.pose = s;
+    for (const [dropId, owner] of this.weaponDropOwners) {
+      const drop = this.weaponDrops.get(dropId);
+      if (drop && owner === id && !isWalkingOverDrop(s, drop)) this.weaponDropOwners.delete(dropId);
+    }
+    if (weapons?.revision === p.weaponRevision) {
+      p.loadout ??= [...KITS[weapons.kit].weapons];
+      p.inventory ??= { slots: [...p.loadout], ammo: [0, 0], equipped: null };
+      const inventory = p.inventory;
+      inventory.equipped =
+        s.weapon === 'knife'
+          ? 'knife'
+          : (inventory.slots.find((weapon) => weapon === s.weapon) ?? null);
+      for (const slot of [0, 1] as const) {
+        const weapon = inventory.slots[slot];
+        inventory.ammo[slot] = weapon ? Math.min(WEAPON_MAG_SIZE[weapon], weapons.ammo[slot]) : 0;
+      }
+    }
+    p.pose = p.inventory ? { ...s, weapon: p.inventory.equipped ?? 'unarmed' } : s;
     p.poseDirty = true;
+  }
+
+  weaponAction(id: string, revision: number, action: WeaponAction): void {
+    const player = this.players.get(id);
+    if (!player) return;
+    const change =
+      player.weaponRevision === revision && this.phase === 'playing' && player.info.alive
+        ? this.applyWeaponAction(player, action)
+        : null;
+    if (change) {
+      player.weaponRevision++;
+      if (!('purchase' in action)) this.broadcastWeaponDrops();
+    }
+    this.sendTo(player, { t: 'weaponAction', revision: player.weaponRevision, change });
+  }
+
+  private applyWeaponAction(p: Player, action: WeaponAction): WeaponChange | null {
+    const { pose, inventory } = p;
+    if (!pose || !inventory) return null;
+    if ('purchase' in action) {
+      if (this.now() >= this.buyUntil || !p.loadout) return null;
+      const weapon = action.purchase;
+      const slot = getWeaponSlot(weapon);
+      const ammo = WEAPON_MAG_SIZE[weapon];
+      p.loadout[slot] = weapon;
+      inventory.slots[slot] = weapon;
+      inventory.ammo[slot] = ammo;
+      inventory.equipped = weapon;
+      p.pose = { ...pose, weapon };
+      p.poseDirty = true;
+      return { slots: [...inventory.slots], equipped: weapon, pickedUp: { weapon, ammo } };
+    }
+    let pickedUp: WeaponChange['pickedUp'] = null;
+    if (action.targetId !== null) {
+      const target = this.weaponDrops.get(action.targetId);
+      if (!target || !this.isWeaponDropVisible(pose, target)) return null;
+      const slot = getWeaponSlot(target.weapon);
+      const automatic = action.automatic;
+      if (automatic) {
+        if (
+          inventory.slots[slot] ||
+          this.weaponDropOwners.get(target.id) === p.info.id ||
+          !isWalkingOverDrop(pose, target)
+        )
+          return null;
+      } else if (!this.isWeaponDropTargeted(pose, target)) return null;
+
+      this.removeWeaponDrop(target.id);
+      this.dropPlayerWeapon(p, inventory.slots[slot], false, target);
+      inventory.slots[slot] = target.weapon;
+      inventory.ammo[slot] = target.ammo;
+      inventory.equipped = target.weapon;
+      pickedUp = { weapon: target.weapon, ammo: target.ammo };
+    } else {
+      const old = inventory.equipped;
+      if (!old || old === 'knife' || action.automatic) return null;
+      const slot = getWeaponSlot(old);
+      this.dropPlayerWeapon(p, old, true);
+      inventory.slots[slot] = null;
+      inventory.ammo[slot] = 0;
+      inventory.equipped = inventory.slots[1] ?? inventory.slots[0] ?? 'knife';
+    }
+    p.pose = { ...pose, weapon: inventory.equipped ?? 'unarmed' };
+    p.poseDirty = true;
+    return { slots: [...inventory.slots], equipped: inventory.equipped, pickedUp };
+  }
+
+  private dropPlayerWeapon(
+    p: Player,
+    weapon: WeaponKey | null,
+    forward: boolean,
+    position?: Pick<DroppedWeapon, 'x' | 'y' | 'z' | 'yaw'>,
+  ): boolean {
+    const { pose, inventory } = p;
+    if (!pose || !inventory || !weapon || weapon === 'knife') return false;
+    const { x, y, z, yaw } = position ?? this.placeWeaponDrop(pose, forward);
+    const drop: DroppedWeapon = {
+      id: this.nextWeaponDropId++,
+      weapon,
+      ammo: inventory.ammo[getWeaponSlot(weapon)],
+      x,
+      y,
+      z,
+      yaw,
+    };
+    if (this.weaponDrops.size >= MAX_WEAPON_DROPS) {
+      const oldest = this.weaponDrops.keys().next();
+      if (!oldest.done) this.removeWeaponDrop(oldest.value);
+    }
+    this.weaponDrops.set(drop.id, drop);
+    if (forward && isWalkingOverDrop(pose, drop)) this.weaponDropOwners.set(drop.id, p.info.id);
+    return true;
+  }
+
+  private removeWeaponDrop(id: number): void {
+    this.weaponDrops.delete(id);
+    this.weaponDropOwners.delete(id);
+  }
+
+  private broadcastWeaponDrops(): void {
+    this.broadcast({ t: 'weaponDrops', drops: [...this.weaponDrops.values()] });
   }
 
   shot(id: string, m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void {
@@ -227,6 +437,7 @@ export class Host {
       t: 'shot',
       id,
       weapon: m.weapon,
+      ...(m.hand ? { hand: m.hand } : {}),
       ox: m.ox,
       oy: m.oy,
       oz: m.oz,
@@ -244,6 +455,20 @@ export class Host {
     if (!shooter || !target || !shooter.info.alive || !target.info.alive) return;
     if (shooter.info.team === target.info.team) return; // no friendly fire (incl. self)
     if (!Number.isFinite(damage) || damage < 1) return;
+    if (shooter.inventory?.equipped === 'knife') {
+      const from = shooter.pose;
+      const to = target.pose;
+      const range = damage === KNIFE_SLASH.damage ? KNIFE_SLASH.range : KNIFE_STAB.range;
+      // Character geometry extends past the pose origin, and peers interpolate movement.
+      if (
+        !from ||
+        !to ||
+        damage > KNIFE_STAB.damage ||
+        Math.abs(from.y - to.y) > 1.5 ||
+        Math.hypot(from.x - to.x, from.z - to.z) > range + 0.7
+      )
+        return;
+    }
     const t = this.now();
     shooter.hitTimes = shooter.hitTimes.filter((x) => t - x < 1000);
     if (shooter.hitTimes.length >= MAX_HITS_PER_SEC) return;
@@ -259,6 +484,8 @@ export class Host {
     if (target.hp > 0) return;
 
     target.info.alive = false;
+    if (this.dropPlayerWeapon(target, target.inventory?.equipped ?? null, false))
+      this.broadcastWeaponDrops();
     target.pose = null;
     target.poseDirty = false;
     target.info.deaths++;
@@ -290,8 +517,27 @@ export class Host {
     if (this.stopped || this.phase !== 'playing' || !this.players.has(p.info.id)) return;
     p.hp = MAX_HP;
     p.info.alive = true;
-    this.broadcast({ t: 'respawn', id: p.info.id, ...this.randomSpawn(p.info.team) });
+    this.resetInventory(p);
+    p.weaponRevision++;
+    this.broadcast({
+      t: 'respawn',
+      id: p.info.id,
+      ...this.randomSpawn(p.info.team),
+      weaponRevision: p.weaponRevision,
+      loadout: p.loadout,
+    });
     this.broadcastLobby();
+  }
+
+  private resetInventory(p: Player): void {
+    const loadout = p.loadout;
+    p.inventory = loadout
+      ? {
+          slots: [...loadout],
+          ammo: [WEAPON_MAG_SIZE[loadout[0]], WEAPON_MAG_SIZE[loadout[1]]],
+          equipped: loadout[1],
+        }
+      : null;
   }
 
   // ---------------------------------------------------------------- pose relay
@@ -328,6 +574,8 @@ export class Host {
     this.pending.clear();
     for (const p of this.players.values()) if (p.conn) p.conn.close();
     this.players.clear();
+    this.weaponDrops.clear();
+    this.weaponDropOwners.clear();
     this.events.clear();
   }
 
@@ -341,11 +589,16 @@ export class Host {
       conn,
       hitTimes: [],
       respawnTimer: null,
+      weaponRevision: 0,
+      inventory: null,
     });
   }
 
   private dropPlayer(p: Player): void {
     if (p.respawnTimer) clearTimeout(p.respawnTimer);
+    for (const [id, owner] of this.weaponDropOwners) {
+      if (owner === p.info.id) this.weaponDropOwners.delete(id);
+    }
     this.players.delete(p.info.id);
   }
 
@@ -416,6 +669,12 @@ export class Host {
         break;
       case 'poses':
         e.emit('poses', m.poses);
+        break;
+      case 'weaponDrops':
+        e.emit('weaponDrops', m.drops);
+        break;
+      case 'weaponAction':
+        e.emit('weaponAction', m);
         break;
       case 'shot':
         e.emit('shot', m);

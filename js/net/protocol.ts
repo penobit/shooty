@@ -4,6 +4,9 @@
 // kills, score, respawns and match end, and relays player states to everyone.
 
 import type { MapKey } from '../maps/definitions';
+import type { DroppedWeapon, FirearmLoadout, WeaponSlots } from '../weapons/inventory';
+import type { KitKey } from '../weapons/kits';
+import type { FirearmKey, FiringHand, WeaponKey } from '../weapons/types';
 
 export type TeamId = 0 | 1; // 0 = RED, 1 = BLUE
 export const TEAM_NAMES = ['RED', 'BLUE'] as const;
@@ -37,6 +40,7 @@ export interface PlayerInfo {
 export interface PoseState {
   x: number;
   y: number; // feet Y (NOT eye height)
+  eyeHeight?: number;
   z: number;
   yaw: number;
   pitch: number;
@@ -46,6 +50,22 @@ export interface PoseState {
   prone: boolean;
   sliding: boolean;
   weapon: string; // WeaponKey
+}
+
+export interface WeaponPose {
+  revision: number;
+  kit: KitKey;
+  ammo: [number, number];
+}
+
+export type WeaponAction =
+  | { targetId: number | null; automatic: boolean }
+  | { purchase: FirearmKey };
+
+export interface WeaponChange {
+  slots: WeaponSlots;
+  equipped: WeaponKey | null;
+  pickedUp: Pick<DroppedWeapon, 'weapon' | 'ammo'> | null;
 }
 
 export interface LobbyState {
@@ -59,10 +79,12 @@ export interface LobbyState {
 export type ClientMsg =
   | { t: 'join'; name: string; team?: TeamId }
   | { t: 'setTeam'; team: TeamId }
-  | { t: 'pose'; s: PoseState }
+  | { t: 'pose'; s: PoseState; weapons?: WeaponPose }
+  | ({ t: 'weaponAction'; revision: number } & WeaponAction)
   | {
       t: 'shot';
       weapon: string;
+      hand?: FiringHand;
       ox: number;
       oy: number;
       oz: number;
@@ -80,10 +102,13 @@ export type HostMsg =
   | { t: 'reject'; reason: string }
   | { t: 'start' } // match begins; clients spawn
   | { t: 'poses'; poses: Record<string, PoseState> } // everyone except the receiver
+  | { t: 'weaponDrops'; drops: DroppedWeapon[] }
+  | { t: 'weaponAction'; revision: number; change: WeaponChange | null }
   | {
       t: 'shot';
       id: string;
       weapon: string;
+      hand?: FiringHand;
       ox: number;
       oy: number;
       oz: number;
@@ -93,7 +118,16 @@ export type HostMsg =
     }
   | { t: 'damage'; target: string; attacker: string; hp: number; zoneKill: boolean } // hp = target's hp after hit
   | { t: 'kill'; victim: string; killer: string; scores: [number, number] }
-  | { t: 'respawn'; id: string; x: number; y: number; z: number; yaw: number }
+  | {
+      t: 'respawn';
+      loadout?: FirearmLoadout;
+      id: string;
+      x: number;
+      y: number;
+      z: number;
+      yaw: number;
+      weaponRevision: number;
+    }
   | { t: 'end'; winner: TeamId; scores: [number, number] };
 
 // Spawn points per team (feet-level x,z,y). Opposite map ends; verify against world/map.ts walls.
@@ -129,6 +163,8 @@ export interface SessionEvents {
   lobby: (l: LobbyState) => void; // any lobby/roster change (also fired after join)
   start: () => void; // match begins -> gameplay must spawn local player + remote players
   poses: (poses: Record<string, PoseState>) => void;
+  weaponDrops: (drops: DroppedWeapon[]) => void;
+  weaponAction: (m: Extract<HostMsg, { t: 'weaponAction' }>) => void;
   shot: (m: Extract<HostMsg, { t: 'shot' }>) => void;
   damage: (m: Extract<HostMsg, { t: 'damage' }>) => void;
   kill: (m: Extract<HostMsg, { t: 'kill' }>) => void;
@@ -146,7 +182,8 @@ export interface Session {
   on<K extends keyof SessionEvents>(ev: K, fn: SessionEvents[K]): () => void; // returns unsubscribe
   setTeam(team: TeamId): void;
   startMatch(): void; // host only
-  sendPose(s: PoseState): void; // call at STATE_HZ while playing
+  sendPose(s: PoseState, weapons: WeaponPose): void; // call at STATE_HZ while playing
+  sendWeaponAction(revision: number, action: WeaponAction): void;
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;
   sendHit(target: string, damage: number): void; // damage already includes headshot multiplier
   leave(): void; // close everything; host leaving ends the room

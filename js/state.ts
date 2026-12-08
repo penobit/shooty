@@ -1,5 +1,6 @@
 import { WEAPONS, KITS } from './weapons/definitions';
 import type { WeaponKey, KitKey } from './weapons/definitions';
+import type { WeaponSlots } from './weapons/inventory';
 
 export interface WeaponState {
   ammo: number;
@@ -16,6 +17,7 @@ export interface WeaponState {
   boltCycleTimer: number;
   boltSoundPlayed: boolean;
   reloadBolt: boolean;
+  knifeAttack: 'slash' | 'stab' | null;
 }
 
 export interface GameState {
@@ -23,6 +25,7 @@ export interface GameState {
   gameOver: boolean;
   kit: KitKey;
   currentWeaponKey: WeaponKey;
+  weaponSlots: WeaponSlots;
   weapon: WeaponState;
   magAmmo: Record<WeaponKey, number>;
   started: boolean;
@@ -34,7 +37,7 @@ export interface GameState {
 export function createWeaponState(key: WeaponKey = 'pistol'): WeaponState {
   return {
     ammo: WEAPONS[key].magSize,
-    reserve: Infinity,
+    reserve: key === 'knife' ? 0 : Infinity,
     reloading: false,
     reloadTimer: 0,
     reloadOnRelease: false,
@@ -47,6 +50,7 @@ export function createWeaponState(key: WeaponKey = 'pistol'): WeaponState {
     boltCycleTimer: 0,
     boltSoundPlayed: false,
     reloadBolt: true,
+    knifeAttack: null,
   };
 }
 
@@ -79,11 +83,14 @@ export function setKit(kit: KitKey): void {
   }
 }
 
+const initialKit = loadKit();
+
 export const game: GameState = {
   score: 0,
   gameOver: false,
-  kit: loadKit(),
+  kit: initialKit,
   currentWeaponKey: 'pistol',
+  weaponSlots: [...KITS[initialKit].weapons],
   weapon: createWeaponState('pistol'),
   magAmmo: createMagAmmo(),
   started: false,
@@ -91,3 +98,8 @@ export const game: GameState = {
   mode: 'solo',
   mpScores: [0, 0],
 };
+
+export function getEquippedWeapon(): WeaponKey | null {
+  const key = game.currentWeaponKey;
+  return key === 'knife' || game.weaponSlots.includes(key) ? key : null;
+}

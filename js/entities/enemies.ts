@@ -5,6 +5,9 @@ import { collidesWithWall } from '../world/collision';
 import { getGroundHeight, getMapSize, inPit, onPlatform, onRamp } from '../world/map';
 import { buildEnemyModel } from '../models/characters/enemy';
 import { player } from './player';
+import { WEAPONS } from '../weapons/definitions';
+import { FIREARM_KEYS, type FirearmKey } from '../weapons/catalog';
+import { displayHeldFirearm } from '../models/weapons/firearms';
 
 export interface SpawnSpot {
   x: number;
@@ -13,8 +16,14 @@ export interface SpawnSpot {
 }
 
 export const enemies: THREE.Group[] = [];
+let nextBot = 1;
 
-export function createEnemy(x: number, z: number, y: number = 0): THREE.Group {
+export function createEnemy(
+  x: number,
+  z: number,
+  y = 0,
+  weapon: FirearmKey = FIREARM_KEYS[Math.floor(Math.random() * FIREARM_KEYS.length)]!,
+): THREE.Group {
   const group = buildEnemyModel();
 
   group.position.set(x, y, z);
@@ -23,6 +32,10 @@ export function createEnemy(x: number, z: number, y: number = 0): THREE.Group {
   group.userData.maxHp = 100;
   group.userData.speed = 1.5 + Math.random() * 0.7;
   group.userData.shootTimer = 1 + Math.random() * 2;
+  group.name = 'Bot ' + nextBot++;
+  group.userData.weapon = weapon;
+  group.userData.ammo = WEAPONS[weapon].magSize;
+  displayHeldFirearm(group.userData.gun as THREE.Object3D, weapon);
   group.userData.walkPhase = Math.random() * Math.PI * 2;
   group.userData.walkW = 0; // 0 = idle pose, 1 = full walk cycle
   group.userData.radius = 0.5;

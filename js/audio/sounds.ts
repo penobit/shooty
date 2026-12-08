@@ -4,6 +4,7 @@ export interface SoundBank {
   pistolShot: () => void;
   arShot: () => void;
   sniperShot: () => void;
+  shotgunShot: () => void;
   enemyShot: () => void;
   hit: () => void;
   kill: () => void;
@@ -52,6 +53,16 @@ export const sounds: SoundBank = {
       thumpEnd: 30,
       crack: 1,
       echo: true,
+    });
+  },
+  shotgunShot: () => {
+    playGunshot({
+      tail: 0.35,
+      volume: 0.6,
+      bodyFreq: 3200,
+      thumpStart: 140,
+      thumpEnd: 45,
+      crack: 0.8,
     });
   },
   enemyShot: () => {

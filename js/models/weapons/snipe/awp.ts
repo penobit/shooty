@@ -21,7 +21,7 @@ const OBJ_LENS_Z = SCOPE_Z - SCOPE_HALF - 0.055;
 
 // Bolt-action sniper rifle: olive polymer chassis with a thumbhole stock, long thin barrel with a
 // muzzle brake, box magazine, side bolt handle and a large variable scope.
-export function buildSniper(): THREE.Group {
+export function buildSniper(viewmodel = true): THREE.Group {
   const M = getWeaponMaterials();
   const g = new THREE.Group();
 
@@ -157,6 +157,8 @@ export function buildSniper(): THREE.Group {
   eyepiece.position.set(0, SCOPE_Y, EYE_LENS_Z);
   g.add(eyepiece);
 
+  if (!viewmodel) return g;
+
   // ---- muzzle ----
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.015, -1.66);
@@ -177,9 +179,6 @@ export function buildSniper(): THREE.Group {
     rightRot: -0.3,
     leftPos: new THREE.Vector3(-0.08, 0, -0.62),
     leftRot: 0,
-    leftWrap: 'tube',
-    tubeCenter: new THREE.Vector3(0.08, 0, 0),
-    tubeRadius: 0.04,
   });
 
   g.userData.flash = flash;

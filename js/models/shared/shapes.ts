@@ -39,7 +39,11 @@ export function segment(
   return mesh;
 }
 
-export function ball(r: number, mat: THREE.Material, seg = 16): THREE.Mesh {
+export function ball<M extends THREE.Material>(
+  r: number,
+  mat: M,
+  seg = 16,
+): THREE.Mesh<THREE.SphereGeometry, M> {
   return new THREE.Mesh(new THREE.SphereGeometry(r, seg, seg), mat);
 }
 

@@ -1,6 +1,5 @@
 import { player } from '../entities/player';
-import { game, createWeaponState, createMagAmmo } from '../state';
-import { setActiveWeaponModel } from '../models/weapons/viewmodel';
+import { game, getEquippedWeapon } from '../state';
 import { clearCorpses, updateCorpses } from './corpses';
 import { updateImpacts } from './projectiles';
 import { input } from './input';
@@ -10,8 +9,9 @@ import { clearImpacts } from '../entities/impacts';
 import { updateHUD, msgEl, showMenu } from '../ui/hud';
 import { resetArmor, cancelArmorUse } from './armor';
 import { applyMap } from '../world/map';
-import { KITS } from '../weapons/definitions';
 import { hideSlideLegs } from '../models/slide-legs';
+import { beginBuyWindow, resetWeaponLoadout } from './weapon-actions';
+import { clearDroppedWeapons, dropSoloDeathWeapon } from './weapon-drops';
 
 const DEATH_MENU_DELAY = 3; // seconds of watching yourself fall before the menu appears
 let deathTimer = -1; // < 0 when not dying
@@ -21,7 +21,13 @@ export function endGame(): void {
   cancelArmorUse();
   hideSlideLegs();
   input.mouseDown = false;
+  input.secondaryDown = false;
   input.adsHeld = false;
+  const weapon = getEquippedWeapon();
+  if (weapon && weapon !== 'knife') {
+    const { x, y, z } = player.pos;
+    dropSoloDeathWeapon(weapon, game.weapon.ammo, x, y - player.stanceHeight, z, player.yaw);
+  }
   game.gameOver = true; // freezes input / shooting; update.ts keeps running the death sequence
   deathTimer = 0;
   startDeathCam();
@@ -45,6 +51,7 @@ export function resetGame(): void {
   deathTimer = -1;
   resetDeathCam();
   hideSlideLegs();
+  clearDroppedWeapons();
   applyMap();
   player.pos.set(0, 1.6, 0);
   player.stance = 'standing';
@@ -58,10 +65,7 @@ export function resetGame(): void {
   player.pitch = 0;
   player.hp = 100;
 
-  game.currentWeaponKey = KITS[game.kit].weapons[1];
-  Object.assign(game.weapon, createWeaponState(game.currentWeaponKey));
-  game.magAmmo = createMagAmmo();
-  setActiveWeaponModel(game.currentWeaponKey);
+  resetWeaponLoadout();
 
   clearImpacts();
   resetArmor();
@@ -69,6 +73,7 @@ export function resetGame(): void {
   game.score = 0;
   game.armor = 2;
   game.gameOver = false;
+  beginBuyWindow();
   clearCorpses();
   spawnEnemies();
   updateHUD();
@@ -84,6 +89,7 @@ export function startGame(): void {
 // Menu button: START / PLAY AGAIN begin a fresh run, RESUME just re-locks the mouse
 msgEl.addEventListener('click', (e: MouseEvent) => {
   if ((e.target as Element).closest('#quitBtn')) {
+    clearDroppedWeapons();
     game.started = false;
     game.gameOver = false;
     showMenu();

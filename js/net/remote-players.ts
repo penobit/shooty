@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { scene, camera } from '../core/scene';
-import { buildEnemyModel } from '../models/characters/enemy';
+import {
+  buildEnemyModel,
+  disposeEnemyModel,
+  getEnemyRenderResources,
+  setEnemyHitFlash,
+} from '../models/characters/enemy';
+import { buildKnife } from '../models/weapons/knife';
+import { displayHeldFirearm, selectWorldPistolMuzzle } from '../models/weapons/firearms';
+import type { FiringHand } from '../weapons/types';
 import { animateWalk, poseUpper, triggerShotFx, type EnemyUserData } from '../systems/enemy-ai';
 import { sounds } from '../audio/sounds';
 import { TEAM_COLORS, TEAM_NAMES } from './protocol';
@@ -31,6 +39,9 @@ export interface Avatar {
   team: TeamId;
   group: THREE.Group;
   body: THREE.Group;
+  knife: THREE.Group;
+  knifeSwing: number;
+  firingHand?: FiringHand;
   tag: THREE.Sprite;
   buffer: Snapshot[];
   hasPose: boolean;
@@ -42,8 +53,6 @@ export interface Avatar {
   proneBlend: number;
   slideBlend: number;
   lastWeapon: string;
-  materials: THREE.MeshStandardMaterial[];
-  disposables: THREE.Material[];
 }
 
 export interface RosterEntry {
@@ -95,25 +104,25 @@ function createAvatar(info: RosterEntry): Avatar {
   group.add(body);
   const teamColor = new THREE.Color(TEAM_COLORS[info.team]);
   const tint = new THREE.Color(0xffffff).lerp(teamColor, 0.65);
-  const materials: THREE.MeshStandardMaterial[] = [];
-  const seen = new Set<THREE.Material>();
   const u = body.userData as EnemyUserData;
 
   group.traverse((child: THREE.Object3D) => {
     child.userData.playerId = info.id; // every node; meshes are what the raycaster sees
-    const mesh = child as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const mat = mesh.material as THREE.Material;
-    if (seen.has(mat)) return;
-    seen.add(mat);
-    const std = mat as THREE.MeshStandardMaterial;
-    if (std.isMeshStandardMaterial) {
-      materials.push(std);
-      // textured camo / fabric surfaces carry the team colour (colour multiplies the map)
-      if (std.map) std.color.copy(tint);
-    }
   });
+  for (const material of getEnemyRenderResources(body).hitMaterials) {
+    if (material.map) material.color.copy(tint);
+  }
   for (const eye of u.eyes) eye.material.color.copy(teamColor);
+
+  const knife = new THREE.Group();
+  const knifeModel = buildKnife();
+  knifeModel.rotation.y = Math.PI;
+  knifeModel.position.z = 0.025;
+  knife.add(knifeModel);
+  knife.visible = false;
+  // The hand mesh is scaled into a palm shape. Cancel its scale at the grip.
+  knife.scale.set(1 / u.handR.scale.x, 1 / u.handR.scale.y, 1 / u.handR.scale.z);
+  u.handR.add(knife);
 
   const tag = makeTag(info.name, info.team);
   group.add(tag);
@@ -137,13 +146,14 @@ function createAvatar(info: RosterEntry): Avatar {
   u.flashT = 0;
   u.muzzleFlash.visible = false;
 
-  const disposables: THREE.Material[] = [...seen, tag.material];
   return {
     id: info.id,
     name: info.name,
     team: info.team,
     group,
     body,
+    knife,
+    knifeSwing: 0,
     tag,
     buffer: [],
     hasPose: false,
@@ -155,20 +165,17 @@ function createAvatar(info: RosterEntry): Avatar {
     proneBlend: 0,
     slideBlend: 0,
     lastWeapon: 'pistol',
-    materials,
-    disposables,
   };
 }
 
 function disposeAvatar(av: Avatar): void {
   scene.remove(av.group);
-  av.group.traverse((child: THREE.Object3D) => {
-    const mesh = child as THREE.Mesh;
-    if (mesh.isMesh) mesh.geometry.dispose();
+  disposeEnemyModel(av.body);
+  av.knife.traverse((child) => {
+    if (child instanceof THREE.Mesh) child.geometry.dispose();
   });
-  const sprite = av.tag.material as THREE.SpriteMaterial;
-  sprite.map?.dispose();
-  for (const m of av.disposables) m.dispose();
+  av.tag.material.map?.dispose();
+  av.tag.material.dispose();
 }
 
 export function ensureAvatar(info: RosterEntry): Avatar {
@@ -218,10 +225,21 @@ export function setAvatarDead(id: string, dead: boolean): void {
   if (!av) return;
   av.dead = dead;
   av.group.visible = !dead && av.hasPose;
-  if (dead) av.buffer.length = 0;
+  if (dead) {
+    av.buffer.length = 0;
+    av.hitFlash = 0;
+    setEnemyHitFlash(av.body, 0);
+  }
 }
 
-export function teleportAvatar(id: string, x: number, y: number, z: number, yaw: number): void {
+export function teleportAvatar(
+  id: string,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  weapon: WeaponKey = 'pistol',
+): void {
   const av = avatars.get(id);
   if (!av) return;
   av.dead = false;
@@ -230,17 +248,29 @@ export function teleportAvatar(id: string, x: number, y: number, z: number, yaw:
   av.group.position.set(x, y, z);
   av.group.rotation.y = yaw + Math.PI;
   av.speed = 0;
+  av.lastWeapon = weapon;
+  av.knifeSwing = 0;
+  av.firingHand = undefined;
   av.group.visible = true;
 }
 
-export function avatarShot(id: string): void {
+export function avatarShot(id: string, weapon: string, hand?: FiringHand): void {
   const av = avatars.get(id);
   if (!av || av.dead || !av.group.visible) return;
+  if (weapon === 'knife') {
+    av.knifeSwing = 0.3;
+    if (av.group.position.distanceTo(camera.position) < 12) WEAPONS.knife.sound();
+    return;
+  }
   triggerShotFx(av.body);
+  if (weapon === 'elites') av.firingHand = hand ?? (av.firingHand === 'right' ? 'left' : 'right');
   const u = av.body.userData as EnemyUserData;
   u.flashT = FLASH_TIME;
   u.recoilT = RECOIL_TIME;
-  if (av.group.position.distanceTo(camera.position) < 45) sounds.enemyShot();
+  if (av.group.position.distanceTo(camera.position) < 45) {
+    if (isWeaponKey(weapon)) WEAPONS[weapon].sound();
+    else sounds.enemyShot();
+  }
 }
 
 export function avatarDamaged(id: string): void {
@@ -250,6 +280,11 @@ export function avatarDamaged(id: string): void {
 
 export function getAvatarPosition(id: string): THREE.Vector3 | undefined {
   return avatars.get(id)?.group.position;
+}
+
+export function getAvatarWeapon(id: string): WeaponKey | null {
+  const weapon = avatars.get(id)?.lastWeapon;
+  return weapon && isWeaponKey(weapon) ? weapon : null;
 }
 
 // Live avatars for the minimap (position group, team, alive/visible).
@@ -286,8 +321,9 @@ export function getAvatarHitMeshes(): THREE.Mesh[] {
   const out: THREE.Mesh[] = [];
   for (const av of avatars.values()) {
     if (av.dead || !av.group.visible) continue;
-    av.group.traverse((child: THREE.Object3D) => {
-      if ((child as THREE.Mesh).isMesh) out.push(child as THREE.Mesh);
+    av.group.traverseVisible((child: THREE.Object3D) => {
+      if ((child as THREE.Mesh).isMesh && child.userData.playerId === av.id)
+        out.push(child as THREE.Mesh);
     });
   }
   return out;
@@ -373,11 +409,21 @@ export function updateAvatars(dt: number): void {
     body.rotation.x = av.proneBlend * 1.42 + av.slideBlend * 0.22;
     av.tag.position.y = 2.25 - lowPose * 0.55 - av.proneBlend * 0.95;
     const u = body.userData as EnemyUserData;
+    const unarmed = av.lastWeapon === 'unarmed';
+    const holdingKnife = av.lastWeapon === 'knife';
+    u.gun.visible = !unarmed && !holdingKnife;
+    if (!holdingKnife && isWeaponKey(av.lastWeapon) && av.lastWeapon !== 'knife') {
+      displayHeldFirearm(u.gun, av.lastWeapon);
+      if (av.lastWeapon === 'elites' && u.flashT > 0 && av.firingHand) {
+        selectWorldPistolMuzzle(u.gun, av.firingHand);
+      }
+    }
+    av.knife.visible = holdingKnife;
     u.sinceShot += dt;
     u.recoilT -= dt;
     u.flashT -= dt;
     // shouldered rifle unless sprinting (low ready)
-    const aimTarget = av.sprinting || pose?.sliding ? 0 : 1;
+    const aimTarget = unarmed || holdingKnife || av.sprinting || pose?.sliding ? 0 : 1;
     u.aimBlend += (aimTarget - u.aimBlend) * (1 - Math.exp(-dt * 8));
 
     const dist = g.position.distanceTo(camera.position);
@@ -391,7 +437,9 @@ export function updateAvatars(dt: number): void {
         AIM_DISTANCE * Math.sin(pitch),
       AIM_DISTANCE * Math.cos(pitch),
     );
-    poseUpper(body, dt, aim);
+    const knifeReach = holdingKnife ? Math.sin((av.knifeSwing / 0.3) * Math.PI) : undefined;
+    poseUpper(body, dt, aim, knifeReach);
+    av.knifeSwing = Math.max(0, av.knifeSwing - dt);
 
     // Squat through the leg joints and lower the pelvis and torso. The slide
     // blends into the same low stance while its body lean fades in separately.
@@ -411,7 +459,7 @@ export function updateAvatars(dt: number): void {
     if (av.hitFlash > 0) {
       av.hitFlash -= dt;
       const intensity = Math.max(0, av.hitFlash / HIT_FLASH_TIME);
-      for (const m of av.materials) m.emissive.setRGB(intensity * 0.5, 0, 0);
+      setEnemyHitFlash(body, intensity);
     }
   }
 }

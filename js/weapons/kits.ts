@@ -1,12 +1,12 @@
-import type { WeaponKey } from './types';
+import type { FirearmKey } from './types';
 
-// Player kits: each one is a loadout of a sidearm (slot 1) and a primary (slot 2).
+// Kit-specific firearms on keys 2 and 3. Every kit also has a knife on key 1.
 export type KitKey = 'assault' | 'recon' | 'engineer';
 
 export interface KitDefinition {
   name: string;
   desc: string;
-  weapons: [WeaponKey, WeaponKey];
+  weapons: [FirearmKey, FirearmKey];
 }
 
 export const KITS: Record<KitKey, KitDefinition> = {

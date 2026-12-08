@@ -1,5 +1,5 @@
 import { sounds } from '../../audio/sounds';
-import type { WeaponDefinition } from '../types';
+import { WEAPON_MAG_SIZE, type WeaponDefinition } from '../types';
 
 // Bolt-action sniper rifle: full-screen scope, 30% hp on arm/leg, 65% on body, 100% on head.
 export const sniper: WeaponDefinition = {
@@ -10,7 +10,7 @@ export const sniper: WeaponDefinition = {
     reloadPose: { dip: 0.25, rotation: 0.6 },
   },
   name: 'AWP',
-  magSize: 5,
+  magSize: WEAPON_MAG_SIZE.sniper,
   fireRate: 1.3,
   damage: 65,
   zoneDamage: { head: 100, torso: 65, arm: 30, leg: 30 },
@@ -21,6 +21,7 @@ export const sniper: WeaponDefinition = {
   adsFov: 20,
   adsEyeDist: 0.3,
   scoped: true,
+  boltAction: true,
   scopeFov: 12,
   scopeSensMul: 0.4,
   adsSpreadMul: 0.01,

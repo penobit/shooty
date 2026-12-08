@@ -1,16 +1,30 @@
 import { player } from '../entities/player';
-import { game } from '../state';
-import { WEAPONS, KITS } from '../weapons/definitions';
-import { switchWeapon, startReload } from './weapon-actions';
+import { game, getEquippedWeapon } from '../state';
+import { WEAPONS } from '../weapons/definitions';
+import { switchWeapon, switchWeaponSlot, startReload } from './weapon-actions';
+import { startWeaponInspect, cancelWeaponInspect } from './weapon-inspect';
+import {
+  getTargetedWeaponDrop,
+  handleSoloWeaponDrop,
+  updateWeaponPickupPrompt,
+} from './weapon-drops';
+import {
+  isLocalDead,
+  isMultiplayerWeaponActionPending,
+  mpInteractWithDroppedWeapon,
+} from './mp-game';
 import { msgEl, showMenu } from '../ui/hud';
 import { useArmor } from './armor';
 import { camera } from '../core/scene';
-import { getAds, HIP_FOV } from './ads';
+import { getAds, HIP_FOV, supportsAds } from './ads';
 import { hideSlideLegs } from '../models/slide-legs';
+import { toggleWeaponHand } from '../models/weapons/viewmodel';
+import { buyMenu } from '../ui/buy-menu';
 
 export interface InputState {
   keys: Record<string, boolean>;
   mouseDown: boolean;
+  secondaryDown: boolean;
   adsHeld: boolean;
   pointerLocked: boolean;
   crouchPressed: boolean;
@@ -21,6 +35,7 @@ export interface InputState {
 export const input: InputState = {
   keys: {},
   mouseDown: false,
+  secondaryDown: false,
   adsHeld: false,
   pointerLocked: false,
   crouchPressed: false,
@@ -50,12 +65,22 @@ document.addEventListener('keyup', (e: KeyboardEvent): void => {
 // mouse event (1 = left, 2 = right), so pressing/releasing one button can never
 // drop the other (e.g. firing with the left button must not cancel a held aim).
 function syncButtons(e: MouseEvent): void {
+  const equipped = getEquippedWeapon();
+  const canAim = supportsAds(equipped);
+  if (
+    e.type === 'mousedown' &&
+    (e.button === 0 || (e.button === 2 && (canAim || equipped === 'knife')))
+  ) {
+    cancelWeaponInspect();
+  }
   input.mouseDown = (e.buttons & 1) !== 0;
   const adsDown = (e.buttons & 2) !== 0;
+  input.secondaryDown = adsDown;
   if (!adsDown) input.adsHeld = false;
   else if (
     input.pointerLocked &&
     !game.gameOver &&
+    canAim &&
     !input.adsHeld &&
     e.type === 'mousedown' &&
     e.button === 2
@@ -82,16 +107,37 @@ document.addEventListener('mousemove', (e: MouseEvent): void => {
 
 // Weapon switching / reload
 document.addEventListener('keydown', (e: KeyboardEvent): void => {
+  if (e.code === 'KeyB') {
+    if (!e.repeat) buyMenu?.toggle();
+    return;
+  }
+  if (!input.pointerLocked || !game.started || game.gameOver || isLocalDead()) return;
+  if (e.code === 'KeyH') {
+    if (!e.repeat) toggleWeaponHand();
+    return;
+  }
+  if (e.code === 'KeyG') {
+    if (!e.repeat) {
+      if (game.mode === 'mp') mpInteractWithDroppedWeapon(getTargetedWeaponDrop()?.id ?? null);
+      else handleSoloWeaponDrop();
+    }
+    return;
+  }
+  if (isMultiplayerWeaponActionPending()) return;
+  if (!e.repeat && e.code === 'KeyF') startWeaponInspect();
   const k = e.key.toLowerCase();
   if (k === 'q') switchWeapon();
-  if (k === '1') switchWeapon(KITS[game.kit].weapons[0]);
-  if (k === '2') switchWeapon(KITS[game.kit].weapons[1]);
+  if (k === '1') switchWeapon('knife');
+  if (k === '2') switchWeaponSlot(0);
+  if (k === '3') switchWeaponSlot(1);
   if (k === '4') useArmor();
+  const equipped = getEquippedWeapon();
   if (
     k === 'r' &&
+    equipped &&
     !game.weapon.reloading &&
     !game.weapon.switching &&
-    game.weapon.ammo < WEAPONS[game.currentWeaponKey].magSize
+    game.weapon.ammo < WEAPONS[equipped].magSize
   ) {
     startReload();
   }
@@ -104,7 +150,10 @@ document.addEventListener('pointerlockchange', (): void => {
   if (input.pointerLocked) msgEl.classList.add('hidden');
   else {
     input.adsHeld = false;
+    input.secondaryDown = false;
+    cancelWeaponInspect();
+    updateWeaponPickupPrompt(false);
     hideSlideLegs();
-    if (!game.gameOver) showMenu();
+    if (!game.gameOver && !buyMenu?.open) showMenu();
   }
 });

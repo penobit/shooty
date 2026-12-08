@@ -12,8 +12,12 @@ import { blocksCharacterMove, type CharacterBody } from '../world/character-coll
 import { endGame } from './game-flow';
 import { killEnemy } from './corpses';
 import { solveArm, lookQuat } from './enemy-rig';
+import { WEAPONS } from '../weapons/definitions';
+import type { FirearmKey } from '../weapons/catalog';
+import { selectWorldPistolMuzzle } from '../models/weapons/firearms';
+import { getDualPistolHand } from '../weapons/inventory';
 
-import { LEG, ARM } from '../models/characters/enemy';
+import { setEnemyHitFlash, LEG, ARM } from '../models/characters/enemy';
 
 // Eye lenses on the goggles (userData.eyes)
 export type EnemyEye = THREE.Mesh<
@@ -27,6 +31,8 @@ export interface EnemyUserData {
   maxHp: number;
   speed: number;
   shootTimer: number;
+  ammo: number;
+  weapon: FirearmKey;
   walkPhase: number;
   walkW: number;
   radius: number;
@@ -91,8 +97,6 @@ interface LegChain {
   off: number;
   stanceZ: number;
 }
-
-type StdMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 
 const PLAYER_HIT_RADIUS = 0.5;
 
@@ -230,7 +234,12 @@ function armIK(
 // Poses the torso, head, rifle and both arms in the torso frame, blending
 // between low ready (b = 0) and shouldered (b = 1).
 // camG is the player's head position in the enemy group frame.
-export function poseUpper(e: THREE.Group, dt: number, camG: THREE.Vector3): void {
+export function poseUpper(
+  e: THREE.Group,
+  dt: number,
+  camG: THREE.Vector3,
+  knifeReach?: number,
+): void {
   const u = e.userData as EnemyUserData;
   const b = u.aimBlend;
   const w = u.walkW;
@@ -301,6 +310,12 @@ export function poseUpper(e: THREE.Group, dt: number, camG: THREE.Vector3): void
   // Grips in the torso frame (the arms IK to these).
   const gR = u.gripR.position.clone().applyQuaternion(gunQ).add(origin);
   const gL = u.gripL.position.clone().applyQuaternion(gunQ).add(origin);
+  if (knifeReach !== undefined) {
+    gR.addScaledVector(f, 0.17 * knifeReach);
+    gR.y += 0.09 * knifeReach;
+    gL.addScaledVector(f, -0.13);
+    gL.y -= 0.04;
+  }
 
   armIK(u.armR, u.elbowR, u.handR, gR, POLE_LOW_R.clone().lerp(POLE_AIM_R, b), gunQ);
   armIK(u.armL, u.elbowL, u.handL, gL, POLE_LOW_L.clone().lerp(POLE_AIM_L, b), gunQ);
@@ -340,6 +355,12 @@ export function hasClearShot(enemy: THREE.Group): boolean {
 // Hitscan: the shot resolves immediately. Walls block it; otherwise it hits
 // when the (slightly spread) line passes close enough to the player.
 export function enemyShoot(enemy: THREE.Group): void {
+  const u = enemy.userData as EnemyUserData;
+  // Bots reload between their normal shots, so their combat cadence stays the same.
+  const weapon = WEAPONS[u.weapon];
+  if (u.ammo === 0) u.ammo = weapon.magSize;
+  if (u.weapon === 'elites') selectWorldPistolMuzzle(u.gun, getDualPistolHand(u.ammo));
+  u.ammo--;
   triggerShotFx(enemy);
 
   const from = enemy.position.clone();
@@ -349,7 +370,7 @@ export function enemyShoot(enemy: THREE.Group): void {
   const dist = toEye.length();
 
   const dir = toEye.clone().normalize();
-  const spread = 0.08;
+  const spread = 0.055 + weapon.hipSpread * 0.35;
   dir.x += (Math.random() - 0.5) * spread;
   dir.y += (Math.random() - 0.5) * spread;
   dir.z += (Math.random() - 0.5) * spread;
@@ -359,12 +380,15 @@ export function enemyShoot(enemy: THREE.Group): void {
   raycaster.far = dist;
   const wallHits = raycaster.intersectObjects(mapColliders, false);
   const blocked = wallHits.length > 0 && wallHits[0]!.distance < dist - 0.5;
-  sounds.enemyShot();
+  weapon.sound();
   if (blocked) return;
 
   const along = eye.clone().sub(from).dot(dir);
   const missDist = eye.clone().sub(from).sub(dir.clone().multiplyScalar(along)).length();
-  if (along > 0 && missDist < PLAYER_HIT_RADIUS) damagePlayer(10, enemy.position);
+  if (along > 0 && missDist < PLAYER_HIT_RADIUS) {
+    const damage = Math.max(5, Math.min(20, weapon.damage * (weapon.pellets ? 0.85 : 0.44)));
+    damagePlayer(Math.round(damage), enemy.position);
+  }
 }
 
 // ---- perception ----
@@ -624,11 +648,7 @@ export function updateEnemies(dt: number): void {
     if (u.hitFlash > 0) {
       u.hitFlash -= dt;
       const intensity = Math.max(0, u.hitFlash / 0.1);
-      e.traverse((child: THREE.Object3D) => {
-        if ((child as THREE.Mesh).isMesh && (child as StdMesh).material.emissive) {
-          (child as StdMesh).material.emissive.setRGB(intensity * 0.5, 0, 0);
-        }
-      });
+      setEnemyHitFlash(e, intensity);
     }
 
     if (u.hp <= 0) {

@@ -13,7 +13,7 @@ const REST = new THREE.Vector3(
 const SIGHT_Y = 0.1;
 
 /** Build a compact MP5-style submachine gun viewmodel. */
-export function buildMP5(): THREE.Group {
+export function buildMP5(viewmodel = true): THREE.Group {
   const M = getWeaponMaterials();
   const g = new THREE.Group();
 
@@ -80,6 +80,8 @@ export function buildMP5(): THREE.Group {
   g.add(at(rbox(0.055, 0.09, 0.23, M.polymer, 0.018), 0, -0.015, 0.22));
   g.add(at(rbox(0.06, 0.11, 0.025, M.rubber, 0.009, 2), 0, -0.015, 0.34));
 
+  if (!viewmodel) return g;
+
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.005, -0.98);
   g.add(muzzle);
@@ -98,9 +100,6 @@ export function buildMP5(): THREE.Group {
     rightRot: -0.3,
     leftPos: new THREE.Vector3(-0.08, -0.005, -0.47),
     leftRot: 0,
-    leftWrap: 'tube',
-    tubeCenter: new THREE.Vector3(0.08, 0, 0),
-    tubeRadius: 0.045,
   });
 
   g.userData.flash = flash;

@@ -1,7 +1,8 @@
 // Run: bun js/net/host.test.ts
 import { Host } from './host';
 import type { HostConn } from './host';
-import type { HostMsg } from './protocol';
+import type { HostMsg, PoseState } from './protocol';
+import { BUY_WINDOW_MS } from '../weapons/inventory';
 
 function conn(id: string): HostConn & { log: HostMsg[] } {
   const log: HostMsg[] = [];
@@ -58,3 +59,158 @@ ok(h.hpOf(host) === 0 || h.hpOf(host) === 0, 'clamped to 120 kills');
 h.hit(host, 'a', 50);
 ok(h.lobby.scores[team(host)] === 0, 'dead shooter cannot score');
 h.stop();
+
+const weaponsHost = new Host(
+  host,
+  'host',
+  { name: 'weapon test', maxScore: 5, maxPlayers: 3, map: 'foundry' },
+  { manualPoseFlush: true },
+);
+const victim = conn('victim');
+const rival = conn('rival');
+for (const peer of [victim, rival]) {
+  weaponsHost.addConn(peer);
+  weaponsHost.handleMessage(peer.id, { t: 'join', name: peer.id });
+}
+const hostLog: HostMsg[] = [];
+weaponsHost.events.on('weaponAction', (m) => hostLog.push(m));
+weaponsHost.startMatch();
+
+const playerPose: PoseState = {
+  x: 0,
+  y: 0,
+  z: 0,
+  yaw: 0,
+  pitch: -Math.PI / 3,
+  moving: false,
+  sprinting: false,
+  crouched: false,
+  prone: false,
+  sliding: false,
+  weapon: 'ar',
+};
+weaponsHost.pose(host, playerPose, { revision: 0, kit: 'assault', ammo: [9, 18] });
+weaponsHost.handleMessage(victim.id, {
+  t: 'pose',
+  s: { ...playerPose, z: -1, weapon: 'mp5' },
+  weapons: { revision: 0, kit: 'engineer', ammo: [4, 7] },
+});
+weaponsHost.handleMessage(rival.id, {
+  t: 'pose',
+  s: { ...playerPose, weapon: 'sniper' },
+  weapons: { revision: 0, kit: 'recon', ammo: [7, 3] },
+});
+weaponsHost.hit(host, victim.id, 100);
+const deathDrop = victim.log.filter((m) => m.t === 'weaponDrops').at(-1)?.drops[0];
+ok(
+  deathDrop?.weapon === 'mp5' && deathDrop.ammo === 7,
+  'death after first pose drops equipped gun and its ammo',
+);
+
+if (deathDrop) {
+  weaponsHost.weaponAction(host, 0, { targetId: deathDrop.id, automatic: false });
+  weaponsHost.handleMessage(rival.id, {
+    t: 'weaponAction',
+    revision: 0,
+    targetId: deathDrop.id,
+    automatic: false,
+  });
+  const pickup = hostLog.filter((m) => m.t === 'weaponAction').at(-1);
+  const rejected = rival.log.filter((m) => m.t === 'weaponAction').at(-1);
+  const replaced = rival.log.filter((m) => m.t === 'weaponDrops').at(-1)?.drops[0];
+  ok(
+    pickup?.change?.pickedUp?.ammo === 7 && pickup.change.equipped === 'mp5',
+    'winner equips the dropped gun',
+  );
+  ok(
+    replaced?.weapon === 'ar' && replaced.ammo === 18,
+    'swap drops the previous slot weapon with original ammo',
+  );
+  ok(rejected?.change === null, 'second client cannot claim the consumed drop');
+
+  weaponsHost.pose(host, playerPose, { revision: 0, kit: 'assault', ammo: [9, 18] });
+  weaponsHost.flushPoses();
+  const relayed = rival.log.filter((m) => m.t === 'poses').at(-1)?.poses[host];
+  ok(relayed?.weapon === 'mp5', 'late pose cannot restore the swapped-out gun on remote clients');
+  weaponsHost.weaponAction(host, 0, { targetId: null, automatic: false });
+  ok(
+    hostLog.filter((m) => m.t === 'weaponAction').at(-1)?.change === null,
+    'stale revision cannot drop the newly acquired gun',
+  );
+  weaponsHost.weaponAction(host, 1, { targetId: null, automatic: false });
+  ok(
+    hostLog.filter((m) => m.t === 'weaponAction').at(-1)?.change?.equipped === 'pistol',
+    'dropping equips the remaining sidearm',
+  );
+
+  if (replaced) {
+    weaponsHost.weaponAction(host, 2, { targetId: replaced.id, automatic: true });
+    ok(
+      hostLog.filter((m) => m.t === 'weaponAction').at(-1)?.change === null,
+      'walkover requires proximity',
+    );
+    weaponsHost.pose(
+      host,
+      { ...playerPose, z: replaced.z, weapon: 'pistol' },
+      {
+        revision: 2,
+        kit: 'assault',
+        ammo: [9, 0],
+      },
+    );
+    weaponsHost.weaponAction(host, 2, { targetId: replaced.id, automatic: true });
+    ok(
+      hostLog.filter((m) => m.t === 'weaponAction').at(-1)?.change?.pickedUp?.ammo === 18,
+      'empty slot receives nearby weapon and its ammo',
+    );
+    weaponsHost.weaponAction(host, 3, { targetId: null, automatic: false });
+    weaponsHost.weaponAction(host, 4, { targetId: null, automatic: false });
+    ok(
+      hostLog.filter((m) => m.t === 'weaponAction').at(-1)?.change?.equipped === 'knife',
+      'dropping both firearms equips the permanent knife',
+    );
+    weaponsHost.weaponAction(host, 5, { targetId: null, automatic: false });
+    ok(
+      hostLog.filter((m) => m.t === 'weaponAction').at(-1)?.change === null,
+      'knife cannot be dropped',
+    );
+  }
+}
+weaponsHost.stop();
+
+let openingClock = 1000;
+const buyHost = new Host(
+  host,
+  'host',
+  { name: 'buy window', maxScore: 5, maxPlayers: 3, map: 'foundry' },
+  { now: () => openingClock, manualPoseFlush: true, spawnLoadout: () => ['glock', 'famas'] },
+);
+const buyer = conn('buyer');
+buyHost.addConn(buyer);
+buyHost.handleMessage(buyer.id, { t: 'join', name: buyer.id });
+buyHost.startMatch();
+buyHost.handleMessage(buyer.id, {
+  t: 'pose',
+  s: { ...playerPose, weapon: 'famas' },
+  weapons: { revision: 0, kit: 'assault', ammo: [20, 25] },
+});
+buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 0, purchase: 'usp' });
+let purchase = buyer.log.filter((m) => m.t === 'weaponAction').at(-1);
+ok(
+  purchase?.change?.slots[0] === 'usp' && purchase.change.slots[1] === 'famas',
+  'opening buy replaces only the selected slot',
+);
+buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 1, purchase: 'p90' });
+purchase = buyer.log.filter((m) => m.t === 'weaponAction').at(-1);
+ok(
+  purchase?.change?.slots[0] === 'usp' && purchase.change.pickedUp?.ammo === 50,
+  'buying a primary preserves the new sidearm',
+);
+openingClock += BUY_WINDOW_MS;
+buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 2, purchase: 'm249' });
+purchase = buyer.log.filter((m) => m.t === 'weaponAction').at(-1);
+ok(
+  purchase?.change === null && purchase.revision === 2,
+  'host rejects purchases after the first buy window',
+);
+buyHost.stop();

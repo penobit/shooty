@@ -6,7 +6,7 @@ import { blocksWorldMove, getGroundHeight } from '../world/collision';
 import { getMapHalf } from '../world/map';
 import { sounds } from '../audio/sounds';
 import { updateRecoil, getRecoilKick, getViewAngles } from './recoil';
-import { game } from '../state';
+import { game, getEquippedWeapon } from '../state';
 import { getWeaponSprintMultiplier, WEAPONS } from '../weapons/definitions';
 import { updateAds, lerp, HIP_FOV } from './ads';
 import { isUsingArmor } from './armor';
@@ -105,7 +105,8 @@ export function updatePlayer(dt: number): PlayerUpdateResult {
   // Keep the feet at the same world height while the eye moves with the stance.
   player.pos.y += player.stanceHeight - previousHeight;
   const stanceSpeed = player.stance === 'prone' ? 0.42 : player.stance === 'crouching' ? 0.68 : 1;
-  const sprintSpeed = player.sprintSpeed * getWeaponSprintMultiplier(weapon.weight);
+  const sprintSpeed =
+    player.sprintSpeed * getWeaponSprintMultiplier(getEquippedWeapon() ? weapon.weight : 0);
   const speed = player.sliding
     ? sprintSpeed
     : (sprinting ? sprintSpeed : player.walkSpeed * stanceSpeed) * lerp(1, weapon.adsMoveMul, adsT);

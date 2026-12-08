@@ -2,14 +2,19 @@ import * as THREE from 'three';
 import { scene, camera } from '../core/scene';
 import { collidesWithWall, getGroundHeight } from '../world/collision';
 import type { EnemyUserData } from './enemy-ai';
+import { dropSoloDeathWeapon } from './weapon-drops';
+import {
+  disposeEnemyModel,
+  getEnemyRenderResources,
+  setEnemyHitFlash,
+} from '../models/characters/enemy';
 
 // Dead enemies turn into a small ragdoll: the body is split into rigid parts
-// (pelvis, torso, head, upper/lower arms, thighs, shins and the rifle) joined by
+// (pelvis, torso, head, upper/lower arms, thighs and shins) joined by
 // ball joints with cone limits. The killing shot's direction and damage push the
-// whole body and kick the part that was hit, so heads snap back, limbs flail and
-// the rifle is thrown away and tumbles. Parts collide with the ground / ramp /
+// whole body and kick the part that was hit. Parts collide with the ground / ramp /
 // platform with friction + bounce, so they slide, roll and settle realistically.
-// After a while the corpse dissolves (fade + sink + ember glow) and is disposed.
+// After a while the corpse fades, sinks and is disposed.
 
 const STEP = 1 / 120; // fixed physics step
 const GRAVITY = 18;
@@ -60,15 +65,15 @@ interface Joint {
 }
 
 interface Corpse {
+  model: THREE.Group;
   bodies: Body[];
   joints: Joint[];
-  gun: Body;
   t: number;
   acc: number;
   rest: number;
   sleptAt: number; // -1 while moving
   sinkApplied: number;
-  mats: THREE.Material[];
+  fading: boolean;
 }
 
 const corpses: Corpse[] = [];
@@ -144,8 +149,14 @@ function applyImpulse(b: Body, J: THREE.Vector3, r: THREE.Vector3): void {
 
 export function killEnemy(enemy: THREE.Group, info?: KillInfo): void {
   const u = enemy.userData as EnemyUserData;
+  if (u.dead) return;
   u.muzzleFlash.visible = false;
+  u.gun.visible = false;
   u.dead = true;
+  u.hitFlash = 0;
+  setEnemyHitFlash(enemy, 0);
+  const { x, y, z } = enemy.position;
+  dropSoloDeathWeapon(u.weapon, u.ammo, x, y, z, enemy.rotation.y);
   for (const eye of u.eyes) eye.material.color.setHex(0x1a0000);
 
   // Shot direction: fall back to "away from the player" for non-bullet deaths.
@@ -213,21 +224,7 @@ export function killEnemy(enemy: THREE.Group, info?: KillInfo): void {
   ];
   const shinL = makeBody(u.kneeL, 3.5, V(0, -0.21, 0), shinPts(ankleL), 0.55);
   const shinR = makeBody(u.kneeR, 3.5, V(0, -0.21, 0), shinPts(ankleR), 0.55);
-  const gun = makeBody(
-    u.gun,
-    3.5,
-    V(0, 0, 0.1),
-    [
-      [0, 0, 0.5, 0.03],
-      [0, 0, -0.34, 0.04],
-      [0, -0.17, 0.05, 0.03],
-      [0, 0.1, 0.02, 0.03],
-    ],
-    0.9,
-  );
-
-  const bodies = [hips, torso, head, armL, armR, foreL, foreR, legL, legR, shinL, shinR, gun];
-  const ragdoll = bodies.filter((b) => b !== gun);
+  const bodies = [hips, torso, head, armL, armR, foreL, foreR, legL, legR, shinL, shinR];
 
   // Cone axes: limbs hang along -Y. Knees bend backwards, elbows forwards.
   const DOWN = V(0, -1, 0);
@@ -251,7 +248,7 @@ export function killEnemy(enemy: THREE.Group, info?: KillInfo): void {
   push.y = Math.max(0, push.y) * 0.5;
   push.normalize();
   const tip = new THREE.Vector3().crossVectors(UP, push); // axis that tips the body along the shot
-  for (const b of ragdoll) {
+  for (const b of bodies) {
     b.v.copy(push).multiplyScalar(speed * 0.5);
     b.v.y += speed * 0.12;
     b.w
@@ -262,44 +259,27 @@ export function killEnemy(enemy: THREE.Group, info?: KillInfo): void {
   head.w.addScaledVector(tip, 1 + speed * 0.2);
 
   // The part that was hit takes the brunt of it: a kick at the hit point makes it spin.
-  const hitBody = ownerBody(ragdoll, info?.object) ?? torso;
+  const hitBody = ownerBody(bodies, info?.object) ?? torso;
   const hitPoint = info?.point ?? hitBody.x;
   const J = push.clone().multiplyScalar(hitBody.m * speed * 1.1);
   applyImpulse(hitBody, J, t4.copy(hitPoint).sub(hitBody.x));
-
-  // The rifle flies out of the hands: thrown ahead/sideways with a hard spin.
-  gun.v.copy(torso.v).addScaledVector(push, speed * 0.5);
-  gun.v.x += (Math.random() - 0.5) * 3;
-  gun.v.z += (Math.random() - 0.5) * 3;
-  gun.v.y += 2 + Math.random() * 1.5;
-  gun.w.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(18);
 
   for (const b of bodies) {
     b.w.clampLength(0, 25);
     b.v.clampLength(0, 14);
   }
 
-  const mats = new Set<THREE.Material>();
-  for (const b of bodies) {
-    b.obj.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-      if (!m) return;
-      for (const mat of Array.isArray(m) ? m : [m]) mats.add(mat);
-    });
-  }
-  for (const m of mats) m.transparent = true;
-
   scene.remove(enemy); // everything of interest now lives directly in the scene
   corpses.push({
+    model: enemy,
     bodies,
     joints,
-    gun,
     t: 0,
     acc: 0,
     rest: 0,
     sleptAt: -1,
     sinkApplied: 0,
-    mats: [...mats],
+    fading: false,
   });
   syncCorpse(corpses[corpses.length - 1]!);
 }
@@ -310,14 +290,8 @@ export function clearCorpses(): void {
 }
 
 function removeCorpse(c: Corpse): void {
-  for (const b of c.bodies) {
-    scene.remove(b.obj);
-    b.obj.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) mesh.geometry?.dispose();
-    });
-  }
-  for (const m of c.mats) m.dispose();
+  for (const b of c.bodies) scene.remove(b.obj);
+  disposeEnemyModel(c.model);
 }
 
 // ---- physics ----
@@ -507,11 +481,14 @@ export function updateCorpses(dt: number): void {
     }
 
     if (d > 0) {
-      for (const m of c.mats) {
-        m.opacity = 1 - d;
-        const s = m as THREE.MeshStandardMaterial;
-        if (s.emissive) s.emissive.setRGB(d * 1.2, d * 0.35, 0);
+      for (const material of getEnemyRenderResources(c.model).materials) {
+        if (!c.fading && !material.transparent) {
+          material.transparent = true;
+          material.needsUpdate = true;
+        }
+        material.opacity = 1 - d;
       }
+      c.fading = true;
       const sink = d * 0.25;
       for (const b of c.bodies) b.obj.position.y -= sink - c.sinkApplied;
       c.sinkApplied = sink;

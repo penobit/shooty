@@ -14,7 +14,7 @@ const REST = new THREE.Vector3(
 );
 const SIGHT_Y = 0.1025;
 
-export function buildPistol(): THREE.Group {
+export function buildPistol(viewmodel = true): THREE.Group {
   const M = getWeaponMaterials();
   const g = new THREE.Group();
   const gripRot = -0.25;
@@ -102,6 +102,8 @@ export function buildPistol(): THREE.Group {
   newMag.visible = false;
   g.add(newMag);
 
+  if (!viewmodel) return g;
+
   // ---- muzzle ----
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.0, -0.56);
@@ -122,7 +124,6 @@ export function buildPistol(): THREE.Group {
     rightRot: -0.3,
     leftPos: new THREE.Vector3(-0.04, -0.11, 0.02),
     leftRot: -0.3,
-    leftWrap: 'front',
   });
 
   g.userData.flash = flash;

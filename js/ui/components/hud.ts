@@ -13,6 +13,9 @@ class GameHudElement extends HTMLElement {
           <div class="pill" id="armorPill">🛡 <span id="armor">2</span> [4]</div>
         </div>
         <div id="toast"></div>
+        <ol id="opponentRoster" aria-label="Living opponents" hidden></ol>
+        <div id="buyHint" hidden></div>
+        <div id="weaponPickupPrompt" hidden></div>
         <div id="weaponName">PISTOL</div>
         <div id="ammoDisplay"><span id="ammo">12</span><span class="reserve">/ <span id="reserve">∞</span></span></div>
         <div id="jumpIndicator">SPACE jump · SHIFT sprint</div>

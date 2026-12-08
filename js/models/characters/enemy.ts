@@ -61,9 +61,43 @@ const FLASH_SIDE_GEO = new THREE.PlaneGeometry(0.22, 0.07);
 // Flash planes are visual only: they must never be picked by shooting.js.
 const noRaycast = (): void => {};
 
+interface EnemyRenderResources {
+  materials: THREE.Material[];
+  hitMaterials: THREE.MeshStandardMaterial[];
+  geometries: Set<THREE.BufferGeometry>;
+}
+
+// Attachments can borrow shared weapon assets. Track only what this rig creates.
+const renderResources = new WeakMap<THREE.Group, EnemyRenderResources>();
+
+export function getEnemyRenderResources(model: THREE.Group): EnemyRenderResources {
+  return renderResources.get(model)!;
+}
+
+export function setEnemyHitFlash(model: THREE.Group, intensity: number): void {
+  for (const material of getEnemyRenderResources(model).hitMaterials) {
+    material.emissive.setRGB(intensity * 0.5, 0, 0);
+  }
+}
+
+export function disposeEnemyModel(model: THREE.Group): void {
+  const resources = renderResources.get(model);
+  if (!resources) return;
+  for (const geometry of resources.geometries) geometry.dispose();
+  for (const material of resources.materials) material.dispose();
+  renderResources.delete(model);
+}
+
 export function buildEnemyModel(): THREE.Group {
   const group = new THREE.Group();
   const m = createEnemyMaterials();
+  const materials = Object.values(m);
+  const hitMaterials = materials.filter(
+    (material): material is THREE.MeshStandardMaterial =>
+      material instanceof THREE.MeshStandardMaterial,
+  );
+  const geometries = new Set<THREE.BufferGeometry>();
+  renderResources.set(group, { materials, hitMaterials, geometries });
 
   // Adds a mesh to a parent, tagging its hit zone.
   const add = <T extends THREE.Object3D>(
@@ -74,6 +108,13 @@ export function buildEnemyModel(): THREE.Group {
   ): T => {
     mesh.userData.zone = zone;
     mesh.castShadow = shadow;
+    if (
+      mesh instanceof THREE.Mesh &&
+      mesh.geometry !== FLASH_FRONT_GEO &&
+      mesh.geometry !== FLASH_SIDE_GEO
+    ) {
+      geometries.add(mesh.geometry);
+    }
     parent.add(mesh);
     return mesh;
   };

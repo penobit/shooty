@@ -1,7 +1,8 @@
 import { input } from './input';
-import { game } from '../state';
+import { game, getEquippedWeapon } from '../state';
 import { isUsingArmor } from './armor';
-import { WEAPONS } from '../weapons/definitions';
+import { WEAPONS, type WeaponKey } from '../weapons/definitions';
+import { getWeaponSlot } from '../weapons/inventory';
 
 // Aim-down-sights blend: 0 = hip, 1 = fully aimed.
 let adsT = 0;
@@ -12,8 +13,17 @@ export function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+export function supportsAds(weapon: WeaponKey | null): boolean {
+  return weapon !== null && weapon !== 'knife' && getWeaponSlot(weapon) === 1;
+}
+
 // Smooths adsT towards the held state. Aiming is cancelled while reloading or switching.
 export function updateAds(dt: number): number {
+  if (!supportsAds(getEquippedWeapon())) {
+    input.adsHeld = false;
+    adsT = 0;
+    return adsT;
+  }
   if (
     !game.started ||
     game.gameOver ||

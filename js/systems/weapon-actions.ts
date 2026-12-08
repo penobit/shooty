@@ -1,50 +1,117 @@
 import { sounds } from '../audio/sounds';
-import { game } from '../state';
+import { createMagAmmo, createWeaponState, game, getEquippedWeapon } from '../state';
 import { WEAPONS, KITS } from '../weapons/definitions';
 import type { WeaponKey } from '../weapons/definitions';
+import {
+  BUY_WINDOW_MS,
+  getWeaponSlot,
+  type DroppedWeapon,
+  type FirearmLoadout,
+  type WeaponSlot,
+  type WeaponSlots,
+} from '../weapons/inventory';
+import type { FirearmKey } from '../weapons/catalog';
 import { updateHUD } from '../ui/hud';
+import {
+  finishWeaponHandSwitch,
+  gunGroup,
+  setActiveWeaponModel,
+} from '../models/weapons/viewmodel';
 import { isUsingArmor, cancelArmorUse } from './armor';
+import { cancelWeaponInspect } from './weapon-inspect';
+import { input } from './input';
 
 export const SWITCH_TIME = 1.1;
 export const SWITCH_SWAP_TIME = 0.4;
 export const SWITCH_SHOW_TIME = 0.8;
 
+let buyUntil = 0;
+
+export function beginBuyWindow(): void {
+  buyUntil = performance.now() + BUY_WINDOW_MS;
+}
+
+export function getBuySeconds(): number {
+  return game.started && !game.gameOver
+    ? Math.max(0, Math.ceil((buyUntil - performance.now()) / 1000))
+    : 0;
+}
+
+export function buySoloWeapon(weapon: FirearmKey): boolean {
+  if (game.mode !== 'solo' || getBuySeconds() === 0) return false;
+  const slots: WeaponSlots = [...game.weaponSlots];
+  slots[getWeaponSlot(weapon)] = weapon;
+  applyWeaponInventory(slots, weapon, { weapon, ammo: WEAPONS[weapon].magSize });
+  return true;
+}
+
 export function switchWeapon(key?: WeaponKey): void {
-  if (game.gameOver) return;
-
-  // switching during armor use cancels the action (no armor consumed) and always draws the weapon
-  const cancelledArmor = isUsingArmor();
-  if (cancelledArmor) cancelArmorUse();
-  else if (game.weapon.switching) return;
-
-  const loadout = KITS[game.kit].weapons;
-  let target: WeaponKey | undefined = key;
-  if (!target) {
-    // with no key, an armor cancel re-draws the current weapon
-    target = cancelledArmor
-      ? game.currentWeaponKey
-      : game.currentWeaponKey === loadout[0]
-        ? loadout[1]
-        : loadout[0];
+  if (game.gameOver || game.weapon.switching) return;
+  const active = getEquippedWeapon();
+  const usingArmor = isUsingArmor();
+  const cycle: (WeaponKey | null)[] = [game.weaponSlots[1], game.weaponSlots[0], 'knife'];
+  const owned = cycle.filter((weapon) => weapon !== null);
+  const next = active ? (owned.indexOf(active) + 1) % owned.length : 0;
+  const target = key ?? (usingArmor ? active : owned[next]);
+  if (!target || (target !== 'knife' && !game.weaponSlots.includes(target))) return;
+  if (target === active) {
+    if (usingArmor) {
+      cancelArmorUse();
+      cancelWeaponInspect();
+      animateDraw();
+    }
+    return;
   }
-  // only the weapons of the chosen kit can be equipped
-  if (!loadout.includes(target)) return;
-  if (target === game.currentWeaponKey && !cancelledArmor) return;
+  applyWeaponInventory(game.weaponSlots, target);
+}
 
-  if (target !== game.currentWeaponKey) {
-    // switching interrupts a reload and cancels a pending auto-reload,
-    // so an empty mag stays empty until the player reloads it again
-    game.weapon.reloading = false;
-    game.weapon.reloadTimer = 0;
-    game.weapon.reloadOnRelease = false;
-    game.weapon.reloadBolt = true;
-    // save the current mag and restore the target weapon's mag
-    game.magAmmo[game.currentWeaponKey] = game.weapon.ammo;
-    game.currentWeaponKey = target;
-    game.weapon.ammo = game.magAmmo[target];
-    game.weapon.reserve = Infinity;
+export function switchWeaponSlot(slot: WeaponSlot): void {
+  const key = game.weaponSlots[slot];
+  if (key) switchWeapon(key);
+}
+
+export function resetWeaponLoadout(loadout: FirearmLoadout = KITS[game.kit].weapons): void {
+  cancelWeaponInspect();
+  finishWeaponHandSwitch();
+  game.weaponSlots = [...loadout];
+  game.currentWeaponKey = loadout[1];
+  game.magAmmo = createMagAmmo();
+  Object.assign(game.weapon, createWeaponState(game.currentWeaponKey));
+  setActiveWeaponModel(game.currentWeaponKey);
+  gunGroup.visible = true;
+}
+
+export function applyWeaponInventory(
+  slots: WeaponSlots,
+  equipped: WeaponKey | null,
+  pickup?: Pick<DroppedWeapon, 'weapon' | 'ammo'>,
+): void {
+  const previous = getEquippedWeapon();
+  if (previous) game.magAmmo[previous] = game.weapon.ammo;
+  game.weaponSlots = [...slots];
+  if (pickup) game.magAmmo[pickup.weapon] = pickup.ammo;
+  if (equipped === previous && (!pickup || pickup.weapon !== equipped)) return;
+
+  cancelArmorUse();
+  cancelWeaponInspect();
+  const cooldown = game.weapon.shootCooldown;
+  Object.assign(game.weapon, createWeaponState(equipped ?? game.currentWeaponKey));
+  game.weapon.shootCooldown = Math.max(0, cooldown);
+  if (equipped) {
+    game.currentWeaponKey = equipped;
+    game.weapon.ammo = game.magAmmo[equipped];
+    if (!previous) setActiveWeaponModel(equipped);
+    animateDraw();
+  } else {
+    input.adsHeld = false;
+    gunGroup.visible = false;
+    game.weapon.ammo = 0;
+    updateHUD();
   }
+}
 
+function animateDraw(): void {
+  input.adsHeld = false;
   sounds.switchWeapon();
   game.weapon.switching = true;
   game.weapon.switchTimer = SWITCH_TIME;
@@ -54,6 +121,9 @@ export function switchWeapon(key?: WeaponKey): void {
 }
 
 export function startReload(cycleBolt = true): void {
+  const equipped = getEquippedWeapon();
+  if (!equipped || equipped === 'knife') return;
+  cancelWeaponInspect();
   game.weapon.reloadBolt = cycleBolt;
   // no reload while applying armor: the request is kept pending (reloadOnRelease)
   // so the auto-reload path retries it once the action ends

@@ -16,7 +16,6 @@ export interface WeaponMaterials {
   mag: THREE.MeshStandardMaterial;
   dark: THREE.MeshStandardMaterial;
   skin: THREE.MeshStandardMaterial;
-  nail: THREE.MeshStandardMaterial;
   sleeve: THREE.MeshStandardMaterial;
 }
 
@@ -145,7 +144,6 @@ export function getWeaponMaterials(): WeaponMaterials {
       bumpMap: skinBump,
       bumpScale: 0.02,
     }),
-    nail: std({ color: 0xe6bca8, roughness: 0.3, metalness: 0 }),
     sleeve: std({ color: 0x2d3a2c, roughness: 0.9, metalness: 0, bumpMap: fabric, bumpScale: 0.5 }),
   };
   return cache;

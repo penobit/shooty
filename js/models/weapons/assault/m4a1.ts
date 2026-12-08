@@ -18,7 +18,7 @@ const SCOPE_Z = -0.35;
 const SCOPE_HALF = 0.14;
 const EYE_LENS_Z = SCOPE_Z + SCOPE_HALF + 0.05; // rear face of the holo sight
 
-export function buildAR(): THREE.Group {
+export function buildAR(viewmodel = true): THREE.Group {
   const M = getWeaponMaterials();
   const g = new THREE.Group();
 
@@ -122,6 +122,8 @@ export function buildAR(): THREE.Group {
   hider.position.set(0, 0.01, -1.14);
   g.add(hider);
 
+  if (!viewmodel) return g;
+
   // ---- muzzle ----
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.01, -1.185);
@@ -142,9 +144,6 @@ export function buildAR(): THREE.Group {
     rightRot: -0.3,
     leftPos: new THREE.Vector3(-0.08, 0, -0.5),
     leftRot: 0,
-    leftWrap: 'tube',
-    tubeCenter: new THREE.Vector3(0.08, 0, 0), // handguard axis, in left-hand local space
-    tubeRadius: 0.042,
   });
 
   // reticle: thin crosshair with a gap, mil-dots and a glowing red centre dot, drawn on a

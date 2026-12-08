@@ -1,5 +1,5 @@
 import { sounds } from '../../audio/sounds';
-import type { WeaponDefinition } from '../types';
+import { WEAPON_MAG_SIZE, type WeaponDefinition } from '../types';
 
 export const ar: WeaponDefinition = {
   presentation: {
@@ -9,7 +9,7 @@ export const ar: WeaponDefinition = {
     reloadPose: { dip: 0.25, rotation: 0.6 },
   },
   name: 'M4A1',
-  magSize: 35,
+  magSize: WEAPON_MAG_SIZE.ar,
   fireRate: 0.08,
   damage: 25,
   zoneDamage: { head: 50, torso: 20, arm: 10, leg: 10 },

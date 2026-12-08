@@ -1,6 +1,18 @@
 // Shape-checking of everything that arrives from the network. Never trust remote data.
-import type { ClientMsg, HostMsg, LobbyState, PlayerInfo, PoseState, TeamId } from './protocol';
+import type {
+  ClientMsg,
+  HostMsg,
+  LobbyState,
+  PlayerInfo,
+  PoseState,
+  TeamId,
+  WeaponChange,
+  WeaponPose,
+} from './protocol';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions';
+import { KITS, type KitKey } from '../weapons/kits';
+import { WEAPON_MAG_SIZE, type FirearmKey, type WeaponKey } from '../weapons/types';
+import { getWeaponSlot, type DroppedWeapon } from '../weapons/inventory';
 
 const COORD_LIMIT = 10000;
 
@@ -31,6 +43,65 @@ function str(v: unknown, max: number): string | null {
   return typeof v === 'string' && v.length > 0 ? v.slice(0, max) : null;
 }
 
+function nonnegativeInt(v: unknown): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+}
+
+export function isWeaponKey(v: unknown): v is WeaponKey {
+  return typeof v === 'string' && Object.hasOwn(WEAPON_MAG_SIZE, v);
+}
+
+function isFirearmKey(v: unknown): v is FirearmKey {
+  return isWeaponKey(v) && v !== 'knife';
+}
+
+function isKitKey(v: unknown): v is KitKey {
+  return typeof v === 'string' && Object.hasOwn(KITS, v);
+}
+
+function parseWeaponPose(v: unknown): WeaponPose | null {
+  if (!isRecord(v) || !nonnegativeInt(v.revision) || !isKitKey(v.kit) || !Array.isArray(v.ammo))
+    return null;
+  const [sidearm, primary]: unknown[] = v.ammo;
+  return nonnegativeInt(sidearm) && nonnegativeInt(primary)
+    ? { revision: v.revision, kit: v.kit, ammo: [sidearm, primary] }
+    : null;
+}
+
+function parseWeaponAmmo(v: unknown): Pick<DroppedWeapon, 'weapon' | 'ammo'> | null {
+  if (!isRecord(v) || !isFirearmKey(v.weapon) || !nonnegativeInt(v.ammo)) return null;
+  if (v.ammo > WEAPON_MAG_SIZE[v.weapon]) return null;
+  return { weapon: v.weapon, ammo: v.ammo };
+}
+
+function parseWeaponChange(v: unknown): WeaponChange | null {
+  if (!isRecord(v) || !Array.isArray(v.slots)) return null;
+  const [sidearm, primary]: unknown[] = v.slots;
+  if (sidearm !== null && (!isFirearmKey(sidearm) || getWeaponSlot(sidearm) !== 0)) return null;
+  if (primary !== null && (!isFirearmKey(primary) || getWeaponSlot(primary) !== 1)) return null;
+  const equipped = v.equipped;
+  if (
+    equipped !== null &&
+    equipped !== 'knife' &&
+    (!isWeaponKey(equipped) || (equipped !== sidearm && equipped !== primary))
+  )
+    return null;
+  const pickedUp = parseWeaponAmmo(v.pickedUp);
+  if (v.pickedUp !== null && (!pickedUp || pickedUp.weapon !== equipped)) return null;
+  return { slots: [sidearm, primary], equipped, pickedUp };
+}
+
+function parseWeaponDrop(v: unknown): DroppedWeapon | null {
+  const weaponAmmo = parseWeaponAmmo(v);
+  if (!weaponAmmo || !isRecord(v) || !nonnegativeInt(v.id)) return null;
+  const x = num(v.x);
+  const y = num(v.y);
+  const z = num(v.z);
+  const yaw = num(v.yaw, 1e6);
+  if (x === null || y === null || z === null || yaw === null) return null;
+  return { id: v.id, ...weaponAmmo, x, y, z, yaw };
+}
+
 export function parsePose(v: unknown): PoseState | null {
   if (!isRecord(v)) return null;
   const x = num(v.x),
@@ -38,12 +109,14 @@ export function parsePose(v: unknown): PoseState | null {
     z = num(v.z);
   const yaw = num(v.yaw, 1e6),
     pitch = num(v.pitch, 1e6);
+  const eyeHeight = num(v.eyeHeight, 1.65);
   const weapon = str(v.weapon, 32);
   if (x === null || y === null || z === null || yaw === null || pitch === null || weapon === null)
     return null;
   return {
     x,
     y,
+    ...(eyeHeight === null ? {} : { eyeHeight: Math.max(0.4, eyeHeight) }),
     z,
     yaw,
     pitch,
@@ -71,7 +144,21 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     }
     case 'pose': {
       const s = parsePose(raw.s);
-      return s ? { t: 'pose', s } : null;
+      const weapons = parseWeaponPose(raw.weapons);
+      if (!s || (raw.weapons !== undefined && !weapons)) return null;
+      return weapons ? { t: 'pose', s, weapons } : { t: 'pose', s };
+    }
+    case 'weaponAction': {
+      if (!nonnegativeInt(raw.revision)) return null;
+      if (raw.purchase !== undefined)
+        return isFirearmKey(raw.purchase)
+          ? { t: 'weaponAction', revision: raw.revision, purchase: raw.purchase }
+          : null;
+      if (typeof raw.automatic !== 'boolean') return null;
+      const targetId = raw.targetId;
+      if (targetId !== null && !nonnegativeInt(targetId)) return null;
+      if (targetId === null && raw.automatic) return null;
+      return { t: 'weaponAction', revision: raw.revision, targetId, automatic: raw.automatic };
     }
     case 'shot': {
       const weapon = str(raw.weapon, 32);
@@ -81,6 +168,7 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const dx = num(raw.dx, 1000),
         dy = num(raw.dy, 1000),
         dz = num(raw.dz, 1000);
+      const hand = raw.hand;
       if (
         weapon === null ||
         ox === null ||
@@ -88,10 +176,11 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
         oz === null ||
         dx === null ||
         dy === null ||
-        dz === null
+        dz === null ||
+        (hand !== undefined && (weapon !== 'elites' || (hand !== 'right' && hand !== 'left')))
       )
         return null;
-      return { t: 'shot', weapon, ox, oy, oz, dx, dy, dz };
+      return { t: 'shot', weapon, hand, ox, oy, oz, dx, dy, dz };
     }
     case 'hit': {
       const target = str(raw.target, 64);
@@ -178,6 +267,22 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
       }
       return { t: 'poses', poses };
     }
+    case 'weaponDrops': {
+      if (!Array.isArray(raw.drops) || raw.drops.length > 128) return null;
+      const drops: DroppedWeapon[] = [];
+      for (const rawDrop of raw.drops) {
+        const drop = parseWeaponDrop(rawDrop);
+        if (!drop) return null;
+        drops.push(drop);
+      }
+      return { t: 'weaponDrops', drops };
+    }
+    case 'weaponAction': {
+      if (!nonnegativeInt(raw.revision)) return null;
+      const change = parseWeaponChange(raw.change);
+      if (raw.change !== null && !change) return null;
+      return { t: 'weaponAction', revision: raw.revision, change };
+    }
     case 'shot': {
       const id = str(raw.id, 64);
       const m = parseClientMsg({ ...raw, t: 'shot' });
@@ -186,6 +291,7 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
         t: 'shot',
         id,
         weapon: m.weapon,
+        hand: m.hand,
         ox: m.ox,
         oy: m.oy,
         oz: m.oz,
@@ -216,7 +322,13 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
         z = num(raw.z),
         yaw = num(raw.yaw, 1e6);
       if (id === null || x === null || y === null || z === null || yaw === null) return null;
-      return { t: 'respawn', id, x, y, z, yaw };
+      const weaponRevision = nonnegativeInt(raw.weaponRevision) ? raw.weaponRevision : 0;
+      if (raw.loadout === undefined) return { t: 'respawn', id, x, y, z, yaw, weaponRevision };
+      if (!Array.isArray(raw.loadout)) return null;
+      const [sidearm, primary]: unknown[] = raw.loadout;
+      if (!isFirearmKey(sidearm) || getWeaponSlot(sidearm) !== 0) return null;
+      if (!isFirearmKey(primary) || getWeaponSlot(primary) !== 1) return null;
+      return { t: 'respawn', id, x, y, z, yaw, weaponRevision, loadout: [sidearm, primary] };
     }
     case 'end': {
       const winner = parseTeam(raw.winner);

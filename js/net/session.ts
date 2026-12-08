@@ -2,12 +2,18 @@
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { Client } from './client';
-import { Host } from './host';
+import { getPoseEyeY, Host } from './host';
 import type { HostConn } from './host';
 import { createPeer, describePeerError, NetError, waitPeerOpen } from './transport';
 import { ROOM_PREFIX } from './protocol';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions';
 import { findRandomSpawn } from '../world/spawn';
+import {
+  getWeaponDropPositionAt,
+  hasWeaponDropLineOfSight,
+  pointsAtWeaponDrop,
+} from '../systems/weapon-drops';
+import { randomFirearmLoadout, WEAPON_INTERACT_RANGE } from '../weapons/inventory';
 import type {
   ClientMsg,
   HostMsg,
@@ -19,6 +25,8 @@ import type {
   Session,
   SessionEvents,
   TeamId,
+  WeaponAction,
+  WeaponPose,
 } from './protocol';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -84,8 +92,11 @@ class HostSession implements Session {
   startMatch(): void {
     this.host.startMatch();
   }
-  sendPose(s: PoseState): void {
-    if (this.playing) this.host.pose(this.myId, s);
+  sendPose(s: PoseState, weapons: WeaponPose): void {
+    if (this.playing) this.host.pose(this.myId, s, weapons);
+  }
+  sendWeaponAction(revision: number, action: WeaponAction): void {
+    if (this.playing) this.host.weaponAction(this.myId, revision, action);
   }
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void {
     if (this.playing) this.host.shot(this.myId, m);
@@ -206,8 +217,11 @@ class ClientSession implements Session {
   startMatch(): void {
     /* host only */
   }
-  sendPose(s: PoseState): void {
-    if (this.playing) this.client.send({ t: 'pose', s });
+  sendPose(s: PoseState, weapons: WeaponPose): void {
+    if (this.playing) this.client.send({ t: 'pose', s, weapons });
+  }
+  sendWeaponAction(revision: number, action: WeaponAction): void {
+    if (this.playing) this.client.send({ t: 'weaponAction', revision, ...action });
   }
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void {
     if (this.playing) this.client.send({ t: 'shot', ...m });
@@ -241,7 +255,31 @@ export async function createRoom(
       if (e instanceof NetError && e.kind === 'unavailable-id') continue;
       throw lastErr;
     }
-    const host = new Host(peer.id, playerName, config, { spawnFinder: findRandomSpawn });
+    const host = new Host(peer.id, playerName, config, {
+      spawnLoadout: randomFirearmLoadout,
+      spawnFinder: findRandomSpawn,
+      placeWeaponDrop: (pose, forward) =>
+        getWeaponDropPositionAt(pose.x, pose.y, pose.z, pose.yaw, forward),
+      isWeaponDropVisible: (pose, drop) =>
+        hasWeaponDropLineOfSight(pose.x, getPoseEyeY(pose), pose.z, drop),
+      isWeaponDropTargeted: (pose, drop) => {
+        const eyeY = getPoseEyeY(pose);
+        const distance = Math.hypot(pose.x - drop.x, eyeY - drop.y, pose.z - drop.z);
+        const horizontal = Math.cos(pose.pitch);
+        return (
+          distance <= WEAPON_INTERACT_RANGE &&
+          pointsAtWeaponDrop(
+            pose.x,
+            eyeY,
+            pose.z,
+            -Math.sin(pose.yaw) * horizontal,
+            Math.sin(pose.pitch),
+            -Math.cos(pose.yaw) * horizontal,
+            drop,
+          )
+        );
+      },
+    });
     return new HostSession(mode, peer, host, code);
   }
   throw lastErr;

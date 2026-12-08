@@ -1,5 +1,5 @@
 import { sounds } from '../../audio/sounds';
-import type { WeaponDefinition } from '../types';
+import { WEAPON_MAG_SIZE, type WeaponDefinition } from '../types';
 
 export const mp5: WeaponDefinition = {
   presentation: {
@@ -9,7 +9,7 @@ export const mp5: WeaponDefinition = {
     reloadPose: { dip: 0.25, rotation: 0.6 },
   },
   name: 'MP5',
-  magSize: 30,
+  magSize: WEAPON_MAG_SIZE.mp5,
   fireRate: 0.035,
   damage: 22,
   zoneDamage: { head: 44, torso: 15, arm: 6, leg: 6 },

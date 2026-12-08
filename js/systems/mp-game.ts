@@ -4,10 +4,10 @@ import { player } from '../entities/player';
 import { clearCorpses } from './corpses';
 import { enemies } from '../entities/enemies';
 import { clearImpacts } from '../entities/impacts';
-import { game, createWeaponState, createMagAmmo } from '../state';
-import { KITS } from '../weapons/definitions';
+import { game, getEquippedWeapon } from '../state';
+import type { FiringHand, WeaponKey } from '../weapons/types';
+import type { FirearmKey } from '../weapons/catalog';
 import { sounds } from '../audio/sounds';
-import { setActiveWeaponModel } from '../models/weapons/viewmodel';
 import { hideSlideLegs } from '../models/slide-legs';
 import {
   updateHUD,
@@ -23,12 +23,20 @@ import { input } from './input';
 import { startDeathCam, updateDeathCam, resetDeathCam } from './death-cam';
 import { resetArmor, cancelArmorUse } from './armor';
 import {
+  applyWeaponInventory,
+  beginBuyWindow,
+  getBuySeconds,
+  resetWeaponLoadout,
+} from './weapon-actions';
+import { clearDroppedWeapons, getNearbyWeaponDrop, syncDroppedWeapons } from './weapon-drops';
+import {
   STATE_HZ,
   RESPAWN_SECONDS,
   TEAM_SPAWNS,
   type PoseState,
   type Session,
   type TeamId,
+  type WeaponAction,
 } from '../net/protocol';
 import {
   syncRoster,
@@ -40,12 +48,14 @@ import {
   avatarShot,
   avatarDamaged,
   getAvatarPosition,
+  getAvatarWeapon,
   getAvatarTeam,
 } from '../net/remote-players';
 
 const EYE = 1.6;
 const SEND_INTERVAL = 1 / STATE_HZ;
 const MOVE_EPS = 0.5; // m/s of horizontal travel that counts as "moving"
+const WEAPON_REQUEST_TIMEOUT = 1500;
 
 let session: Session | null = null;
 let unsubs: (() => void)[] = [];
@@ -58,6 +68,10 @@ let sprintSeen = false;
 let lastX = 0;
 let lastZ = 0;
 let overlay: HTMLElement | null = null;
+let weaponRevision = 0;
+let weaponRequestAt = -Infinity;
+let lastAutoTargetId: number | null = null;
+const aimDirection = new THREE.Vector3();
 
 // ---------------------------------------------------------------- queries used by other systems
 
@@ -69,11 +83,53 @@ export function getMyTeam(): TeamId {
   return myTeam;
 }
 
+export function getMultiplayerOpponents(): { name: string; weapon: WeaponKey | null }[] {
+  return (
+    session?.lobby.players
+      .filter((entry) => entry.alive && entry.team !== myTeam)
+      .map(({ id, name }) => ({ name, weapon: getAvatarWeapon(id) })) ?? []
+  );
+}
+
+export function mpInteractWithDroppedWeapon(targetId: number | null): void {
+  requestWeaponAction({ targetId, automatic: false });
+}
+
+export function mpBuyOpeningWeapon(weapon: FirearmKey): boolean {
+  return getBuySeconds() > 0 && requestWeaponAction({ purchase: weapon });
+}
+
+export function isMultiplayerWeaponActionPending(): boolean {
+  return session !== null && !dead && performance.now() - weaponRequestAt < WEAPON_REQUEST_TIMEOUT;
+}
+
+function requestWeaponAction(action: WeaponAction): boolean {
+  const s = session;
+  const now = performance.now();
+  const buying = 'purchase' in action;
+  if (!s || dead || game.gameOver || (!buying && !input.pointerLocked)) return false;
+  if (isMultiplayerWeaponActionPending()) return false;
+  const equipped = getEquippedWeapon();
+  if (!buying && action.targetId === null && (!equipped || equipped === 'knife')) return false;
+  weaponRequestAt = now;
+  sendLocalPose(s, !buying && action.targetId !== null && !action.automatic);
+  s.sendWeaponAction(weaponRevision, action);
+  return true;
+}
+
 // ---------------------------------------------------------------- shooting hooks (systems/shooting.ts)
 
-export function mpReportShot(weapon: string, origin: THREE.Vector3, dir: THREE.Vector3): void {
-  session?.sendShot({
+export function mpReportShot(
+  weapon: string,
+  origin: THREE.Vector3,
+  dir: THREE.Vector3,
+  hand?: FiringHand,
+): void {
+  if (!session) return;
+  sendLocalPose(session);
+  session.sendShot({
     weapon,
+    ...(hand ? { hand } : {}),
     ox: origin.x,
     oy: origin.y,
     oz: origin.z,
@@ -172,11 +228,34 @@ function placePlayer(x: number, y: number, z: number, yaw: number): void {
   lastZ = z;
 }
 
-function refillWeapons(): void {
-  game.currentWeaponKey = KITS[game.kit].weapons[1];
-  Object.assign(game.weapon, createWeaponState(game.currentWeaponKey));
-  game.magAmmo = createMagAmmo();
-  setActiveWeaponModel(game.currentWeaponKey);
+function sendLocalPose(s: Session, alignToCrosshair = false): void {
+  const equipped = getEquippedWeapon();
+  const ammoFor = (weapon: WeaponKey | null): number =>
+    weapon === null ? 0 : weapon === equipped ? game.weapon.ammo : game.magAmmo[weapon];
+  if (alignToCrosshair) camera.getWorldDirection(aimDirection);
+  s.sendPose(
+    {
+      x: player.pos.x,
+      y: player.pos.y - player.stanceHeight,
+      eyeHeight: player.stanceHeight,
+      z: player.pos.z,
+      yaw: alignToCrosshair ? Math.atan2(-aimDirection.x, -aimDirection.z) : player.yaw,
+      pitch: alignToCrosshair
+        ? Math.asin(THREE.MathUtils.clamp(aimDirection.y, -1, 1))
+        : player.pitch,
+      moving: moveSeen,
+      sprinting: sprintSeen && !player.sliding,
+      crouched: player.stance === 'crouching',
+      prone: player.stance === 'prone',
+      sliding: player.sliding,
+      weapon: equipped ?? 'unarmed',
+    },
+    {
+      revision: weaponRevision,
+      kit: game.kit,
+      ammo: [ammoFor(game.weaponSlots[0]), ammoFor(game.weaponSlots[1])],
+    },
+  );
 }
 
 function setDead(): void {
@@ -185,6 +264,7 @@ function setDead(): void {
   deathAt = performance.now() / 1000;
   player.hp = 0;
   input.mouseDown = false;
+  input.secondaryDown = false;
   input.adsHeld = false;
   cancelArmorUse();
   startDeathCam();
@@ -218,6 +298,7 @@ function freezeWorld(): void {
   hideSlideLegs();
   game.gameOver = true; // update.ts stops the local simulation; suppresses the pause menu
   input.mouseDown = false;
+  input.secondaryDown = false;
   input.adsHeld = false;
   cancelArmorUse();
   document.exitPointerLock();
@@ -235,8 +316,16 @@ function bind(s: Session): void {
       }
       pushPoses(others);
     }),
+    s.on('weaponDrops', syncDroppedWeapons),
+    s.on('weaponAction', (m) => {
+      if (dead || m.revision < weaponRevision) return;
+      weaponRequestAt = -Infinity;
+      weaponRevision = m.revision;
+      if (m.change)
+        applyWeaponInventory(m.change.slots, m.change.equipped, m.change.pickedUp ?? undefined);
+    }),
     s.on('shot', (m) => {
-      if (m.id !== s.myId) avatarShot(m.id);
+      if (m.id !== s.myId) avatarShot(m.id, m.weapon, m.hand);
     }),
     s.on('damage', (m) => {
       if (m.target === s.myId) {
@@ -272,10 +361,15 @@ function bind(s: Session): void {
         resetDeathCam();
         placePlayer(m.x, m.y, m.z, m.yaw);
         player.hp = player.maxHp;
-        refillWeapons();
+        weaponRevision = m.weaponRevision;
+        weaponRequestAt = -Infinity;
+        lastAutoTargetId = null;
+        resetWeaponLoadout(m.loadout);
+        sendLocalPose(s);
         updateHUD();
+        if (!input.pointerLocked) showMenu();
       } else {
-        teleportAvatar(m.id, m.x, m.y, m.z, m.yaw);
+        teleportAvatar(m.id, m.x, m.y, m.z, m.yaw, m.loadout?.[1]);
       }
     }),
     s.on('end', (m) => {
@@ -300,6 +394,7 @@ export function startMultiplayerMatch(s: Session): void {
   game.mode = 'mp';
   game.started = true;
   game.gameOver = false;
+  beginBuyWindow();
 
   // Build the arena the host picked before spawns are resolved.
   applyMap(s.lobby.config.map);
@@ -313,7 +408,7 @@ export function startMultiplayerMatch(s: Session): void {
   game.armor = 2;
   game.score = 0; // my kills
   game.mpScores = [0, 0];
-  refillWeapons();
+  resetWeaponLoadout();
   clearImpacts();
   resetArmor();
   player.hp = player.maxHp;
@@ -323,6 +418,9 @@ export function startMultiplayerMatch(s: Session): void {
   sendAcc = 0;
   moveSeen = false;
   sprintSeen = false;
+  weaponRevision = 0;
+  weaponRequestAt = -Infinity;
+  lastAutoTargetId = null;
 
   const me = s.lobby.players.find((p) => p.id === s.myId);
   myTeam = me ? me.team : 0;
@@ -351,6 +449,7 @@ export function stopMultiplayerMatch(): void {
   for (const off of unsubs) off();
   unsubs = [];
   clearAvatars();
+  clearDroppedWeapons();
   hideDeathOverlay();
   resetDeathCam();
   dead = false;
@@ -399,25 +498,19 @@ export function updateMultiplayer(dt: number, localSprinting: boolean): void {
   lastZ = player.pos.z;
 
   if (dead) showDeathOverlay();
+  else if (input.pointerLocked) {
+    const nearby = getNearbyWeaponDrop();
+    if (!nearby) lastAutoTargetId = null;
+    else if (nearby.id !== lastAutoTargetId) {
+      if (requestWeaponAction({ targetId: nearby.id, automatic: true }))
+        lastAutoTargetId = nearby.id;
+    }
+  }
 
   sendAcc += dt;
   if (sendAcc >= SEND_INTERVAL) {
     sendAcc %= SEND_INTERVAL;
-    if (!dead) {
-      s.sendPose({
-        x: player.pos.x,
-        y: player.pos.y - player.stanceHeight,
-        z: player.pos.z,
-        yaw: player.yaw,
-        pitch: player.pitch,
-        moving: moveSeen,
-        sprinting: sprintSeen && !player.sliding,
-        crouched: player.stance === 'crouching',
-        prone: player.stance === 'prone',
-        sliding: player.sliding,
-        weapon: game.currentWeaponKey,
-      });
-    }
+    if (!dead) sendLocalPose(s);
     moveSeen = false;
     sprintSeen = false;
   }

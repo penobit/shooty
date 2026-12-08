@@ -1,27 +1,67 @@
 import * as THREE from 'three';
 import { scene, camera } from '../../core/scene';
-import { buildPistol } from './pistols/deset-eagle';
-import { buildAR } from './assault/m4a1';
-import { buildSniper } from './snipe/awp';
-import { buildMP5 } from './smg/mp5';
+import { buildFirearmModel, getDualPistols } from './firearms';
+import { buildKnifeViewmodel } from './knife';
 import type { WeaponKey } from '../../weapons/definitions';
 import { WEAPONS } from '../../weapons/definitions';
 
 export const gunGroup = new THREE.Group();
-camera.add(gunGroup);
+// Mirror the entire pose in camera space, including its position and both arms.
+const weaponHand = new THREE.Group();
+weaponHand.add(gunGroup);
+camera.add(weaponHand);
 scene.add(camera);
 
-const pistolModel = buildPistol();
-const arModel = buildAR();
-const sniperModel = buildSniper();
-const mp5Model = buildMP5();
+const HAND_LOWER_TIME = 0.15;
+const HAND_RAISE_TIME = 0.25;
+const HAND_SWITCH_TIME = HAND_LOWER_TIME + HAND_RAISE_TIME;
+let requestedHand = 1;
+let handSwitchTime = 0;
 
-const MODELS: Record<WeaponKey, THREE.Group> = {
-  pistol: pistolModel,
-  ar: arModel,
-  sniper: sniperModel,
-  mp5: mp5Model,
-};
+export function toggleWeaponHand(): void {
+  requestedHand *= -1;
+}
+
+export function updateWeaponHand(dt: number): void {
+  if (handSwitchTime === 0 && weaponHand.scale.x === requestedHand) return;
+
+  const previousTime = handSwitchTime;
+  handSwitchTime += dt;
+  // Change sides at the bottom of the motion, while the model is off screen.
+  if (previousTime < HAND_LOWER_TIME && handSwitchTime >= HAND_LOWER_TIME) {
+    weaponHand.scale.x = requestedHand;
+  }
+  if (handSwitchTime >= HAND_SWITCH_TIME) {
+    handSwitchTime = 0;
+    weaponHand.position.set(0, 0, 0);
+    weaponHand.rotation.set(0, 0, 0);
+    return;
+  }
+
+  const lowering = handSwitchTime < HAND_LOWER_TIME;
+  const progress = lowering
+    ? handSwitchTime / HAND_LOWER_TIME
+    : (HAND_SWITCH_TIME - handSwitchTime) / HAND_RAISE_TIME;
+  const dip = THREE.MathUtils.smoothstep(progress, 0, 1) ** 1.65;
+  const side = weaponHand.scale.x;
+  weaponHand.position.set(side * 0.08 * dip, -0.94 * dip, 0.11 * dip);
+  weaponHand.rotation.set(-0.24 * dip, 0, side * 0.14 * dip);
+}
+
+export function finishWeaponHandSwitch(): void {
+  handSwitchTime = 0;
+  weaponHand.scale.x = requestedHand;
+  weaponHand.position.set(0, 0, 0);
+  weaponHand.rotation.set(0, 0, 0);
+}
+
+const knifeViewmodel = buildKnifeViewmodel();
+
+const models = new Map<WeaponKey, THREE.Group>([['knife', knifeViewmodel.model]]);
+
+export function poseKnifeHands(lowered: number, swing: number): void {
+  knifeViewmodel.poseHands(gunGroup, lowered, swing);
+}
 
 export function getWeaponRestPosition(key: WeaponKey): THREE.Vector3 {
   const { x, y, z } = WEAPONS[key].presentation.restPosition;
@@ -33,8 +73,19 @@ export function getWeaponRestPosition(key: WeaponKey): THREE.Vector3 {
 // userData on the group: flash, muzzle, adsOffset, scope (AR only), scopeEyepiece.
 export function setActiveWeaponModel(key: WeaponKey): void {
   while (gunGroup.children.length) gunGroup.remove(gunGroup.children[0]!);
-  const model = MODELS[key];
+  let model = models.get(key);
+  if (!model) {
+    model = key === 'knife' ? knifeViewmodel.model : buildFirearmModel(key, true);
+    models.set(key, model);
+  }
   gunGroup.add(model);
+  const dual = getDualPistols(model);
+  if (dual) {
+    for (const pistol of Object.values(dual)) {
+      pistol.recoil = 0;
+      pistol.flash.visible = false;
+    }
+  }
   gunGroup.userData.activeModel = model;
   gunGroup.userData.key = key;
   gunGroup.userData.flash = model.userData.flash;
