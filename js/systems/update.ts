@@ -13,6 +13,7 @@ import { updateMultiplayer, isLocalDead } from './mp-game';
 import { updateSoloWeaponDrops, updateWeaponPickupPrompt } from './weapon-drops';
 import { cancelWeaponInspect } from './weapon-inspect';
 import { buyMenu } from '../ui/buy-menu';
+import { updatePings } from './pings';
 
 function updateMp(dt: number): void {
   // network time never pauses: remote avatars and pose sending run even while ESC is held.
@@ -35,6 +36,7 @@ function updateMp(dt: number): void {
 
 export function update(dt: number): void {
   buyMenu?.update();
+  updatePings();
   if (!game.started) return;
   if (game.mode === 'mp') {
     // after the match ended the world is frozen

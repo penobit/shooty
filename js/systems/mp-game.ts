@@ -7,6 +7,7 @@ import { clearImpacts } from '../entities/impacts';
 import { game, getEquippedWeapon } from '../state';
 import type { FiringHand, WeaponKey } from '../weapons/types';
 import type { FirearmKey } from '../weapons/catalog';
+import { canKitBuyWeapon } from '../weapons/kits';
 import { sounds } from '../audio/sounds';
 import { hideSlideLegs } from '../models/slide-legs';
 import {
@@ -50,7 +51,10 @@ import {
   getAvatarPosition,
   getAvatarWeapon,
   getAvatarTeam,
+  setTeammateTagsVisible,
 } from '../net/remote-players';
+import { acceptPing, clearPings } from './pings';
+import type { PingTarget } from '../net/protocol';
 
 const EYE = 1.6;
 const SEND_INTERVAL = 1 / STATE_HZ;
@@ -83,6 +87,10 @@ export function getMyTeam(): TeamId {
   return myTeam;
 }
 
+export function sendMultiplayerPing(target: PingTarget): void {
+  if (session && !dead && !game.gameOver) session.sendPing(target);
+}
+
 export function getMultiplayerOpponents(): { name: string; weapon: WeaponKey | null }[] {
   return (
     session?.lobby.players
@@ -96,7 +104,11 @@ export function mpInteractWithDroppedWeapon(targetId: number | null): void {
 }
 
 export function mpBuyOpeningWeapon(weapon: FirearmKey): boolean {
-  return getBuySeconds() > 0 && requestWeaponAction({ purchase: weapon });
+  return (
+    getBuySeconds() > 0 &&
+    canKitBuyWeapon(game.kit, weapon) &&
+    requestWeaponAction({ purchase: weapon })
+  );
 }
 
 export function isMultiplayerWeaponActionPending(): boolean {
@@ -288,6 +300,7 @@ function myIndexInTeam(s: Session, team: TeamId): number {
 
 function syncAvatars(s: Session): void {
   syncRoster(s.lobby.players, s.myId);
+  setTeammateTagsVisible(myTeam);
 }
 
 function emit(name: string, detail: unknown): void {
@@ -353,6 +366,10 @@ function bind(s: Session): void {
         showHitMarker(true);
       }
       updateHUD();
+    }),
+    s.on('ping', (m) => {
+      acceptPing(m.target);
+      emit('mp:ping', m);
     }),
     s.on('respawn', (m) => {
       if (m.id === s.myId) {
@@ -449,6 +466,7 @@ export function stopMultiplayerMatch(): void {
   for (const off of unsubs) off();
   unsubs = [];
   clearAvatars();
+  clearPings();
   clearDroppedWeapons();
   hideDeathOverlay();
   resetDeathCam();

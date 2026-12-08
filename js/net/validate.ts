@@ -5,6 +5,7 @@ import type {
   LobbyState,
   PlayerInfo,
   PoseState,
+  PingTarget,
   TeamId,
   WeaponChange,
   WeaponPose,
@@ -102,6 +103,19 @@ function parseWeaponDrop(v: unknown): DroppedWeapon | null {
   return { id: v.id, ...weaponAmmo, x, y, z, yaw };
 }
 
+function parsePingTarget(v: unknown): PingTarget | null {
+  if (!isRecord(v)) return null;
+  if (v.kind === 'enemy') {
+    const id = str(v.id, 64);
+    return id ? { kind: 'enemy', id } : null;
+  }
+  if (v.kind !== 'place') return null;
+  const x = num(v.x),
+    y = num(v.y),
+    z = num(v.z);
+  return x === null || y === null || z === null ? null : { kind: 'place', x, y, z };
+}
+
 export function parsePose(v: unknown): PoseState | null {
   if (!isRecord(v)) return null;
   const x = num(v.x),
@@ -187,6 +201,10 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const damage = num(raw.damage, 1e6);
       if (target === null || damage === null) return null;
       return { t: 'hit', target, damage };
+    }
+    case 'ping': {
+      const target = parsePingTarget(raw.target);
+      return target ? { t: 'ping', target } : null;
     }
     case 'start':
       return { t: 'start' };
@@ -314,6 +332,11 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
       return victim !== null && killer !== null && scores
         ? { t: 'kill', victim, killer, scores }
         : null;
+    }
+    case 'ping': {
+      const player = str(raw.player, 64);
+      const target = parsePingTarget(raw.target);
+      return player && target ? { t: 'ping', player, target } : null;
     }
     case 'respawn': {
       const id = str(raw.id, 64);

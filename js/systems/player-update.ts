@@ -223,7 +223,7 @@ export function updatePlayer(dt: number): PlayerUpdateResult {
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
-  updateCrosshair(adsT, getRecoilKick(), sprinting || player.sliding);
+  updateCrosshair(adsT, getRecoilKick(), sprinting || player.sliding, dt);
   updateScope(adsT, dt);
 
   return {

@@ -28,6 +28,7 @@ const opponentRoster = document.getElementById('opponentRoster') as HTMLOListEle
 const buyHint = document.getElementById('buyHint') as HTMLElement;
 let renderedOpponents = '';
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let sprintCrosshairGap = 0;
 
 // Short centered notice (e.g. "+1 armor"), fades out on its own
 export function flashMessage(text: string): void {
@@ -139,7 +140,7 @@ function renderOpponents(): void {
   );
 }
 
-// Kit selector (ASSAULT / RECON) shown on the menus before a game starts, solo or multiplayer.
+// Kit selector shown on the menus before a game starts, solo or multiplayer.
 // The choice is stored in game.kit and applied when the run / match begins.
 export function buildKitPicker(): HTMLElement {
   return buildDialogPicker({
@@ -232,12 +233,18 @@ export function showMenu(): void {
 
 // Crosshair fades out as the player aims down sights (the weapon's sights are used instead).
 // The hit marker is a separate element, so hit feedback still shows while aimed.
-export function updateCrosshair(adsT: number, recoilKick = 0, movingFast = false): void {
+export function updateCrosshair(
+  adsT: number,
+  recoilKick: number,
+  movingFast: boolean,
+  dt: number,
+): void {
   crosshairEl.style.opacity = (1 - adsT).toFixed(3);
-  // the centre gap opens up with the weapon's current recoil
+  // Ease the sprint/slide gap while keeping recoil responsive to each shot.
+  sprintCrosshairGap += ((movingFast ? 8 : 0) - sprintCrosshairGap) * (1 - Math.exp(-dt * 14));
   crosshairEl.style.setProperty(
     '--gap',
-    (5 + recoilKick * 120 + (movingFast ? 8 : 0)).toFixed(1) + 'px',
+    (5 + recoilKick * 120 + sprintCrosshairGap).toFixed(1) + 'px',
   );
 }
 

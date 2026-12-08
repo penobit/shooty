@@ -282,6 +282,17 @@ export function getAvatarPosition(id: string): THREE.Vector3 | undefined {
   return avatars.get(id)?.group.position;
 }
 
+export function getAvatar(id: string): Avatar | undefined {
+  return avatars.get(id);
+}
+
+export function setTeammateTagsVisible(myTeam: TeamId): void {
+  for (const avatar of avatars.values()) {
+    avatar.tag.material.depthTest = avatar.team === myTeam ? false : true;
+    avatar.tag.renderOrder = avatar.team === myTeam ? 1000 : 0;
+  }
+}
+
 export function getAvatarWeapon(id: string): WeaponKey | null {
   const weapon = avatars.get(id)?.lastWeapon;
   return weapon && isWeaponKey(weapon) ? weapon : null;
@@ -384,10 +395,9 @@ export function updateAvatars(dt: number): void {
       const sprintSpeed =
         SPRINT_SPEED *
         (isWeaponKey(pose.weapon) ? getWeaponSprintMultiplier(WEAPONS[pose.weapon].weight) : 1);
-      av.speed = !pose.moving
-        ? 0
-        : pose.sliding
-          ? sprintSpeed
+      av.speed =
+        !pose.moving || pose.sliding
+          ? 0
           : pose.sprinting
             ? sprintSpeed
             : pose.prone
@@ -404,10 +414,11 @@ export function updateAvatars(dt: number): void {
     av.crouchBlend += ((pose?.crouched ? 1 : 0) - av.crouchBlend) * (1 - Math.exp(-dt * 9));
     av.proneBlend += ((pose?.prone ? 1 : 0) - av.proneBlend) * (1 - Math.exp(-dt * 7));
     av.slideBlend += ((pose?.sliding ? 1 : 0) - av.slideBlend) * (1 - Math.exp(-dt * 14));
-    const lowPose = Math.max(av.crouchBlend, av.slideBlend * 0.9);
+    const crouchPose = av.crouchBlend * (1 - av.slideBlend);
+    const slidePose = av.slideBlend;
     body.scale.y = 1 - av.proneBlend * 0.04;
-    body.rotation.x = av.proneBlend * 1.42 + av.slideBlend * 0.22;
-    av.tag.position.y = 2.25 - lowPose * 0.55 - av.proneBlend * 0.95;
+    body.rotation.x = av.proneBlend * 1.42;
+    av.tag.position.y = 2.25 - crouchPose * 0.55 - slidePose * 0.85 - av.proneBlend * 0.95;
     const u = body.userData as EnemyUserData;
     const unarmed = av.lastWeapon === 'unarmed';
     const holdingKnife = av.lastWeapon === 'knife';
@@ -433,7 +444,7 @@ export function updateAvatars(dt: number): void {
     const pitch = pose ? pose.pitch : 0;
     const aim = new THREE.Vector3(
       0,
-      (pose?.prone ? 0.58 : pose?.crouched || pose?.sliding ? 1.02 : EYE_HEIGHT) +
+      (pose?.prone ? 0.58 : pose?.sliding ? 0.78 : pose?.crouched ? 1.02 : EYE_HEIGHT) +
         AIM_DISTANCE * Math.sin(pitch),
       AIM_DISTANCE * Math.cos(pitch),
     );
@@ -441,17 +452,26 @@ export function updateAvatars(dt: number): void {
     poseUpper(body, dt, aim, knifeReach);
     av.knifeSwing = Math.max(0, av.knifeSwing - dt);
 
-    // Squat through the leg joints and lower the pelvis and torso. The slide
-    // blends into the same low stance while its body lean fades in separately.
-    u.hips.position.y -= lowPose * 0.18;
-    u.legL.rotation.x += lowPose * -0.5;
-    u.legR.rotation.x += lowPose * -0.5;
-    u.kneeL.rotation.x += lowPose * 1.05;
-    u.kneeR.rotation.x += lowPose * 1.05;
-    u.footL.rotation.x += lowPose * -0.55;
-    u.footR.rotation.x += lowPose * -0.55;
-    u.upper.position.y = -lowPose * 0.16;
-    u.upper.rotation.x += lowPose * 0.08;
+    // Keep the crouch squat, then blend into a low seated slide with both legs
+    // stretched ahead of the player. animateWalk resets these joints each frame.
+    u.hips.position.y -= crouchPose * 0.18;
+    u.legL.rotation.x += crouchPose * -0.5;
+    u.legR.rotation.x += crouchPose * -0.5;
+    u.kneeL.rotation.x += crouchPose * 1.05;
+    u.kneeR.rotation.x += crouchPose * 1.05;
+    u.footL.rotation.x += crouchPose * -0.55;
+    u.footR.rotation.x += crouchPose * -0.55;
+    u.upper.position.y = -crouchPose * 0.16;
+    u.upper.rotation.x += crouchPose * 0.08;
+    u.hips.position.y = THREE.MathUtils.lerp(u.hips.position.y, -0.48, slidePose);
+    u.upper.position.y = THREE.MathUtils.lerp(u.upper.position.y, -0.48, slidePose);
+    u.upper.rotation.x = THREE.MathUtils.lerp(u.upper.rotation.x, -0.18, slidePose);
+    u.legL.rotation.x = THREE.MathUtils.lerp(u.legL.rotation.x, -1.28, slidePose);
+    u.legR.rotation.x = THREE.MathUtils.lerp(u.legR.rotation.x, -1.18, slidePose);
+    u.kneeL.rotation.x = THREE.MathUtils.lerp(u.kneeL.rotation.x, 0.3, slidePose);
+    u.kneeR.rotation.x = THREE.MathUtils.lerp(u.kneeR.rotation.x, 0.34, slidePose);
+    u.footL.rotation.x = THREE.MathUtils.lerp(u.footL.rotation.x, 0.98, slidePose);
+    u.footR.rotation.x = THREE.MathUtils.lerp(u.footR.rotation.x, 0.84, slidePose);
 
     u.muzzleFlash.visible = u.flashT > 0;
     if (u.muzzleFlash.visible) u.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.4);

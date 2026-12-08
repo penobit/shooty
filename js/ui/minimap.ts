@@ -6,9 +6,10 @@ import { game } from '../state';
 import { player } from '../entities/player';
 import { enemies } from '../entities/enemies';
 import { walls } from '../world/map';
-import { getAvatarList } from '../net/remote-players';
+import { getAvatar, getAvatarList } from '../net/remote-players';
 import { getMyTeam } from '../systems/mp-game';
 import { TEAM_COLORS } from '../net/protocol';
+import { getPings } from '../systems/pings';
 
 const SIZE = 160;
 const RANGE = 20; // world units from centre to edge
@@ -101,6 +102,44 @@ export function updateMinimap(): void {
     }
   }
   ctx.restore();
+
+  // Draw ping icons in screen space, so distant targets stay on the nearest
+  // minimap edge (or corner) instead of disappearing outside the canvas.
+  const centre = SIZE / 2;
+  const edge = centre - 8;
+  const cos = Math.cos(player.yaw);
+  const sin = Math.sin(player.yaw);
+  for (const ping of getPings()) {
+    const avatar = ping.kind === 'enemy' && game.mode === 'mp' ? getAvatar(ping.id) : undefined;
+    const position =
+      ping.kind === 'place'
+        ? ping
+        : game.mode === 'mp'
+          ? avatar?.group.visible
+            ? avatar.group.position
+            : undefined
+          : enemies.find((enemy) => enemy.uuid === ping.id)?.position;
+    if (!position) continue;
+    const dx = position.x - player.pos.x;
+    const dz = position.z - player.pos.z;
+    const screenX = SCALE * (dx * cos - dz * sin);
+    const screenY = SCALE * (dx * sin + dz * cos);
+    const clamp = Math.min(1, edge / Math.max(Math.abs(screenX), Math.abs(screenY), 1));
+    const x = centre + screenX * clamp;
+    const y = centre + screenY * clamp;
+    const size = ping.kind === 'enemy' ? 4 : 6;
+    ctx.fillStyle = ping.kind === 'enemy' ? '#df1025' : '#f5cb4b';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y - size);
+    ctx.lineTo(x + size, y);
+    ctx.lineTo(x, y + size);
+    ctx.lineTo(x - size, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
 
   // player arrow, fixed pointing up
   ctx.fillStyle = '#ffffff';

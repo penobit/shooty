@@ -68,6 +68,10 @@ export interface WeaponChange {
   pickedUp: Pick<DroppedWeapon, 'weapon' | 'ammo'> | null;
 }
 
+export type PingTarget =
+  | { kind: 'place'; x: number; y: number; z: number }
+  | { kind: 'enemy'; id: string };
+
 export interface LobbyState {
   config: RoomConfig;
   players: PlayerInfo[];
@@ -93,6 +97,7 @@ export type ClientMsg =
       dz: number;
     } // cosmetic fire event
   | { t: 'hit'; target: string; damage: number } // shooter-reported damage, host validates (alive, different team, sane damage, rate)
+  | { t: 'ping'; target: PingTarget }
   | { t: 'start' }; // host only (also callable locally)
 
 // host -> client(s)
@@ -118,6 +123,7 @@ export type HostMsg =
     }
   | { t: 'damage'; target: string; attacker: string; hp: number; zoneKill: boolean } // hp = target's hp after hit
   | { t: 'kill'; victim: string; killer: string; scores: [number, number] }
+  | { t: 'ping'; player: string; target: PingTarget }
   | {
       t: 'respawn';
       loadout?: FirearmLoadout;
@@ -168,6 +174,7 @@ export interface SessionEvents {
   shot: (m: Extract<HostMsg, { t: 'shot' }>) => void;
   damage: (m: Extract<HostMsg, { t: 'damage' }>) => void;
   kill: (m: Extract<HostMsg, { t: 'kill' }>) => void;
+  ping: (m: Extract<HostMsg, { t: 'ping' }>) => void;
   respawn: (m: Extract<HostMsg, { t: 'respawn' }>) => void;
   end: (m: Extract<HostMsg, { t: 'end' }>) => void;
   closed: (reason: string) => void; // host left / connection lost / rejected
@@ -186,6 +193,7 @@ export interface Session {
   sendWeaponAction(revision: number, action: WeaponAction): void;
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;
   sendHit(target: string, damage: number): void; // damage already includes headshot multiplier
+  sendPing(target: PingTarget): void;
   leave(): void; // close everything; host leaving ends the room
 }
 

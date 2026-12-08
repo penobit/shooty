@@ -11,6 +11,7 @@ import {
   type WeaponSlots,
 } from '../weapons/inventory';
 import type { FirearmKey } from '../weapons/catalog';
+import { canKitBuyWeapon } from '../weapons/kits';
 import { updateHUD } from '../ui/hud';
 import {
   finishWeaponHandSwitch,
@@ -39,7 +40,8 @@ export function getBuySeconds(): number {
 }
 
 export function buySoloWeapon(weapon: FirearmKey): boolean {
-  if (game.mode !== 'solo' || getBuySeconds() === 0) return false;
+  if (game.mode !== 'solo' || getBuySeconds() === 0 || !canKitBuyWeapon(game.kit, weapon))
+    return false;
   const slots: WeaponSlots = [...game.weaponSlots];
   slots[getWeaponSlot(weapon)] = weapon;
   applyWeaponInventory(slots, weapon, { weapon, ammo: WEAPONS[weapon].magSize });

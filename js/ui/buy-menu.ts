@@ -7,6 +7,7 @@ import {
 } from '../weapons/catalog';
 import { buildFirearmModel } from '../models/weapons/firearms';
 import { game } from '../state';
+import { canKitBuyWeapon } from '../weapons/kits';
 import { buySoloWeapon, getBuySeconds } from '../systems/weapon-actions';
 import {
   isLocalDead,
@@ -131,7 +132,13 @@ class GameBuyMenu extends HTMLElement {
     if (this.timer.textContent !== label) this.timer.textContent = label;
     const disabled = !seconds || isMultiplayerWeaponActionPending();
     for (const button of this.buttons) {
-      if (button.disabled !== disabled) button.disabled = disabled;
+      const weapon = button.dataset.weapon as FirearmKey;
+      const allowed = canKitBuyWeapon(game.kit, weapon);
+      button.hidden = !allowed;
+      button.parentElement!.hidden = !Array.from(
+        button.parentElement!.querySelectorAll<HTMLButtonElement>('button'),
+      ).some((item) => canKitBuyWeapon(game.kit, item.dataset.weapon as FirearmKey));
+      if (button.disabled !== (disabled || !allowed)) button.disabled = disabled || !allowed;
       const selected = String(this.selected === button.dataset.weapon);
       if (button.getAttribute('aria-pressed') !== selected)
         button.setAttribute('aria-pressed', selected);
@@ -146,6 +153,7 @@ class GameBuyMenu extends HTMLElement {
   }
 
   private select(key: FirearmKey | null): void {
+    if (key && !canKitBuyWeapon(game.kit, key)) return;
     this.selected = key;
     if (this.previewName)
       this.previewName.textContent = key ? FIREARM_CATALOG[key].name : 'Select a weapon';
@@ -226,7 +234,8 @@ class GameBuyMenu extends HTMLElement {
       !this.selected ||
       !getBuySeconds() ||
       isLocalDead() ||
-      isMultiplayerWeaponActionPending()
+      isMultiplayerWeaponActionPending() ||
+      !canKitBuyWeapon(game.kit, this.selected)
     )
       return;
     const purchased =

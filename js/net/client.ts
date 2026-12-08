@@ -163,6 +163,9 @@ export class Client {
       case 'kill':
         this.events.emit('kill', m);
         break;
+      case 'ping':
+        this.events.emit('ping', m);
+        break;
       case 'respawn':
         this.events.emit('respawn', m);
         break;

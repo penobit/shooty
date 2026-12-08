@@ -442,6 +442,7 @@ function buildFloor(): void {
     ground.position.set((r.minX + r.maxX) / 2, 0, (r.minZ + r.maxZ) / 2);
     ground.receiveShadow = true;
     floorGroup.add(ground);
+    mapColliders.push(ground);
   }
 
   // Dark ground beyond the arena so the open-sky horizon reads correctly.
@@ -450,6 +451,7 @@ function buildFloor(): void {
   outside.position.y = activeMap.pits.length > 0 ? -6 : -0.02;
   outside.receiveShadow = true;
   floorGroup.add(outside);
+  mapColliders.push(outside);
 }
 
 function buildPlatforms(): void {

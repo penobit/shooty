@@ -5,6 +5,7 @@ import { updateImpacts } from './projectiles';
 import { input } from './input';
 import { startDeathCam, updateDeathCam, resetDeathCam } from './death-cam';
 import { spawnEnemies } from '../entities/enemies';
+import { clearPings } from './pings';
 import { clearImpacts } from '../entities/impacts';
 import { updateHUD, msgEl, showMenu } from '../ui/hud';
 import { resetArmor, cancelArmorUse } from './armor';
@@ -80,6 +81,7 @@ export function resetGame(): void {
 }
 
 export function startGame(): void {
+  clearPings();
   game.started = true;
   resetGame();
   msgEl.classList.add('hidden');
@@ -90,6 +92,7 @@ export function startGame(): void {
 msgEl.addEventListener('click', (e: MouseEvent) => {
   if ((e.target as Element).closest('#quitBtn')) {
     clearDroppedWeapons();
+    clearPings();
     game.started = false;
     game.gameOver = false;
     showMenu();

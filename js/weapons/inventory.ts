@@ -1,4 +1,4 @@
-import { FIREARM_CATALOG, FIREARM_KEYS, type FirearmKey } from './catalog';
+import { FIREARM_CATALOG, type FirearmKey } from './catalog';
 import type { FiringHand } from './types';
 
 export type WeaponSlot = 0 | 1;
@@ -26,14 +26,4 @@ export function getDualPistolHand(ammo: number): FiringHand {
 
 export function getWeaponSlot(weapon: FirearmKey): WeaponSlot {
   return FIREARM_CATALOG[weapon].category === 'Pistols' ? 0 : 1;
-}
-
-const sidearms = FIREARM_KEYS.filter((key) => getWeaponSlot(key) === 0);
-const primaries = FIREARM_KEYS.filter((key) => getWeaponSlot(key) === 1);
-
-export function randomFirearmLoadout(random: () => number): FirearmLoadout {
-  return [
-    sidearms[Math.floor(random() * sidearms.length)]!,
-    primaries[Math.floor(random() * primaries.length)]!,
-  ];
 }

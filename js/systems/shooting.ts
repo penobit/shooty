@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { camera } from '../core/scene';
-import { raycaster } from '../core/raycaster';
+import { castImpactRay, getImpactTargets } from '../core/raycaster';
 import { player } from '../entities/player';
 import { killEnemy } from './corpses';
 import { enemies } from '../entities/enemies';
@@ -12,7 +12,6 @@ import { sounds } from '../audio/sounds';
 import { updateHUD, showHitMarker } from '../ui/hud';
 import { gunGroup } from '../models/weapons/viewmodel';
 import { getDualPistols, type DualPistol } from '../models/weapons/firearms';
-import { mapColliders } from '../world/map';
 import { spawnEnemies } from '../entities/enemies';
 import { registerKill, isUsingArmor } from './armor';
 import { recordShot, getViewAngles, getSpreadScale } from './recoil';
@@ -108,8 +107,6 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
   // the kick for this shot applies after its ray, so the crosshair was on target
   if (!melee) recordShot(key, adsT);
 
-  raycaster.far = melee?.range ?? 100;
-
   const mp = game.mode === 'mp';
   const enemyMeshes: THREE.Mesh[] = [];
   if (mp) {
@@ -131,7 +128,7 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
     }
   }
 
-  const allTargets = [...enemyMeshes, ...mapColliders];
+  const allTargets = getImpactTargets(enemyMeshes);
   const remoteDamage = new Map<string, number>();
   const localDamage = new Map<
     THREE.Group,
@@ -152,8 +149,7 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
     )
       .applyEuler(rotation)
       .normalize();
-    raycaster.set(camera.position, direction);
-    const [hit] = raycaster.intersectObjects(allTargets, false);
+    const hit = castImpactRay(camera.position, direction, allTargets, melee?.range ?? 100);
     if (!hit) {
       if (!melee && pellet === 0) {
         spawnImpact(

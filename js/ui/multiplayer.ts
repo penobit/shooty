@@ -26,6 +26,7 @@ import { getSelectedMapKey } from '../maps/selection';
 // written with textContent only, never innerHTML.
 
 type KillMsg = Extract<HostMsg, { t: 'kill' }>;
+type PingMsg = Extract<HostMsg, { t: 'ping' }>;
 type EndMsg = Extract<HostMsg, { t: 'end' }>;
 type Screen = 'none' | 'menu' | 'lobby' | 'playing' | 'ended';
 
@@ -585,6 +586,20 @@ window.addEventListener('mp:kill', (e: Event) => {
   window.setTimeout(() => line.classList.add('fade'), FEED_MS - 600);
   window.setTimeout(() => line.remove(), FEED_MS);
   if (scoreboardEl && !scoreboardEl.hidden) renderScoreboard();
+});
+
+window.addEventListener('mp:ping', (e: Event) => {
+  if (!session || !feedEl) return;
+  const { player, target } = (e as CustomEvent<PingMsg>).detail;
+  const line = el('div', 'mpFeedLine');
+  line.append(
+    nameSpan(playerById(player)),
+    el('span', 'mpArrow', target.kind === 'enemy' ? ' marked an enemy' : ' marked a place'),
+  );
+  feedEl.append(line);
+  while (feedEl.childElementCount > FEED_MAX) feedEl.firstElementChild?.remove();
+  window.setTimeout(() => line.classList.add('fade'), FEED_MS - 600);
+  window.setTimeout(() => line.remove(), FEED_MS);
 });
 
 function teamTable(l: LobbyState, t: TeamId, myId: string): HTMLElement {

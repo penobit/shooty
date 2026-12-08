@@ -3,7 +3,7 @@
 import { Emitter } from './emitter';
 import { parseClientMsg, cleanName } from './validate';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions';
-import { KITS } from '../weapons/kits';
+import { KITS, canKitBuyWeapon, type KitKey } from '../weapons/kits';
 import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee';
 import {
@@ -23,6 +23,7 @@ import type {
   LobbyState,
   PlayerInfo,
   PoseState,
+  PingTarget,
   RoomConfig,
   SessionEvents,
   TeamId,
@@ -64,6 +65,7 @@ interface Player {
   weaponRevision: number;
   inventory: { slots: WeaponSlots; ammo: [number, number]; equipped: WeaponKey | null } | null;
   loadout?: FirearmLoadout;
+  kit?: KitKey;
 }
 
 const MAX_HP = 100;
@@ -256,6 +258,9 @@ export class Host {
       case 'hit':
         this.hit(p.info.id, msg.target, msg.damage);
         break;
+      case 'ping':
+        this.ping(p.info.id, msg.target);
+        break;
       default:
         break; // join (dup) / start (host only) ignored
     }
@@ -313,6 +318,7 @@ export class Host {
       if (drop && owner === id && !isWalkingOverDrop(s, drop)) this.weaponDropOwners.delete(dropId);
     }
     if (weapons?.revision === p.weaponRevision) {
+      p.kit ??= weapons.kit;
       p.loadout ??= [...KITS[weapons.kit].weapons];
       p.inventory ??= { slots: [...p.loadout], ammo: [0, 0], equipped: null };
       const inventory = p.inventory;
@@ -347,7 +353,13 @@ export class Host {
     const { pose, inventory } = p;
     if (!pose || !inventory) return null;
     if ('purchase' in action) {
-      if (this.now() >= this.buyUntil || !p.loadout) return null;
+      if (
+        this.now() >= this.buyUntil ||
+        !p.loadout ||
+        !p.kit ||
+        !canKitBuyWeapon(p.kit, action.purchase)
+      )
+        return null;
       const weapon = action.purchase;
       const slot = getWeaponSlot(weapon);
       const ammo = WEAPON_MAG_SIZE[weapon];
@@ -510,6 +522,23 @@ export class Host {
     }
     this.broadcastLobby();
     target.respawnTimer = setTimeout(() => this.respawn(target), RESPAWN_SECONDS * 1000);
+  }
+
+  ping(id: string, target: PingTarget): void {
+    const player = this.players.get(id);
+    if (!player || this.phase !== 'playing' || !player.info.alive) return;
+    if (target.kind === 'enemy') {
+      const enemy = this.players.get(target.id);
+      if (!enemy?.info.alive || enemy.info.team === player.info.team || !enemy.pose) return;
+    } else {
+      const pose = player.pose;
+      if (!pose || Math.hypot(target.x - pose.x, target.y - pose.y, target.z - pose.z) > 150)
+        return;
+    }
+    for (const recipient of this.players.values()) {
+      if (recipient.info.team === player.info.team)
+        this.sendTo(recipient, { t: 'ping', player: id, target });
+    }
   }
 
   private respawn(p: Player): void {
@@ -684,6 +713,9 @@ export class Host {
         break;
       case 'kill':
         e.emit('kill', m);
+        break;
+      case 'ping':
+        e.emit('ping', m);
         break;
       case 'respawn':
         e.emit('respawn', m);

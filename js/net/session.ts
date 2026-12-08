@@ -13,13 +13,14 @@ import {
   hasWeaponDropLineOfSight,
   pointsAtWeaponDrop,
 } from '../systems/weapon-drops';
-import { randomFirearmLoadout, WEAPON_INTERACT_RANGE } from '../weapons/inventory';
+import { WEAPON_INTERACT_RANGE } from '../weapons/inventory';
 import type {
   ClientMsg,
   HostMsg,
   LobbyState,
   NetMode,
   PoseState,
+  PingTarget,
   RoomConfig,
   RoomListing,
   Session,
@@ -103,6 +104,9 @@ class HostSession implements Session {
   }
   sendHit(target: string, damage: number): void {
     if (this.playing) this.host.hit(this.myId, target, damage);
+  }
+  sendPing(target: PingTarget): void {
+    if (this.playing) this.host.ping(this.myId, target);
   }
 
   leave(): void {
@@ -229,6 +233,9 @@ class ClientSession implements Session {
   sendHit(target: string, damage: number): void {
     if (this.playing) this.client.send({ t: 'hit', target, damage });
   }
+  sendPing(target: PingTarget): void {
+    if (this.playing) this.client.send({ t: 'ping', target });
+  }
   leave(): void {
     this.client.leave();
   }
@@ -256,7 +263,6 @@ export async function createRoom(
       throw lastErr;
     }
     const host = new Host(peer.id, playerName, config, {
-      spawnLoadout: randomFirearmLoadout,
       spawnFinder: findRandomSpawn,
       placeWeaponDrop: (pose, forward) =>
         getWeaponDropPositionAt(pose.x, pose.y, pose.z, pose.yaw, forward),

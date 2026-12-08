@@ -100,6 +100,21 @@ weaponsHost.handleMessage(rival.id, {
   s: { ...playerPose, weapon: 'sniper' },
   weapons: { revision: 0, kit: 'recon', ammo: [7, 3] },
 });
+const pingLog: HostMsg[] = [];
+weaponsHost.events.on('ping', (m) => pingLog.push(m));
+weaponsHost.ping(host, { kind: 'enemy', id: victim.id });
+ok(pingLog.at(-1)?.t === 'ping', 'enemy ping reaches its sender');
+ok(rival.log.at(-1)?.t === 'ping', 'enemy ping reaches teammates');
+ok(victim.log.at(-1)?.t !== 'ping', 'enemy ping is hidden from opponents');
+const pingCount = pingLog.length;
+weaponsHost.ping(host, { kind: 'enemy', id: rival.id });
+ok(pingLog.length === pingCount, 'teammates cannot be marked as enemies');
+weaponsHost.ping(host, { kind: 'place', x: 4, y: 0, z: 2 });
+const placePing = pingLog.at(-1);
+ok(placePing?.t === 'ping' && placePing.target.kind === 'place', 'place ping relays');
+const placeCount = pingLog.length;
+weaponsHost.ping(host, { kind: 'place', x: 999, y: 0, z: 0 });
+ok(pingLog.length === placeCount, 'distant place ping is rejected');
 weaponsHost.hit(host, victim.id, 100);
 const deathDrop = victim.log.filter((m) => m.t === 'weaponDrops').at(-1)?.drops[0];
 ok(
@@ -200,12 +215,15 @@ ok(
   purchase?.change?.slots[0] === 'usp' && purchase.change.slots[1] === 'famas',
   'opening buy replaces only the selected slot',
 );
-buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 1, purchase: 'p90' });
+buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 1, purchase: 'ar' });
 purchase = buyer.log.filter((m) => m.t === 'weaponAction').at(-1);
 ok(
-  purchase?.change?.slots[0] === 'usp' && purchase.change.pickedUp?.ammo === 50,
+  purchase?.change?.slots[0] === 'usp' && purchase.change.pickedUp?.ammo === 35,
   'buying a primary preserves the new sidearm',
 );
+buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 2, purchase: 'p90' });
+purchase = buyer.log.filter((m) => m.t === 'weaponAction').at(-1);
+ok(purchase?.change === null && purchase.revision === 2, 'host rejects another kit’s primary');
 openingClock += BUY_WINDOW_MS;
 buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 2, purchase: 'm249' });
 purchase = buyer.log.filter((m) => m.t === 'weaponAction').at(-1);

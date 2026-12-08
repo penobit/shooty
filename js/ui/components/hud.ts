@@ -13,6 +13,7 @@ class GameHudElement extends HTMLElement {
           <div class="pill" id="armorPill">🛡 <span id="armor">2</span> [4]</div>
         </div>
         <div id="toast"></div>
+        <game-ping-feed aria-live="polite"></game-ping-feed>
         <ol id="opponentRoster" aria-label="Living opponents" hidden></ol>
         <div id="buyHint" hidden></div>
         <div id="weaponPickupPrompt" hidden></div>

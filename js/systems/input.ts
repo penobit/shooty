@@ -20,6 +20,7 @@ import { getAds, HIP_FOV, supportsAds } from './ads';
 import { hideSlideLegs } from '../models/slide-legs';
 import { toggleWeaponHand } from '../models/weapons/viewmodel';
 import { buyMenu } from '../ui/buy-menu';
+import { pingAtCrosshair } from './pings';
 
 export interface InputState {
   keys: Record<string, boolean>;
@@ -88,6 +89,12 @@ function syncButtons(e: MouseEvent): void {
     input.adsHeld = true;
 }
 document.addEventListener('mousedown', syncButtons);
+document.addEventListener('mousedown', (e: MouseEvent): void => {
+  if (e.button !== 1 || !input.pointerLocked || !game.started || game.gameOver || isLocalDead())
+    return;
+  e.preventDefault();
+  pingAtCrosshair();
+});
 document.addEventListener('mouseup', syncButtons);
 
 document.addEventListener('mousemove', (e: MouseEvent): void => {
