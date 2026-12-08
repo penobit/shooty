@@ -21,6 +21,7 @@ import {
   type PropDef,
   type RampDef,
   type SlabDef,
+  type GroundRect,
   type Wall,
 } from '../maps/definitions.ts';
 import { getSelectedMapKey } from '../maps/selection.ts';
@@ -34,6 +35,22 @@ const floorMat = new THREE.MeshStandardMaterial({
   normalScale: new THREE.Vector2(0.8, 0.8),
   // Double-sided so the underside reads as the basement ceiling.
   side: THREE.DoubleSide,
+});
+const asphaltMat = new THREE.MeshStandardMaterial({
+  ...makeConcreteFloorMaps(),
+  color: 0x2f3237,
+  roughness: 0.96,
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  polygonOffsetUnits: -2,
+});
+const sidewalkMat = new THREE.MeshStandardMaterial({
+  ...makeConcreteFloorMaps(),
+  color: 0xa2a5a8,
+  roughness: 0.9,
+  polygonOffset: true,
+  polygonOffsetFactor: -4,
+  polygonOffsetUnits: -4,
 });
 const wallMat = new THREE.MeshStandardMaterial({
   ...makePanelWallMaps(),
@@ -86,6 +103,23 @@ const rockPropMat = new THREE.MeshStandardMaterial({
 });
 const crateMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3e, roughness: 0.9 });
 const barrierMat = new THREE.MeshStandardMaterial({ color: 0x5c6068, roughness: 0.8 });
+const deskTopMat = new THREE.MeshStandardMaterial({ color: 0x8d6742, roughness: 0.7 });
+const deskFrameMat = new THREE.MeshStandardMaterial({
+  color: 0x3a3d42,
+  roughness: 0.5,
+  metalness: 0.6,
+});
+const chairMat = new THREE.MeshStandardMaterial({ color: 0x3f4d5c, roughness: 0.75 });
+const trashMat = new THREE.MeshStandardMaterial({
+  color: 0x3b4a3e,
+  roughness: 0.7,
+  metalness: 0.35,
+});
+const trashLidMat = new THREE.MeshStandardMaterial({
+  color: 0x232b26,
+  roughness: 0.6,
+  metalness: 0.4,
+});
 const postMat = new THREE.MeshStandardMaterial({ color: 0x2d3138, roughness: 0.6, metalness: 0.7 });
 const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe0a0 });
 
@@ -444,6 +478,30 @@ function buildFloor(): void {
   mapColliders.push(outside);
 }
 
+function buildGroundOverlays(): void {
+  const tile = 4;
+  const half = getMapHalf();
+  const add = (rects: GroundRect[] | undefined, mat: THREE.Material, y: number): void => {
+    for (const r of rects ?? []) {
+      const w = r.maxX - r.minX;
+      const d = r.maxZ - r.minZ;
+      if (w <= 0 || d <= 0) continue;
+      const geo = worldUV(new THREE.PlaneGeometry(w, d), tile);
+      const uv = geo.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++)
+        uv.setXY(i, uv.getX(i) + r.minX / tile, uv.getY(i) + (half - r.maxZ) / tile);
+      uv.needsUpdate = true;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set((r.minX + r.maxX) / 2, y, (r.minZ + r.maxZ) / 2);
+      mesh.receiveShadow = true;
+      floorGroup.add(mesh);
+    }
+  };
+  add(activeMap.roads, asphaltMat, 0.012);
+  add(activeMap.sidewalks, sidewalkMat, 0.024);
+}
+
 function buildPlatforms(): void {
   for (const s of activeMap.slabs) {
     const thickness = s.top - s.base;
@@ -573,6 +631,29 @@ function buildWindows(): void {
 }
 
 // ---------- props / scenery ----------
+
+function addRotatedBoxCollider(
+  p: PropDef,
+  halfWidth: number,
+  halfDepth: number,
+  height: number,
+): void {
+  const s = p.scale ?? 1;
+  const rot = p.rot ?? 0;
+  const hw = halfWidth * s;
+  const hd = halfDepth * s;
+  const ex = hw * Math.abs(Math.cos(rot)) + hd * Math.abs(Math.sin(rot));
+  const ez = hw * Math.abs(Math.sin(rot)) + hd * Math.abs(Math.cos(rot));
+  const baseY = p.y ?? 0;
+  propBoxes.push({
+    minX: p.x - ex,
+    maxX: p.x + ex,
+    minZ: p.z - ez,
+    maxZ: p.z + ez,
+    y0: baseY,
+    y1: baseY + height * s,
+  });
+}
 
 function addProp(p: PropDef): void {
   const s = p.scale ?? 1;
@@ -704,6 +785,75 @@ function addProp(p: PropDef): void {
         y0: baseY,
         y1: baseY + 4.4 * s,
       });
+      break;
+    }
+    case 'trashcan': {
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.86, 12), trashMat);
+      body.position.y = 0.43;
+      body.castShadow = true;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.08, 12), trashLidMat);
+      rim.position.y = 0.88;
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.33, 0.12, 12), trashLidMat);
+      lid.position.y = 0.97;
+      lid.castShadow = true;
+      root.add(body, rim, lid);
+      mapColliders.push(body, rim, lid);
+      const baseY = p.y ?? 0;
+      propCylinders.push({
+        x: p.x,
+        z: p.z,
+        radius: 0.33 * s,
+        y0: baseY,
+        y1: baseY + 1.03 * s,
+      });
+      break;
+    }
+    case 'desk': {
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2, 0.08, 0.9), deskTopMat);
+      top.position.y = 0.72;
+      top.castShadow = true;
+      root.add(top);
+      mapColliders.push(top);
+      for (const [lx, lz] of [
+        [-0.9, -0.38],
+        [0.9, -0.38],
+        [-0.9, 0.38],
+        [0.9, 0.38],
+      ] as [number, number][]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), deskFrameMat);
+        leg.position.set(lx, 0.35, lz);
+        root.add(leg);
+        mapColliders.push(leg);
+      }
+      const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, 0.78), deskFrameMat);
+      drawer.position.set(0.65, 0.4, 0);
+      drawer.castShadow = true;
+      root.add(drawer);
+      mapColliders.push(drawer);
+      addRotatedBoxCollider(p, 1.0, 0.45, 0.76);
+      break;
+    }
+    case 'chair': {
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.5), chairMat);
+      seat.position.y = 0.45;
+      seat.castShadow = true;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.07), chairMat);
+      back.position.set(0, 0.73, -0.215);
+      back.castShadow = true;
+      root.add(seat, back);
+      mapColliders.push(seat, back);
+      for (const [lx, lz] of [
+        [-0.2, -0.2],
+        [0.2, -0.2],
+        [-0.2, 0.2],
+        [0.2, 0.2],
+      ] as [number, number][]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.05), deskFrameMat);
+        leg.position.set(lx, 0.22, lz);
+        root.add(leg);
+        mapColliders.push(leg);
+      }
+      addRotatedBoxCollider(p, 0.27, 0.27, 1.0);
       break;
     }
   }
@@ -913,6 +1063,7 @@ export function applyMap(key: MapKey = getSelectedMapKey()): void {
   hazardMat.color.setHex(activeMap.theme.accent);
 
   buildFloor();
+  buildGroundOverlays();
   buildPlatforms();
   buildWalls();
   buildWindows();

@@ -61,7 +61,16 @@ export interface PitDef {
   floorY: number;
 }
 
-export type PropKind = 'tree' | 'rock' | 'bush' | 'crate' | 'barrier' | 'streetlight';
+export type PropKind =
+  | 'tree'
+  | 'rock'
+  | 'bush'
+  | 'crate'
+  | 'barrier'
+  | 'streetlight'
+  | 'trashcan'
+  | 'desk'
+  | 'chair';
 
 export interface PropDef {
   kind: PropKind;
@@ -70,6 +79,14 @@ export interface PropDef {
   y?: number;
   rot?: number;
   scale?: number;
+}
+
+// A flat rectangle of ground decoration (roads, sidewalks) in world units.
+export interface GroundRect {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
 }
 
 export interface MapTheme {
@@ -100,5 +117,8 @@ export interface MapDefinition {
   pits: PitDef[];
   windows: WindowDef[];
   props: PropDef[];
+  // Optional ground overlays painted on top of the arena floor.
+  roads?: GroundRect[];
+  sidewalks?: GroundRect[];
   theme: MapTheme;
 }

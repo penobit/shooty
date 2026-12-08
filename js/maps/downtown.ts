@@ -8,6 +8,7 @@ import type {
   PitDef,
   WindowDef,
   PropDef,
+  GroundRect,
 } from './types.ts';
 
 // ---------- parametric buildings (walls, windows, floors, roofs, basements) ----------
@@ -473,6 +474,45 @@ const DOWNTOWN_RAMPS: RampDef[] = [
 const DOWNTOWN_PITS: PitDef[] = BUILDINGS.flatMap((b) => b.pits);
 const DOWNTOWN_WINDOWS: WindowDef[] = BUILDINGS.flatMap((b) => b.windows);
 
+// Asphalt and pavement overlays for the open ground between the buildings.
+// Rectangles are kept apart from the building footprints and basement pits.
+const DOWNTOWN_ROADS: GroundRect[] = [
+  // central avenue, from the north street down to the main cross street
+  { minX: 0, maxX: 6, minZ: -38, maxZ: 6 },
+  // avenue continues south between the warehouse and the house
+  { minX: 11, maxX: 19, minZ: 14, maxZ: 38 },
+  // main east-west street across the block
+  { minX: -38, maxX: 38, minZ: 6, maxZ: 14 },
+  // north street, split by the central avenue
+  { minX: -24, maxX: 0, minZ: -38, maxZ: -33 },
+  { minX: 6, maxX: 34, minZ: -38, maxZ: -33 },
+  // west alley between the corner block and the office
+  { minX: -21, maxX: -17, minZ: -30, maxZ: 6 },
+  // east alley past the tower
+  { minX: 34, maxX: 38, minZ: -38, maxZ: 6 },
+];
+
+const DOWNTOWN_SIDEWALKS: GroundRect[] = [
+  // central avenue
+  { minX: -1, maxX: 0, minZ: -33, maxZ: 5 },
+  { minX: 6, maxX: 7, minZ: -33, maxZ: 5 },
+  { minX: 10, maxX: 11, minZ: 15, maxZ: 38 },
+  { minX: 19, maxX: 20, minZ: 15, maxZ: 38 },
+  // main street, north side
+  { minX: -38, maxX: -21, minZ: 5, maxZ: 6 },
+  { minX: -17, maxX: -1, minZ: 5, maxZ: 6 },
+  { minX: 7, maxX: 38, minZ: 5, maxZ: 6 },
+  // main street, south side (the house sits flush against the pavement)
+  { minX: -38, maxX: 10, minZ: 14, maxZ: 15 },
+  { minX: 32, maxX: 38, minZ: 14, maxZ: 15 },
+  // north street, south side
+  { minX: -24, maxX: -1, minZ: -33, maxZ: -32 },
+  { minX: 7, maxX: 33, minZ: -33, maxZ: -32 },
+  // east alley (the tower sits flush against the road's west edge)
+  { minX: 33, maxX: 34, minZ: -12, maxZ: 5 },
+  { minX: 38, maxX: 39, minZ: -38, maxZ: 5 },
+];
+
 const DOWNTOWN_PROPS: PropDef[] = [
   // street furniture
   { kind: 'streetlight', x: -20, z: -8 },
@@ -502,6 +542,70 @@ const DOWNTOWN_PROPS: PropDef[] = [
   { kind: 'crate', x: 16, z: -29, y: -3 },
   { kind: 'crate', x: 32, z: -14, y: -3, scale: 0.8 },
   { kind: 'barrier', x: 30, z: -30, y: -3, rot: -0.4, scale: 0.9 },
+  // street-side bins along the sidewalks
+  { kind: 'trashcan', x: -0.5, z: -20 },
+  { kind: 'trashcan', x: 6.5, z: -10 },
+  { kind: 'trashcan', x: -5, z: 5.7 },
+  { kind: 'trashcan', x: -5, z: -32.7 },
+  { kind: 'trashcan', x: 10.7, z: 20 },
+  { kind: 'trashcan', x: 19.5, z: 30 },
+  { kind: 'trashcan', x: 33.3, z: -10 },
+  { kind: 'trashcan', x: 33.5, z: 14.5 },
+  { kind: 'trashcan', x: 38.5, z: -15 },
+  // ground-floor offices (building A)
+  { kind: 'desk', x: -27.5, z: -26.5 },
+  { kind: 'chair', x: -27.5, z: -25.2, rot: Math.PI },
+  { kind: 'desk', x: -25.5, z: -29 },
+  { kind: 'chair', x: -25.5, z: -27.7, rot: Math.PI },
+  // floor 1 offices (building A)
+  { kind: 'desk', x: -29, z: -27.5, y: 3.2 },
+  { kind: 'chair', x: -29, z: -26.2, y: 3.2, rot: Math.PI },
+  { kind: 'desk', x: -29, z: -21.5, y: 3.2 },
+  { kind: 'chair', x: -29, z: -20.2, y: 3.2, rot: Math.PI },
+  // ground-floor offices (building B)
+  { kind: 'desk', x: 26, z: -24 },
+  { kind: 'chair', x: 26, z: -22.7, rot: Math.PI },
+  { kind: 'desk', x: 24, z: -15.5 },
+  { kind: 'chair', x: 24, z: -14.2, rot: Math.PI },
+  { kind: 'desk', x: 29, z: -29 },
+  { kind: 'chair', x: 29, z: -27.7, rot: Math.PI },
+  // floor 1 offices (building B)
+  { kind: 'desk', x: 26, z: -29, y: 3.2 },
+  { kind: 'chair', x: 26, z: -27.7, y: 3.2, rot: Math.PI },
+  { kind: 'desk', x: 23, z: -15.5, y: 3.2 },
+  { kind: 'chair', x: 23, z: -14.2, y: 3.2, rot: Math.PI },
+  // floor 2 offices (building B)
+  { kind: 'desk', x: 21, z: -29.5, y: 6.4 },
+  { kind: 'chair', x: 21, z: -28.2, y: 6.4, rot: Math.PI },
+  { kind: 'desk', x: 26, z: -15, y: 6.4 },
+  { kind: 'chair', x: 26, z: -13.7, y: 6.4, rot: Math.PI },
+  // warehouse work stations (building C)
+  { kind: 'desk', x: 5, z: 21 },
+  { kind: 'chair', x: 5, z: 22.3, rot: Math.PI },
+  { kind: 'desk', x: 5, z: 28 },
+  { kind: 'chair', x: 5, z: 26.7, rot: Math.PI },
+  { kind: 'desk', x: -8, z: 31 },
+  { kind: 'chair', x: -8, z: 29.7, rot: Math.PI },
+  // house furniture (building D)
+  { kind: 'desk', x: 23, z: 19 },
+  { kind: 'chair', x: 23, z: 20.3, rot: Math.PI },
+  { kind: 'desk', x: 23, z: 23 },
+  { kind: 'chair', x: 23, z: 24.3, rot: Math.PI },
+  // office floors (building E)
+  { kind: 'desk', x: -11, z: -6 },
+  { kind: 'chair', x: -11, z: -4.7, rot: Math.PI },
+  { kind: 'desk', x: -7, z: 3 },
+  { kind: 'chair', x: -7, z: 1.7, rot: Math.PI },
+  { kind: 'desk', x: -13, z: -9 },
+  { kind: 'chair', x: -13, z: -7.7, rot: Math.PI },
+  { kind: 'desk', x: -9, z: 3, y: 3.2 },
+  { kind: 'chair', x: -9, z: 1.7, y: 3.2, rot: Math.PI },
+  { kind: 'desk', x: -9, z: -9, y: 3.2 },
+  { kind: 'chair', x: -9, z: -7.7, y: 3.2, rot: Math.PI },
+  { kind: 'desk', x: -9, z: 3, y: 6.4 },
+  { kind: 'chair', x: -9, z: 1.7, y: 6.4, rot: Math.PI },
+  { kind: 'desk', x: -11, z: -5, y: 6.4 },
+  { kind: 'chair', x: -11, z: -3.7, y: 6.4, rot: Math.PI },
 ];
 
 export const DOWNTOWN: MapDefinition = {
@@ -530,6 +634,8 @@ export const DOWNTOWN: MapDefinition = {
   pits: DOWNTOWN_PITS,
   windows: DOWNTOWN_WINDOWS,
   props: DOWNTOWN_PROPS,
+  roads: DOWNTOWN_ROADS,
+  sidewalks: DOWNTOWN_SIDEWALKS,
   theme: {
     floor: 0x8c8f93,
     wall: 0x6e7480,
