@@ -12,7 +12,9 @@ import {
   pointsAtWeaponDrop,
 } from '../systems/weapon-drops.ts';
 
-vi.mock('../world/spawn.ts', () => ({ findRandomSpawn: vi.fn(() => ({ x: 1, y: 0, z: 2, yaw: 0 })) }));
+vi.mock('../world/spawn.ts', () => ({
+  findRandomSpawn: vi.fn(() => ({ x: 1, y: 0, z: 2, yaw: 0 })),
+}));
 vi.mock('../systems/weapon-drops.ts', () => ({
   getWeaponDropPositionAt: vi.fn(() => ({ x: 0, y: 0, z: 0, yaw: 0 })),
   hasWeaponDropLineOfSight: vi.fn(() => true),

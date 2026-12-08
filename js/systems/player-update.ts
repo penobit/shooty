@@ -28,7 +28,7 @@ const EYE_HEIGHT = 1.6;
 const CROUCH_HEIGHT = 1.05;
 const PRONE_HEIGHT = 0.52;
 const SLIDE_DURATION = 0.72;
-const SLIDE_COOLDOWN = 1.5;
+const SLIDE_COOLDOWN = 0.75;
 
 export function updatePlayer(dt: number): PlayerUpdateResult {
   updateRecoil(dt);

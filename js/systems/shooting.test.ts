@@ -78,7 +78,9 @@ vi.mock('../weapons/definitions.ts', () => ({
   },
   zoneDamage: () => 40,
 }));
-vi.mock('../audio/sounds.ts', () => ({ sounds: { empty: f.empty, hit: f.hit, kill: f.killSound } }));
+vi.mock('../audio/sounds.ts', () => ({
+  sounds: { empty: f.empty, hit: f.hit, kill: f.killSound },
+}));
 vi.mock('../ui/hud.ts', () => ({ updateHUD: f.hud, showHitMarker: f.marker }));
 vi.mock('../models/weapons/viewmodel.ts', () => ({ gunGroup: { userData: {} } }));
 vi.mock('../models/weapons/firearms.ts', () => ({ getDualPistols: f.dual }));

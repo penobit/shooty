@@ -5,7 +5,11 @@ vi.mock('../core/scene.ts', () => ({
   camera: new THREE.PerspectiveCamera(),
   scene: new THREE.Scene(),
 }));
-vi.mock('../audio/audio.ts', () => ({ playTone: vi.fn(), playNoise: vi.fn(), playGunshot: vi.fn() }));
+vi.mock('../audio/audio.ts', () => ({
+  playTone: vi.fn(),
+  playNoise: vi.fn(),
+  playGunshot: vi.fn(),
+}));
 
 beforeAll(() => {
   vi.stubGlobal('document', {

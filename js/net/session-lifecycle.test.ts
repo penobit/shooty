@@ -4,7 +4,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { LobbyState, PoseState, WeaponPose } from './protocol.ts';
 import { createRoom, joinRoom } from './session.ts';
 
-vi.mock('../world/spawn.ts', () => ({ findRandomSpawn: vi.fn(() => ({ x: 0, y: 0, z: 0, yaw: 0 })) }));
+vi.mock('../world/spawn.ts', () => ({
+  findRandomSpawn: vi.fn(() => ({ x: 0, y: 0, z: 0, yaw: 0 })),
+}));
 vi.mock('../systems/weapon-drops.ts', () => ({
   getWeaponDropPositionAt: vi.fn(),
   hasWeaponDropLineOfSight: vi.fn(),

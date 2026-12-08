@@ -46,9 +46,14 @@ vi.mock('./input.ts', () => ({
     adsHeld: false,
   },
 }));
-vi.mock('../world/collision.ts', () => ({ blocksWorldMove: f.blockWorld, getGroundHeight: () => 0 }));
+vi.mock('../world/collision.ts', () => ({
+  blocksWorldMove: f.blockWorld,
+  getGroundHeight: () => 0,
+}));
 vi.mock('../world/map.ts', () => ({ getMapHalf: () => 20 }));
-vi.mock('../audio/sounds.ts', () => ({ sounds: { step: f.step, jump: f.jump, land: f.land } }));
+vi.mock('../audio/sounds.ts', () => ({
+  sounds: { step: f.step, jump: f.jump, land: f.land },
+}));
 vi.mock('./recoil.ts', () => ({
   updateRecoil: f.recoil,
   getRecoilKick: () => 0,
@@ -59,7 +64,9 @@ vi.mock('../state.ts', () => ({
   getEquippedWeapon: () => f.equipped(),
 }));
 vi.mock('../weapons/definitions.ts', () => ({
-  WEAPONS: { ar: { weight: 1, adsMoveMul: 0.5, scoped: false, adsFov: 50, scopeFov: 5 } },
+  WEAPONS: {
+    ar: { weight: 1, adsMoveMul: 0.5, scoped: false, adsFov: 50, scopeFov: 5 },
+  },
   getWeaponSprintMultiplier: () => 1,
 }));
 vi.mock('./ads.ts', () => ({
@@ -72,7 +79,9 @@ vi.mock('../ui/hud.ts', () => ({ updateCrosshair: f.crosshair }));
 vi.mock('../ui/scope.ts', () => ({ updateScope: f.scope }));
 vi.mock('../entities/enemies.ts', () => ({ enemies: [] }));
 vi.mock('../net/remote-players.ts', () => ({ getAvatarColliders: f.avatars }));
-vi.mock('../world/character-collision.ts', () => ({ blocksCharacterMove: f.blockChar }));
+vi.mock('../world/character-collision.ts', () => ({
+  blocksCharacterMove: f.blockChar,
+}));
 import { Group } from 'three';
 import { player } from '../entities/player.ts';
 import { input } from './input.ts';
@@ -167,7 +176,7 @@ describe('player movement update', () => {
     expect(player.slideTimer).toBeCloseTo(0.52);
   });
 
-  it('enforces a 1.5 second cooldown after a slide ends', () => {
+  it('enforces a 0.75 second cooldown after a slide ends', () => {
     input.keys = { w: true, shift: true };
     input.crouchPressed = true;
     expect(updatePlayer(0.1).sliding).toBe(true);
@@ -175,12 +184,12 @@ describe('player movement update', () => {
     // Let the slide expire, which starts the cooldown.
     player.slideTimer = 0.05;
     expect(updatePlayer(0.1).sliding).toBe(false);
-    expect(player.slideCooldown).toBeCloseTo(1.5);
+    expect(player.slideCooldown).toBeCloseTo(0.75);
 
     // A crouch press during the cooldown cannot start another slide.
     input.crouchPressed = true;
     expect(updatePlayer(0.1).sliding).toBe(false);
-    expect(player.slideCooldown).toBeCloseTo(1.4);
+    expect(player.slideCooldown).toBeCloseTo(0.65);
 
     // Once the cooldown has elapsed a new slide is allowed.
     player.slideCooldown = 0.05;

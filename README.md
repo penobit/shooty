@@ -36,34 +36,34 @@ bun run build
 bun start
 ```
 
-The production files are generated in `dist/`. `bun start` serves that build locally and also enables LAN multiplayer through the Vite preview server.
+The production files are generated in `dist/`. `bun start` serves that build and LAN multiplayer directly with Bun.
 
 ## Controls
 
-| Input | Action |
-| --- | --- |
-| `W` `A` `S` `D` | Move |
-| Mouse | Look / aim |
-| Left mouse button | Fire or use melee weapon |
+| Input                     | Action                                           |
+| ------------------------- | ------------------------------------------------ |
+| `W` `A` `S` `D`           | Move                                             |
+| Mouse                     | Look / aim                                       |
+| Left mouse button         | Fire or use melee weapon                         |
 | Right mouse button (hold) | Aim down sights; scope support depends on weapon |
-| `Shift` | Sprint |
-| `Space` | Jump |
-| `C` | Crouch / slide |
-| `Ctrl` | Go prone |
-| `1` | Equip primary weapon |
-| `2` | Equip sidearm |
-| `3` | Equip knife |
-| `Q` | Cycle to another weapon |
-| `R` | Reload; restart a solo run after defeat |
-| `4` | Use armor |
-| `B` | Open the weapon buy menu during the buy period |
-| `F` | Pick up or interact with a nearby dropped weapon |
-| `G` | Drop your current firearm |
-| `E` | Inspect your current weapon |
-| `H` | Switch weapon hand |
-| Middle mouse button | Ping the location at the crosshair (multiplayer) |
-| `Tab` | Show/hide the multiplayer scoreboard |
-| `Esc` | Release pointer lock and open the menu |
+| `Shift`                   | Sprint                                           |
+| `Space`                   | Jump                                             |
+| `C`                       | Crouch / slide                                   |
+| `Ctrl`                    | Go prone                                         |
+| `1`                       | Equip primary weapon                             |
+| `2`                       | Equip sidearm                                    |
+| `3`                       | Equip knife                                      |
+| `Q`                       | Cycle to another weapon                          |
+| `R`                       | Reload; restart a solo run after defeat          |
+| `4`                       | Use armor                                        |
+| `B`                       | Open the weapon buy menu during the buy period   |
+| `F`                       | Pick up or interact with a nearby dropped weapon |
+| `G`                       | Drop your current firearm                        |
+| `E`                       | Inspect your current weapon                      |
+| `H`                       | Switch weapon hand                               |
+| Middle mouse button       | Ping the location at the crosshair (multiplayer) |
+| `Tab`                     | Show/hide the multiplayer scoreboard             |
+| `Esc`                     | Release pointer lock and open the menu           |
 
 ## Multiplayer on a LAN
 
@@ -84,21 +84,21 @@ The project uses strict TypeScript. UI is built with Web Components, and Vitest 
 
 ## Project structure
 
-| Path | Purpose |
-| --- | --- |
-| `js/main.ts` | Application entry point |
-| `js/core/` | Three.js scene, lighting, and raycasting |
-| `js/entities/` | Player, enemies, pickups, and combat effects |
-| `js/systems/` | Input, game loop, combat, AI, movement, armor, and match flow |
-| `js/weapons/` | Weapon catalog, kits, inventory, and weapon behavior data |
-| `js/models/` | Weapon, character, armor, and view models |
-| `js/maps/` | Arena definitions and map selection |
-| `js/world/` | Map construction, collision, and spawn logic |
-| `js/net/` | Multiplayer protocol, host/client sessions, and transport |
-| `js/ui/` | HUD, menus, map picker, multiplayer UI, and Web Components |
-| `js/audio/` | Sound effects and spatial audio |
-| `server/` | LAN room directory and PeerJS signalling integration |
-| `assets/` | Styles, textures, audio, and model assets; see the READMEs in this directory |
+| Path           | Purpose                                                                      |
+| -------------- | ---------------------------------------------------------------------------- |
+| `js/main.ts`   | Application entry point                                                      |
+| `js/core/`     | Three.js scene, lighting, and raycasting                                     |
+| `js/entities/` | Player, enemies, pickups, and combat effects                                 |
+| `js/systems/`  | Input, game loop, combat, AI, movement, armor, and match flow                |
+| `js/weapons/`  | Weapon catalog, kits, inventory, and weapon behavior data                    |
+| `js/models/`   | Weapon, character, armor, and view models                                    |
+| `js/maps/`     | Arena definitions and map selection                                          |
+| `js/world/`    | Map construction, collision, and spawn logic                                 |
+| `js/net/`      | Multiplayer protocol, host/client sessions, and transport                    |
+| `js/ui/`       | HUD, menus, map picker, multiplayer UI, and Web Components                   |
+| `js/audio/`    | Sound effects and spatial audio                                              |
+| `server/`      | LAN room directory and PeerJS signalling integration                         |
+| `assets/`      | Styles, textures, audio, and model assets; see the READMEs in this directory |
 
 ## Technology
 
