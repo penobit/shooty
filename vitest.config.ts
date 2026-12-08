@@ -1,0 +1,14 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    environment: 'node',
+    include: ['js/**/*.test.ts', 'tests/**/*.test.ts', 'server/**/*.test.ts'],
+    isolate: false,
+    coverage: {
+      include: ['js/**/*.ts', 'server/**/*.ts', 'vite.config.ts'],
+      exclude: ['**/*.test.ts'],
+      reporter: ['text', 'json-summary'],
+    },
+  },
+});

@@ -1,0 +1,351 @@
+// @vitest-environment jsdom
+import * as THREE from 'three';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import type { PoseState } from './protocol';
+import {
+  avatarDamaged,
+  avatarShot,
+  clearAvatars,
+  ensureAvatar,
+  getAvatar,
+  getAvatarColliders,
+  getAvatarHitMeshes,
+  getAvatarList,
+  getAvatarPosition,
+  getAvatarTeam,
+  getAvatarWeapon,
+  pushPoses,
+  removeAvatar,
+  setAvatarDead,
+  setTeammateTagsVisible,
+  syncRoster,
+  teleportAvatar,
+  updateAvatars,
+} from './remote-players';
+
+vi.mock('../core/scene', () => ({
+  scene: new THREE.Scene(),
+  camera: new THREE.PerspectiveCamera(),
+}));
+vi.mock('../audio/audio', () => ({
+  playTone: vi.fn(),
+  playNoise: vi.fn(),
+  playGunshot: vi.fn(),
+}));
+vi.mock('../audio/sounds', () => {
+  const sound = (): void => undefined;
+  return {
+    sounds: {
+      pistolShot: vi.fn(sound),
+      arShot: vi.fn(sound),
+      sniperShot: vi.fn(sound),
+      shotgunShot: vi.fn(sound),
+      enemyShot: vi.fn(sound),
+      hit: vi.fn(sound),
+      kill: vi.fn(sound),
+      damage: vi.fn(sound),
+      reloadStart: vi.fn(sound),
+      reloadEnd: vi.fn(sound),
+      switchWeapon: vi.fn(sound),
+      pistolBolt: vi.fn(sound),
+      arBolt: vi.fn(sound),
+      sniperBolt: vi.fn(sound),
+      mp5Bolt: vi.fn(sound),
+      step: vi.fn(sound),
+      enemyStep: vi.fn(sound),
+      jump: vi.fn(sound),
+      land: vi.fn(sound),
+      empty: vi.fn(sound),
+    },
+  };
+});
+vi.mock('../models/weapons/firearms', () => ({
+  displayHeldFirearm: vi.fn(),
+  selectWorldPistolMuzzle: vi.fn(),
+}));
+vi.mock('../systems/enemy-ai', () => ({
+  animateWalk: vi.fn(),
+  poseUpper: vi.fn(),
+  triggerShotFx: vi.fn(),
+}));
+
+function joint(): THREE.Group {
+  return new THREE.Group();
+}
+
+function buildTestBody(): THREE.Group {
+  const body = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  body.add(mesh);
+  const hitMaterial = new THREE.MeshBasicMaterial({ map: new THREE.Texture() });
+  body.userData = {
+    handR: joint(),
+    eyes: [new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())],
+    muzzleFlash: joint(),
+    gun: joint(),
+    hips: joint(),
+    upper: joint(),
+    legL: joint(),
+    legR: joint(),
+    kneeL: joint(),
+    kneeR: joint(),
+    footL: joint(),
+    footR: joint(),
+    hitMaterial,
+    flashT: 0,
+    recoilT: 0,
+    sinceShot: 0,
+    aimBlend: 1,
+  };
+  return body;
+}
+
+function hitMaterialsFor(body: THREE.Group): THREE.MeshBasicMaterial[] {
+  return [body.userData.hitMaterial as THREE.MeshBasicMaterial, new THREE.MeshBasicMaterial()];
+}
+
+vi.mock('../models/characters/enemy', () => ({
+  buildEnemyModel: () => buildTestBody(),
+  disposeEnemyModel: vi.fn(),
+  getEnemyRenderResources: (body: THREE.Group) => ({ hitMaterials: hitMaterialsFor(body) }),
+  setEnemyHitFlash: vi.fn(),
+}));
+vi.mock('../models/weapons/knife', () => ({
+  buildKnife: () => {
+    const knife = new THREE.Group();
+    knife.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+    return knife;
+  },
+}));
+
+const pose: PoseState = {
+  x: 2,
+  y: 1,
+  z: 3,
+  yaw: 0,
+  pitch: 0,
+  moving: false,
+  sprinting: false,
+  crouched: false,
+  prone: false,
+  sliding: false,
+  weapon: 'pistol',
+};
+
+beforeAll(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+});
+
+afterEach(() => clearAvatars());
+
+it('creates, reuses, updates, and removes remote avatars with the roster', () => {
+  const info = { id: 'alice', name: 'Alice', team: 0 as const };
+  const first = ensureAvatar(info);
+  expect(ensureAvatar(info)).toBe(first);
+  expect(getAvatarTeam('alice')).toBe(0);
+  expect(getAvatarList()).toHaveLength(1);
+  syncRoster([info, { id: 'self', name: 'Me', team: 0 }], 'self');
+  expect(getAvatar('self')).toBeUndefined();
+  const changed = ensureAvatar({ ...info, name: 'Alice 2' });
+  expect(changed).not.toBe(first);
+  syncRoster([], 'self');
+  expect(getAvatar('alice')).toBeUndefined();
+  removeAvatar('missing');
+});
+
+it('tracks poses, deaths, teleports, tags, and collision bodies', () => {
+  const avatar = ensureAvatar({ id: 'bob', name: 'Bob', team: 1 });
+  pushPoses({ bob: pose, missing: pose });
+  expect(avatar.buffer).toHaveLength(1);
+  teleportAvatar('bob', 4, 2, 6, 0, 'pistol');
+  expect(getAvatarPosition('bob')?.toArray()).toEqual([4, 2, 6]);
+  expect(getAvatarWeapon('bob')).toBe('pistol');
+  expect(getAvatarColliders()).toHaveLength(1);
+  setTeammateTagsVisible(1);
+  expect(avatar.tag.renderOrder).toBe(1000);
+  avatarDamaged('bob');
+  expect(avatar.hitFlash).toBeGreaterThan(0);
+  setAvatarDead('bob', true);
+  expect(avatar.group.visible).toBe(false);
+  expect(avatar.buffer).toHaveLength(0);
+  expect(getAvatarColliders()).toHaveLength(0);
+  pushPoses({ bob: pose });
+  expect(avatar.buffer).toHaveLength(0);
+  teleportAvatar('bob', 0, 0, 0, 0);
+  expect(avatar.group.visible).toBe(true);
+});
+
+it('draws name tags with a 2d canvas context', () => {
+  const ctx = {
+    fillStyle: '',
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    fillRect: vi.fn(),
+    fillText: vi.fn(),
+  };
+  const getContext = vi.mocked(HTMLCanvasElement.prototype['getContext']);
+  getContext.mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  ensureAvatar({ id: 'long', name: 'A very long player name indeed', team: 1 });
+  ensureAvatar({ id: 'short', name: 'Short', team: 0 });
+  getContext.mockReturnValue(null);
+  expect(ctx.fillText).toHaveBeenCalledWith('A very long pla…', 128, 28);
+  expect(ctx.fillText).toHaveBeenCalledWith('BLUE', 128, 50);
+  expect(ctx.fillText).toHaveBeenCalledWith('Short', 128, 28);
+  expect(ctx.fillText).toHaveBeenCalledWith('RED', 128, 50);
+});
+
+it('keeps a bounded pose buffer and ignores missing or dead players', () => {
+  const avatar = ensureAvatar({ id: 'buf', name: 'Buf', team: 0 });
+  for (let i = 0; i < 30; i++) pushPoses({ buf: pose });
+  expect(avatar.buffer).toHaveLength(24);
+  pushPoses({ unknown: pose });
+  setAvatarDead('buf', true);
+  pushPoses({ buf: pose });
+  expect(avatar.buffer).toHaveLength(0);
+  setAvatarDead('missing', true);
+  setAvatarDead('buf', false);
+  avatarDamaged('missing');
+  teleportAvatar('missing', 0, 0, 0, 0);
+});
+
+it('uses per-team tag rendering and falls back for non-weapon labels', () => {
+  const blue = ensureAvatar({ id: 'blue', name: 'Blue', team: 1 });
+  ensureAvatar({ id: 'red', name: 'Red', team: 0 });
+  setTeammateTagsVisible(1);
+  expect(blue.tag.material.depthTest).toBe(false);
+  expect(blue.tag.renderOrder).toBe(1000);
+  const red = getAvatar('red');
+  expect(red?.tag.material.depthTest).toBe(true);
+  expect(red?.tag.renderOrder).toBe(0);
+  blue.lastWeapon = 'unarmed';
+  expect(getAvatarWeapon('blue')).toBeNull();
+});
+
+it('plays shot effects for visible avatars and falls back for unknown weapons', () => {
+  const avatar = ensureAvatar({ id: 'shooter', name: 'Shooter', team: 0 });
+  avatarShot('missing', 'pistol');
+  avatarShot('shooter', 'pistol');
+
+  teleportAvatar('shooter', 0, 0, 0, 0, 'pistol');
+  avatarShot('shooter', 'knife');
+  expect(avatar.knifeSwing).toBe(0.3);
+
+  teleportAvatar('shooter', 100, 0, 0, 0, 'pistol');
+  avatarShot('shooter', 'knife');
+
+  teleportAvatar('shooter', 0, 0, 0, 0, 'pistol');
+  avatarShot('shooter', 'elites');
+  expect(avatar.firingHand).toBe('right');
+  avatarShot('shooter', 'elites');
+  expect(avatar.firingHand).toBe('left');
+  avatarShot('shooter', 'elites', 'right');
+  expect(avatar.firingHand).toBe('right');
+
+  avatarShot('shooter', 'mystery');
+  expect(avatar.body.userData.flashT).toBeGreaterThan(0);
+
+  teleportAvatar('shooter', 100, 0, 0, 0, 'pistol');
+  avatarShot('shooter', 'pistol');
+});
+
+it('reports hit meshes only for living, visible avatars', () => {
+  ensureAvatar({ id: 'target', name: 'Target', team: 0 });
+  teleportAvatar('target', 0, 0, 0, 0);
+  const meshes = getAvatarHitMeshes();
+  expect(meshes.length).toBeGreaterThan(0);
+  expect(meshes.every((mesh) => mesh.userData.playerId === 'target')).toBe(true);
+  setAvatarDead('target', true);
+  expect(getAvatarHitMeshes()).toHaveLength(0);
+});
+
+it('samples raw pose buffers and interpolates between snapshots', () => {
+  const avatar = ensureAvatar({ id: 'samples', name: 'Samples', team: 0 });
+  const t = performance.now() / 1000;
+  const mk = (overrides: Partial<PoseState>): PoseState => ({ ...pose, ...overrides });
+
+  avatar.buffer = [{ t: t - 10, s: mk({}) }];
+  updateAvatars(0.01);
+  expect(avatar.group.position.x).toBe(2);
+
+  avatar.buffer = [
+    { t: t - 10, s: mk({ x: 1 }) },
+    { t: t - 5, s: mk({ x: 2 }) },
+    { t: t - 0.05, s: mk({ x: 3 }) },
+    { t: t + 1, s: mk({ x: 4 }) },
+  ];
+  updateAvatars(0.01);
+  expect(avatar.buffer.length).toBeLessThan(4);
+
+  avatar.buffer = [
+    { t: t - 10, s: mk({ x: 1 }) },
+    { t: t - 5, s: mk({ x: 2 }) },
+  ];
+  updateAvatars(0.01);
+  expect(avatar.group.position.x).toBe(2);
+
+  avatar.buffer = [
+    { t: t - 1, s: mk({ x: 10, sprinting: false }) },
+    { t: t + 1, s: mk({ x: 20, sprinting: true }) },
+  ];
+  updateAvatars(0.01);
+  expect(avatar.sprinting).toBe(false);
+
+  avatar.buffer = [
+    { t: t - 5, s: mk({ x: 10, sprinting: true }) },
+    { t: t - 0.05, s: mk({ x: 20, sprinting: false }) },
+  ];
+  updateAvatars(0.01);
+  expect(avatar.sprinting).toBe(false);
+
+  avatar.buffer = [
+    { t: t - 1, s: mk({ yaw: 0 }) },
+    { t: t + 1, s: mk({ yaw: Math.PI * 1.5 }) },
+  ];
+  updateAvatars(0.01);
+  expect(avatar.group.rotation.y).toBeCloseTo(0 + (Math.PI * 1.5 - Math.PI * 2) * 0.45 + Math.PI);
+
+  avatar.buffer = [
+    { t: t - 1, s: mk({ yaw: 0 }) },
+    { t: t + 1, s: mk({ yaw: -Math.PI * 1.5 }) },
+  ];
+  updateAvatars(0.01);
+  expect(avatar.group.rotation.y).toBeCloseTo(0 + Math.PI * 0.5 * 0.45 + Math.PI);
+});
+
+it('animates movement states, weapon models, muzzle flash, and hit flash', () => {
+  const avatar = ensureAvatar({ id: 'anim', name: 'Anim', team: 0 });
+  updateAvatars(0.05);
+  expect(avatar.group.visible).toBe(false);
+  teleportAvatar('anim', 0, 0, 0, 0);
+  updateAvatars(0.05);
+
+  const step = (overrides: Partial<PoseState>): void => {
+    avatar.buffer.length = 0;
+    pushPoses({ anim: { ...pose, ...overrides } });
+    updateAvatars(0.05);
+  };
+
+  step({ moving: true, sprinting: true, weapon: 'pistol' });
+  expect(avatar.speed).toBeGreaterThan(0);
+
+  step({ moving: true, prone: true, weapon: 'unarmed' });
+  step({ moving: true, crouched: true, weapon: 'knife' });
+  step({ moving: false, sliding: true, weapon: 'elites' });
+  step({ moving: true, sliding: true, weapon: 'knife' });
+  step({ moving: true, weapon: 'knife' });
+  step({ moving: true, weapon: 'unarmed' });
+  step({ moving: true, weapon: 'elites' });
+
+  avatarShot('anim', 'elites');
+  updateAvatars(0.05);
+  expect(avatar.body.userData.muzzleFlash.visible).toBe(true);
+
+  avatarDamaged('anim');
+  updateAvatars(0.05);
+  expect(avatar.hitFlash).toBeGreaterThan(0);
+
+  setAvatarDead('anim', true);
+  updateAvatars(0.05);
+  expect(avatar.group.visible).toBe(false);
+});

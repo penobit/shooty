@@ -1,0 +1,211 @@
+import * as THREE from 'three';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../core/scene', () => ({
+  camera: new THREE.PerspectiveCamera(),
+  scene: new THREE.Scene(),
+}));
+vi.mock('../audio/audio', () => ({ playTone: vi.fn(), playNoise: vi.fn(), playGunshot: vi.fn() }));
+
+beforeAll(() => {
+  vi.stubGlobal('document', {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData: () => {},
+        clearRect: () => {},
+        beginPath: () => {},
+        arc: () => {},
+        moveTo: () => {},
+        lineTo: () => {},
+        fill: () => {},
+        stroke: () => {},
+        createRadialGradient: () => ({ addColorStop: () => {} }),
+      }),
+    }),
+  });
+});
+
+describe('model construction and lifecycle', () => {
+  it('creates a centered ballistic plate and two articulated hands', async () => {
+    const { plateShape, makePlateGeometry } = await import('./armor-plate');
+    const { buildWeaponPalm, addHands } = await import('./hands');
+    const mat = new THREE.MeshBasicMaterial();
+    expect(plateShape(1, 2).getPoints().length).toBeGreaterThan(5);
+    const plate = makePlateGeometry(0.5, 0.7, 0.03);
+    plate.computeBoundingBox();
+    expect(plate.boundingBox!.min.z).toBeLessThan(0);
+    expect(plate.boundingBox!.max.z).toBeGreaterThan(0);
+    expect(buildWeaponPalm(mat).material).toBe(mat);
+    const model = new THREE.Group();
+    const hands = addHands(model, {
+      skinMat: mat,
+      sleeveMat: mat,
+      rightPos: new THREE.Vector3(1, 2, 3),
+      rightRot: 0.2,
+      leftPos: new THREE.Vector3(-1, 2, 3),
+      leftRot: -0.2,
+    });
+    expect(model.children).toEqual([hands.rightHand, hands.leftHand]);
+    expect(hands.rightHand.position.toArray()).toEqual([1, 2, 3]);
+    expect(hands.leftHand.children).toHaveLength(2);
+  });
+
+  it('builds weapon parts with independent magazine materials', async () => {
+    const { box, flashHider, buildMag, triggerGuard } = await import('./weapons/parts');
+    const mat = new THREE.MeshStandardMaterial();
+    expect(box(1, 2, 3, mat).geometry).toBeInstanceOf(THREE.BoxGeometry);
+    expect(flashHider(0.1, 0.2, mat, mat, 5).children).toHaveLength(6);
+    const mag = buildMag({ w: 0.1, h: 0.2, d: 0.3, r: 0.01, mat, baseMat: mat });
+    expect(mag.children).toHaveLength(2);
+    expect((mag.children[0] as THREE.Mesh).material).not.toBe(mat);
+    expect(triggerGuard(mat, 0.1, 0.01, -0.1, 0.2).position.z).toBe(0.2);
+  });
+
+  it('caches weapon textures and shares enemy textures across independent materials', async () => {
+    const { getWeaponMaterials } = await import('./weapons/weapon-materials');
+    const { createEnemyMaterials } = await import('./shared/materials');
+    const weapons = getWeaponMaterials();
+    expect(getWeaponMaterials()).toBe(weapons);
+    expect(weapons.steel.bumpMap).toBeInstanceOf(THREE.CanvasTexture);
+    const first = createEnemyMaterials();
+    const second = createEnemyMaterials();
+    expect(first.uniform).not.toBe(second.uniform);
+    expect(first.uniform.map).toBe(second.uniform.map);
+  });
+
+  it('builds all firearm silhouettes in view and world forms', async () => {
+    const { FIREARM_CATALOG } = await import('../weapons/catalog');
+    const {
+      buildFirearmModel,
+      getWorldFirearmModel,
+      getDualPistols,
+      displayHeldFirearm,
+      selectWorldPistolMuzzle,
+    } = await import('./weapons/firearms');
+    for (const key of Object.keys(FIREARM_CATALOG) as Array<keyof typeof FIREARM_CATALOG>) {
+      const view = buildFirearmModel(key, true);
+      const world = buildFirearmModel(key, false);
+      expect(view.children.length, key).toBeGreaterThan(0);
+      expect(world.children.length, key).toBeGreaterThan(0);
+      const clone = getWorldFirearmModel(key);
+      expect(clone).not.toBe(getWorldFirearmModel(key));
+    }
+    const dual = buildFirearmModel('elites', true);
+    expect(getDualPistols(dual)).toBeDefined();
+    expect(getDualPistols(new THREE.Group())).toBeUndefined();
+    const mount = new THREE.Group();
+    const muzzle = new THREE.Object3D();
+    muzzle.name = 'muzzle';
+    mount.add(muzzle);
+    const legacy = new THREE.Mesh();
+    mount.add(legacy);
+    displayHeldFirearm(mount, 'glock');
+    expect(legacy.visible).toBe(false);
+    expect(mount.getObjectByName('heldFirearm')?.userData.weapon).toBe('glock');
+    displayHeldFirearm(mount, 'glock');
+    displayHeldFirearm(mount, 'ak47');
+    expect(mount.getObjectByName('heldFirearm')?.userData.weapon).toBe('ak47');
+    displayHeldFirearm(new THREE.Group(), 'usp');
+    const locatorMount = new THREE.Group();
+    const target = new THREE.Object3D();
+    target.name = 'muzzle';
+    locatorMount.add(target);
+    const right = new THREE.Object3D();
+    right.name = 'rightMuzzle';
+    right.position.set(1, 2, 3);
+    locatorMount.add(right);
+    locatorMount.updateMatrixWorld(true);
+    selectWorldPistolMuzzle(locatorMount, 'right');
+    expect(target.position.toArray()).toEqual([1, 2, 3]);
+    selectWorldPistolMuzzle(locatorMount, 'left');
+  });
+
+  it('constructs each named weapon and poses the knife hands', async () => {
+    const builders = await Promise.all([
+      import('./weapons/assault/m4a1'),
+      import('./weapons/pistols/deset-eagle'),
+      import('./weapons/smg/mp5'),
+      import('./weapons/snipe/awp'),
+      import('./weapons/knife'),
+    ]);
+    for (const vm of [true, false]) {
+      expect(builders[0].buildAR(vm).children.length).toBeGreaterThan(0);
+      expect(builders[1].buildPistol(vm).children.length).toBeGreaterThan(0);
+      expect(builders[2].buildMP5(vm).children.length).toBeGreaterThan(0);
+      expect(builders[3].buildSniper(vm).children.length).toBeGreaterThan(0);
+      expect(builders[4].buildKnife(vm).children.length).toBeGreaterThan(0);
+    }
+    const knife = builders[4].buildKnifeViewmodel();
+    knife.poseHands(new THREE.Group(), 0, 0);
+    knife.poseHands(new THREE.Group(), 0.5, 1);
+    expect(knife.model.children.length).toBeGreaterThan(3);
+  });
+
+  it('builds, flashes, and disposes an enemy rig', async () => {
+    const { buildEnemyModel, getEnemyRenderResources, setEnemyHitFlash, disposeEnemyModel } =
+      await import('./characters/enemy');
+    const enemy = buildEnemyModel();
+    const resources = getEnemyRenderResources(enemy);
+    expect(resources.geometries.size).toBeGreaterThan(0);
+    expect(enemy.userData.head).toBeInstanceOf(THREE.Group);
+    const visualOnly: THREE.Mesh[] = [];
+    enemy.traverse((object) => {
+      if (object instanceof THREE.Mesh && object.raycast !== THREE.Mesh.prototype.raycast)
+        visualOnly.push(object);
+    });
+    expect(visualOnly.length).toBeGreaterThan(0);
+    const intersections: THREE.Intersection[] = [];
+    visualOnly[0]!.raycast(new THREE.Raycaster(), intersections);
+    expect(intersections).toHaveLength(0);
+    setEnemyHitFlash(enemy, 0.8);
+    expect(resources.hitMaterials[0]!.emissive.r).toBeCloseTo(0.4);
+    const dispose = vi.spyOn(resources.materials[0]!, 'dispose');
+    disposeEnemyModel(enemy);
+    expect(dispose).toHaveBeenCalled();
+    disposeEnemyModel(enemy);
+  });
+
+  it('animates armor, slide legs, and the active weapon mount', async () => {
+    const { camera } = await import('../core/scene');
+    const { player } = await import('../entities/player');
+    const armor = await import('./armor-viewmodel');
+    armor.updateArmorViewmodel(0);
+    armor.updateArmorViewmodel(0.5);
+    const degenerateDirection = vi
+      .spyOn(THREE.Vector3.prototype, 'lengthSq')
+      .mockReturnValueOnce(0);
+    armor.updateArmorViewmodel(0.5);
+    degenerateDirection.mockRestore();
+    armor.updateArmorViewmodel(0.8);
+    armor.updateArmorViewmodel(1, false);
+    armor.hideArmorViewmodel();
+    const legs = await import('./slide-legs');
+    player.sliding = true;
+    expect(legs.updateSlideLegs(0.2)).toBeGreaterThan(0);
+    player.sliding = false;
+    legs.updateSlideLegs(0.01);
+    legs.hideSlideLegs();
+    expect(legs.updateSlideLegs(0.2)).toBe(0);
+    expect(camera.children.length).toBeGreaterThan(0);
+    const vm = await import('./weapons/viewmodel');
+    vm.updateWeaponHand(0.1);
+    vm.setActiveWeaponModel('knife');
+    const missingCache = vi.spyOn(Map.prototype, 'get').mockReturnValueOnce(undefined);
+    vm.setActiveWeaponModel('knife');
+    missingCache.mockRestore();
+    vm.poseKnifeHands(0.1, 0.3);
+    vm.setActiveWeaponModel('elites');
+    vm.setActiveWeaponModel('elites');
+    expect(vm.gunGroup.userData.key).toBe('elites');
+    vm.toggleWeaponHand();
+    vm.updateWeaponHand(0.05);
+    vm.updateWeaponHand(0.2);
+    vm.updateWeaponHand(0.2);
+    vm.finishWeaponHandSwitch();
+    expect(vm.gunGroup.parent).toBeDefined();
+    expect(vm.getWeaponRestPosition('knife')).toBeInstanceOf(THREE.Vector3);
+  });
+});

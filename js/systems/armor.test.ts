@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Group, Vector3 } from 'three';
+
+const deps = vi.hoisted(() => ({
+  add: vi.fn(),
+  remove: vi.fn(),
+  make: vi.fn(() => new Group()),
+  updateView: vi.fn(),
+  hideView: vi.fn(),
+  setBar: vi.fn(),
+  hideBar: vi.fn(),
+  hud: vi.fn(),
+  flash: vi.fn(),
+  switchSound: vi.fn(),
+  reloadStart: vi.fn(),
+  reloadEnd: vi.fn(),
+}));
+vi.mock('../core/scene', () => ({ scene: { add: deps.add, remove: deps.remove } }));
+vi.mock('../entities/player', () => ({
+  player: { hp: 50, maxHp: 100, pos: new Vector3(0, 1.6, 0), stanceHeight: 1.6 },
+}));
+vi.mock('../entities/armor-pickups', () => ({ createArmorPickupMesh: deps.make }));
+vi.mock('../state', () => ({ game: { started: true, gameOver: false, armor: 2 } }));
+vi.mock('../audio/sounds', () => ({
+  sounds: {
+    switchWeapon: deps.switchSound,
+    reloadStart: deps.reloadStart,
+    reloadEnd: deps.reloadEnd,
+  },
+}));
+vi.mock('../ui/hud', () => ({ updateHUD: deps.hud, flashMessage: deps.flash }));
+vi.mock('../models/armor-viewmodel', () => ({
+  updateArmorViewmodel: deps.updateView,
+  hideArmorViewmodel: deps.hideView,
+}));
+vi.mock('../ui/armor-bar', () => ({ setArmorBar: deps.setBar, hideArmorBar: deps.hideBar }));
+import { player } from '../entities/player';
+import { game } from '../state';
+import {
+  ARMOR_USE_TIME,
+  cancelArmorUse,
+  getArmorLower,
+  getArmorUseProgress,
+  isUsingArmor,
+  registerKill,
+  resetArmor,
+  updateArmor,
+  useArmor,
+} from './armor';
+
+describe('armor system', () => {
+  beforeEach(() => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    resetArmor();
+    vi.clearAllMocks();
+    game.started = true;
+    game.gameOver = false;
+    game.armor = 2;
+    player.hp = 50;
+    player.pos.set(0, 1.6, 0);
+  });
+
+  it('uses a plate only when injured and completes the timed action', () => {
+    game.started = false;
+    expect(useArmor()).toBe(false);
+    game.started = true;
+    expect(useArmor()).toBe(true);
+    expect(useArmor()).toBe(false);
+    updateArmor(1);
+    expect(getArmorUseProgress()).toBeCloseTo(1 / ARMOR_USE_TIME);
+    expect(getArmorLower()).toBeGreaterThan(0);
+    updateArmor(1);
+    expect(deps.switchSound).toHaveBeenCalled();
+    expect(deps.reloadStart).toHaveBeenCalled();
+    updateArmor(2);
+    expect(isUsingArmor()).toBe(false);
+    expect(game.armor).toBe(1);
+    expect(player.hp).toBe(100);
+    expect(deps.reloadEnd).toHaveBeenCalled();
+    expect(deps.flash).toHaveBeenCalledWith('ARMOR APPLIED');
+    expect(getArmorUseProgress()).toBe(0);
+    expect(useArmor()).toBe(false);
+  });
+
+  it('cancels without spending armor and settles gun back to ready pose', () => {
+    expect(useArmor()).toBe(true);
+    updateArmor(1);
+    cancelArmorUse();
+    expect(isUsingArmor()).toBe(false);
+    expect(game.armor).toBe(2);
+    updateArmor(2);
+    expect(getArmorLower()).toBe(0);
+    expect(deps.hideView).toHaveBeenCalled();
+    cancelArmorUse();
+    expect(useArmor()).toBe(true);
+    game.gameOver = true;
+    expect(isUsingArmor()).toBe(false);
+  });
+
+  it('spawns every fifth kill and collects a nearby plate up to the cap', () => {
+    const pos = new Vector3(0, 0, 0);
+    for (let i = 0; i < 4; i++) registerKill(pos);
+    expect(deps.add).not.toHaveBeenCalled();
+    registerKill(pos);
+    expect(deps.add).toHaveBeenCalledTimes(1);
+    game.armor = 4;
+    updateArmor(0.1);
+    expect(game.armor).toBe(5);
+    expect(deps.remove).toHaveBeenCalledTimes(1);
+    expect(deps.flash).toHaveBeenCalledWith('ARMOR +1 (MAX)');
+    resetArmor();
+    expect(deps.hideBar).toHaveBeenCalled();
+  });
+
+  it('keeps distant pickups until reset', () => {
+    for (let i = 0; i < 5; i++) registerKill(new Vector3(10, 4, 10));
+    updateArmor(0.2);
+    expect(deps.remove).not.toHaveBeenCalled();
+    resetArmor();
+    expect(deps.remove).toHaveBeenCalledTimes(1);
+  });
+});

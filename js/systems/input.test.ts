@@ -1,0 +1,301 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PerspectiveCamera } from 'three';
+
+const f = vi.hoisted(() => ({
+  switchWeapon: vi.fn(),
+  slot: vi.fn(),
+  reload: vi.fn(),
+  inspect: vi.fn(),
+  cancelInspect: vi.fn(),
+  target: vi.fn<() => { id: number } | null>(() => null),
+  drop: vi.fn(),
+  prompt: vi.fn(),
+  dead: vi.fn(() => false),
+  pending: vi.fn(() => false),
+  mpDrop: vi.fn(),
+  showMenu: vi.fn(),
+  useArmor: vi.fn(),
+  ads: vi.fn(() => 0),
+  hideLegs: vi.fn(),
+  toggleHand: vi.fn(),
+  ping: vi.fn(),
+  buy: vi.fn(),
+  adsSupported: vi.fn(() => true),
+  weapon: vi.fn<() => 'ar' | 'knife'>(() => 'ar'),
+}));
+vi.mock('../entities/player', () => ({ player: { yaw: 0, pitch: 0 } }));
+vi.mock('../state', () => ({
+  game: {
+    started: true,
+    gameOver: false,
+    mode: 'solo',
+    currentWeaponKey: 'ar',
+    weapon: { reloading: false, switching: false, ammo: 0 },
+  },
+  getEquippedWeapon: () => f.weapon(),
+}));
+vi.mock('../weapons/definitions', () => ({
+  WEAPONS: { ar: { adsSensMul: 0.6, magSize: 30 }, knife: { adsSensMul: 1, magSize: 0 } },
+}));
+vi.mock('./weapon-actions', () => ({
+  switchWeapon: f.switchWeapon,
+  switchWeaponSlot: f.slot,
+  startReload: f.reload,
+}));
+vi.mock('./weapon-inspect', () => ({
+  startWeaponInspect: f.inspect,
+  cancelWeaponInspect: f.cancelInspect,
+}));
+vi.mock('./weapon-drops', () => ({
+  getTargetedWeaponDrop: f.target,
+  handleSoloWeaponDrop: f.drop,
+  updateWeaponPickupPrompt: f.prompt,
+}));
+vi.mock('./mp-game', () => ({
+  isLocalDead: f.dead,
+  isMultiplayerWeaponActionPending: f.pending,
+  mpInteractWithDroppedWeapon: f.mpDrop,
+}));
+vi.mock('../ui/hud', () => ({ msgEl: document.createElement('div'), showMenu: f.showMenu }));
+vi.mock('./armor', () => ({ useArmor: f.useArmor }));
+vi.mock('../core/scene', () => ({ camera: new PerspectiveCamera(75) }));
+vi.mock('./ads', () => ({ getAds: f.ads, HIP_FOV: 75, supportsAds: f.adsSupported }));
+vi.mock('../models/slide-legs', () => ({ hideSlideLegs: f.hideLegs }));
+vi.mock('../models/weapons/viewmodel', () => ({ toggleWeaponHand: f.toggleHand }));
+vi.mock('../ui/buy-menu', () => ({ buyMenu: { toggle: f.buy, open: false } }));
+vi.mock('./pings', () => ({ pingAtCrosshair: f.ping }));
+import { player } from '../entities/player';
+import { game } from '../state';
+import { buyMenu } from '../ui/buy-menu';
+import { msgEl } from '../ui/hud';
+import { input } from './input';
+
+const menuState = buyMenu as unknown as { open: boolean };
+
+describe('input handlers', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    input.keys = {};
+    input.pointerLocked = true;
+    input.adsHeld = false;
+    input.secondaryDown = false;
+    input.mouseDown = false;
+    game.started = true;
+    game.gameOver = false;
+    game.mode = 'solo';
+    game.weapon.reloading = false;
+    game.weapon.switching = false;
+    player.pitch = 0;
+    player.yaw = 0;
+    f.dead.mockReturnValue(false);
+    f.pending.mockReturnValue(false);
+    f.weapon.mockReturnValue('ar');
+    f.adsSupported.mockReturnValue(true);
+    menuState.open = false;
+    game.currentWeaponKey = 'ar';
+    game.weapon.ammo = 0;
+  });
+
+  it('tracks keyboard state and one-shot stance presses', () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control' }));
+    expect(input.keys.w).toBe(true);
+    expect(input.crouchPressed).toBe(true);
+    expect(input.pronePressed).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'w' }));
+    expect(input.keys.w).toBe(false);
+    input.jumpBlockedUntilRelease = true;
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }));
+    expect(input.jumpBlockedUntilRelease).toBe(false);
+  });
+
+  it('keeps left and right mouse buttons independent and slows aimed look', () => {
+    document.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 2 }));
+    expect(input.secondaryDown).toBe(true);
+    expect(input.adsHeld).toBe(true);
+    document.dispatchEvent(new MouseEvent('mousedown', { button: 0, buttons: 3 }));
+    expect(input.mouseDown).toBe(true);
+    expect(input.secondaryDown).toBe(true);
+    document.dispatchEvent(new MouseEvent('mouseup', { button: 0, buttons: 2 }));
+    expect(input.mouseDown).toBe(false);
+    expect(input.secondaryDown).toBe(true);
+    f.ads.mockReturnValue(1);
+    document.dispatchEvent(new MouseEvent('mousemove', { movementX: 100, movementY: -100 }));
+    expect(player.yaw).toBeLessThan(0);
+    expect(player.pitch).toBeGreaterThan(0);
+  });
+
+  it('tracks pointer lock changes and handles the unlocked menu', () => {
+    Object.defineProperty(document, 'pointerLockElement', {
+      configurable: true,
+      value: document.body,
+    });
+    document.dispatchEvent(new Event('pointerlockchange'));
+    expect(input.pointerLocked).toBe(true);
+    expect(msgEl.classList.contains('hidden')).toBe(true);
+
+    Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: null });
+    input.adsHeld = true;
+    input.secondaryDown = true;
+    game.gameOver = false;
+    menuState.open = false;
+    document.dispatchEvent(new Event('pointerlockchange'));
+    expect(input.pointerLocked).toBe(false);
+    expect(input.adsHeld).toBe(false);
+    expect(input.secondaryDown).toBe(false);
+    expect(f.cancelInspect).toHaveBeenCalledOnce();
+    expect(f.prompt).toHaveBeenCalledWith(false);
+    expect(f.hideLegs).toHaveBeenCalledOnce();
+    expect(f.showMenu).toHaveBeenCalledOnce();
+
+    vi.clearAllMocks();
+    menuState.open = true;
+    document.dispatchEvent(new Event('pointerlockchange'));
+    expect(f.showMenu).not.toHaveBeenCalled();
+    menuState.open = false;
+    game.gameOver = true;
+    document.dispatchEvent(new Event('pointerlockchange'));
+    expect(f.showMenu).not.toHaveBeenCalled();
+  });
+
+  it('only starts aiming for weapons with sights and ignores bad aim transitions', () => {
+    f.adsSupported.mockReturnValue(false);
+    document.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 2 }));
+    expect(input.adsHeld).toBe(false);
+    expect(f.cancelInspect).not.toHaveBeenCalled();
+
+    f.weapon.mockReturnValue('knife');
+    document.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 2 }));
+    expect(f.cancelInspect).toHaveBeenCalledOnce();
+
+    f.adsSupported.mockReturnValue(true);
+    f.weapon.mockReturnValue('ar');
+    input.pointerLocked = false;
+    document.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 2 }));
+    expect(input.adsHeld).toBe(false);
+
+    input.pointerLocked = true;
+    input.adsHeld = true;
+    document.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 2 }));
+    expect(input.adsHeld).toBe(true);
+
+    input.adsHeld = true;
+    document.dispatchEvent(new MouseEvent('mouseup', { button: 2, buttons: 2 }));
+    expect(input.adsHeld).toBe(true);
+    expect(input.secondaryDown).toBe(true);
+    document.dispatchEvent(new MouseEvent('mouseup', { button: 2, buttons: 0 }));
+    expect(input.adsHeld).toBe(false);
+    expect(input.secondaryDown).toBe(false);
+  });
+
+  it('ignores game keys while unlocked, dead, or waiting on multiplayer', () => {
+    input.pointerLocked = false;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ' }));
+    expect(f.switchWeapon).not.toHaveBeenCalled();
+
+    input.pointerLocked = true;
+    f.dead.mockReturnValue(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ' }));
+    expect(f.switchWeapon).not.toHaveBeenCalled();
+
+    f.dead.mockReturnValue(false);
+    f.pending.mockReturnValue(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ' }));
+    expect(f.switchWeapon).not.toHaveBeenCalled();
+  });
+
+  it('ignores repeated weapon action presses and obeys reload guards', () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', repeat: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', code: 'KeyH', repeat: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', repeat: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', repeat: true }));
+    expect(f.buy).not.toHaveBeenCalled();
+    expect(f.toggleHand).not.toHaveBeenCalled();
+    expect(f.drop).not.toHaveBeenCalled();
+    expect(f.inspect).not.toHaveBeenCalled();
+
+    game.weapon.ammo = 30;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR' }));
+    expect(f.reload).not.toHaveBeenCalled();
+
+    game.weapon.reloading = true;
+    game.weapon.ammo = 1;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR' }));
+    expect(f.reload).not.toHaveBeenCalled();
+
+    game.weapon.reloading = false;
+    game.weapon.switching = true;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR' }));
+    expect(f.reload).not.toHaveBeenCalled();
+  });
+
+  it('handles context menus, shift, space, and mouse look while unlocked', () => {
+    const menu = new MouseEvent('contextmenu', { cancelable: true });
+    document.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
+    expect(input.keys.shift).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }));
+    expect(input.keys.shift).toBe(false);
+
+    const space = new KeyboardEvent('keydown', { key: ' ', cancelable: true });
+    document.dispatchEvent(space);
+    expect(space.defaultPrevented).toBe(true);
+
+    input.pointerLocked = false;
+    const yaw = player.yaw;
+    document.dispatchEvent(new MouseEvent('mousemove', { movementX: 10, movementY: 10 }));
+    expect(player.yaw).toBe(yaw);
+  });
+
+  it('routes dropped weapon interaction in multiplayer and clears aim on switch', () => {
+    game.mode = 'mp';
+    f.target.mockReturnValue({ id: 9 });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF' }));
+    expect(f.mpDrop).toHaveBeenCalledWith(9);
+
+    f.target.mockReturnValue(null);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF' }));
+    expect(f.mpDrop).toHaveBeenLastCalledWith(null);
+
+    game.mode = 'solo';
+    f.target.mockReturnValue(null);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF' }));
+    expect(f.drop).toHaveBeenCalledOnce();
+
+    game.weapon.switching = true;
+    input.adsHeld = true;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ' }));
+    expect(input.adsHeld).toBe(false);
+  });
+
+  it('routes weapon, armor, ping, and buy keys', () => {
+    for (const [key, code] of [
+      ['q', 'KeyQ'],
+      ['1', 'Digit1'],
+      ['2', 'Digit2'],
+      ['3', 'Digit3'],
+      ['4', 'Digit4'],
+      ['r', 'KeyR'],
+      ['e', 'KeyE'],
+      ['h', 'KeyH'],
+      ['f', 'KeyF'],
+      ['b', 'KeyB'],
+    ]) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key, code }));
+    }
+    expect(f.switchWeapon).toHaveBeenCalled();
+    expect(f.slot).toHaveBeenCalledTimes(2);
+    expect(f.useArmor).toHaveBeenCalledOnce();
+    expect(f.reload).toHaveBeenCalledOnce();
+    expect(f.inspect).toHaveBeenCalledOnce();
+    expect(f.toggleHand).toHaveBeenCalledOnce();
+    expect(f.drop).toHaveBeenCalledOnce();
+    expect(f.buy).toHaveBeenCalledOnce();
+    document.dispatchEvent(new MouseEvent('mousedown', { button: 1, buttons: 4 }));
+    expect(f.ping).toHaveBeenCalledOnce();
+  });
+});

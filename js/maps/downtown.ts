@@ -81,7 +81,7 @@ function windowRanges(len: number, w = 1.8, gap = 6): Opening[] {
   });
 }
 
-function makeBuilding(spec: BuildingSpec): BuildingParts {
+export function makeBuilding(spec: BuildingSpec): BuildingParts {
   const { x0, x1, z0, z1, storeys, floorHeight: H, thickness: t, doors, windows } = spec;
   const parts: BuildingParts = { walls: [], slabs: [], ramps: [], pits: [], windows: [] };
   const cx = (x0 + x1) / 2;

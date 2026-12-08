@@ -1,24 +1,30 @@
-import { expect, mock, test } from 'bun:test';
+import { beforeEach, expect, test, vi } from 'vitest';
 import * as THREE from 'three';
 
-mock.module('../js/core/scene', () => ({ scene: new THREE.Scene() }));
-mock.module('../js/core/lighting', () => ({ LAMPS: [], setLampRing: () => {} }));
-mock.module('../js/settings/quality', () => ({ applyQuality: () => {}, setArenaHalf: () => {} }));
-mock.module('../js/maps/selection', () => ({ getSelectedMapKey: () => 'downtown' }));
-mock.module('three/examples/jsm/utils/BufferGeometryUtils.js', () => ({
-  mergeGeometries: (geometries) => geometries[0] ?? new THREE.BufferGeometry(),
+vi.mock('../js/core/scene', () => ({ scene: new THREE.Scene() }));
+vi.mock('../js/core/lighting', () => ({ LAMPS: [], setLampRing: () => {} }));
+vi.mock('../js/settings/quality', () => ({ applyQuality: () => {}, setArenaHalf: () => {} }));
+vi.mock('../js/maps/selection', () => ({ getSelectedMapKey: () => 'downtown' }));
+vi.mock('three/examples/jsm/utils/BufferGeometryUtils.js', () => ({
+  mergeGeometries: (geometries: THREE.BufferGeometry[]) =>
+    geometries[0] ?? new THREE.BufferGeometry(),
 }));
-mock.module('../js/utils/textures', () => ({
+vi.mock('../js/utils/textures', () => ({
   makeConcreteFloorMaps: () => ({}),
   makePanelWallMaps: () => ({}),
   makeDiamondPlateMaps: () => ({}),
   makeHazardMaps: () => ({}),
   makeStainTexture: () => null,
-  worldUV: (geometry) => geometry,
+  worldUV: (geometry: THREE.BufferGeometry) => geometry,
 }));
 
 const { blocksWorldMove, collidesWithWall, getGroundHeight } =
   await import('../js/world/collision');
+const { applyMap } = await import('../js/world/map');
+
+// The map module is shared across the suite (isolate: false), so make each test
+// start from the downtown arena these coordinates were authored against.
+beforeEach(() => applyMap('downtown'));
 
 test('a fall into a rooftop parapet allows movement out but blocks movement deeper in', () => {
   const y = 10.4;

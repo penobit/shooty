@@ -16,6 +16,6 @@
     "esModuleInterop": true,
     "resolveJsonModule": true
   },
-  "include": ["js/**/*.ts", "vite.config.ts"],
+  "include": ["js/**/*.ts", "tests/**/*.ts", "vite.config.ts", "vitest.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

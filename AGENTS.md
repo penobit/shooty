@@ -10,6 +10,11 @@
 - Run linting and the TypeScript type check together with `bun lint`.
 - Format code with `bun format`.
 
+## Tests
+
+- Write Vitest tests for new behavior and bug fixes in `*.test.ts` files.
+- Run the full test suite with `bun run test`.
+
 ## Commit messages
 
 - Do not create commits unless the user explicitly asks you to commit.
