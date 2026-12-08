@@ -116,7 +116,7 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
     if (!e.repeat) toggleWeaponHand();
     return;
   }
-  if (e.code === 'KeyG') {
+  if (e.code === 'KeyF') {
     if (!e.repeat) {
       if (game.mode === 'mp') mpInteractWithDroppedWeapon(getTargetedWeaponDrop()?.id ?? null);
       else handleSoloWeaponDrop();
@@ -124,12 +124,12 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
     return;
   }
   if (isMultiplayerWeaponActionPending()) return;
-  if (!e.repeat && e.code === 'KeyF') startWeaponInspect();
+  if (!e.repeat && e.code === 'KeyE') startWeaponInspect();
   const k = e.key.toLowerCase();
   if (k === 'q') switchWeapon();
-  if (k === '1') switchWeapon('knife');
+  if (k === '1') switchWeaponSlot(1);
   if (k === '2') switchWeaponSlot(0);
-  if (k === '3') switchWeaponSlot(1);
+  if (k === '3') switchWeapon('knife');
   if (k === '4') useArmor();
   const equipped = getEquippedWeapon();
   if (

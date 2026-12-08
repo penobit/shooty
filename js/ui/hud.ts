@@ -213,11 +213,11 @@ export function showMenu(): void {
     key('SPACE', 'Jump') +
     key('SHIFT', 'Sprint') +
     key('R', 'Reload') +
-    key('1 / 2 / 3', 'Knife / Pistol / Primary') +
-    key('Q', 'Cycle weapons') +
+    key('1 / 2 / 3', 'Primary / Pistol / Knife') +
+    key('Q', 'Previous weapon') +
     key('LMB / RMB', 'Knife slash / stab') +
-    key('G', 'Pick up, swap or drop weapon') +
-    key('F', 'Inspect weapon') +
+    key('F', 'Pick up, swap or drop weapon') +
+    key('E', 'Inspect weapon') +
     key('H', 'Switch weapon hand') +
     key('B', 'Buy weapons at match start') +
     key('4', 'Use armor') +

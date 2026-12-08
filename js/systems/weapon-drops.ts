@@ -280,7 +280,7 @@ export function updateWeaponPickupPrompt(active: boolean): void {
   prompt.hidden = target === null;
   if (target) {
     const action = game.weaponSlots[getWeaponSlot(target.weapon)] ? 'Swap for' : 'Pick up';
-    const label = `[G] ${action} ${WEAPONS[target.weapon].name}`;
+    const label = `[F] ${action} ${WEAPONS[target.weapon].name}`;
     if (prompt.textContent !== label) prompt.textContent = label;
   }
 }

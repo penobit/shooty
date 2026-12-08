@@ -26,6 +26,7 @@ export const SWITCH_SWAP_TIME = 0.4;
 export const SWITCH_SHOW_TIME = 0.8;
 
 let buyUntil = 0;
+let previousWeapon: WeaponKey | null = null;
 
 export function beginBuyWindow(): void {
   buyUntil = performance.now() + BUY_WINDOW_MS;
@@ -49,10 +50,12 @@ export function switchWeapon(key?: WeaponKey): void {
   if (game.gameOver || game.weapon.switching) return;
   const active = getEquippedWeapon();
   const usingArmor = isUsingArmor();
-  const cycle: (WeaponKey | null)[] = [game.weaponSlots[1], game.weaponSlots[0], 'knife'];
-  const owned = cycle.filter((weapon) => weapon !== null);
-  const next = active ? (owned.indexOf(active) + 1) % owned.length : 0;
-  const target = key ?? (usingArmor ? active : owned[next]);
+  const order: WeaponKey[] = [game.weaponSlots[1], game.weaponSlots[0], 'knife'].filter(
+    (weapon): weapon is WeaponKey => weapon !== null,
+  );
+  const currentIndex = active ? order.indexOf(active) : 0;
+  const fallback = order[(currentIndex + 1) % order.length];
+  const target = key ?? (usingArmor ? active : (previousWeapon ?? fallback));
   if (!target || (target !== 'knife' && !game.weaponSlots.includes(target))) return;
   if (target === active) {
     if (usingArmor) {
@@ -71,6 +74,7 @@ export function switchWeaponSlot(slot: WeaponSlot): void {
 }
 
 export function resetWeaponLoadout(loadout: FirearmLoadout = KITS[game.kit].weapons): void {
+  previousWeapon = null;
   cancelWeaponInspect();
   finishWeaponHandSwitch();
   game.weaponSlots = [...loadout];
@@ -87,6 +91,7 @@ export function applyWeaponInventory(
   pickup?: Pick<DroppedWeapon, 'weapon' | 'ammo'>,
 ): void {
   const previous = getEquippedWeapon();
+  if (previous && equipped && previous !== equipped) previousWeapon = previous;
   if (previous) game.magAmmo[previous] = game.weapon.ammo;
   game.weaponSlots = [...slots];
   if (pickup) game.magAmmo[pickup.weapon] = pickup.ammo;
