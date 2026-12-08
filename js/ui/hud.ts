@@ -217,7 +217,8 @@ export function showMenu(): void {
     key('1 / 2 / 3', 'Primary / Pistol / Knife') +
     key('Q', 'Previous weapon') +
     key('LMB / RMB', 'Knife slash / stab') +
-    key('F', 'Pick up, swap or drop weapon') +
+    key('F', 'Interact / pick up weapon') +
+    key('G', 'Drop weapon') +
     key('E', 'Inspect weapon') +
     key('H', 'Switch weapon hand') +
     key('B', 'Buy weapons at match start') +

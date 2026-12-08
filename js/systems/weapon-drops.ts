@@ -251,12 +251,12 @@ function pickUpSoloDrop(drop: DroppedWeapon): void {
   applyWeaponInventory(slots, drop.weapon, drop);
 }
 
-export function handleSoloWeaponDrop(): void {
+export function handleSoloWeaponInteract(): void {
   const target = getTargetedWeaponDrop();
-  if (target) {
-    pickUpSoloDrop(target);
-    return;
-  }
+  if (target) pickUpSoloDrop(target);
+}
+
+export function handleSoloWeaponDrop(): void {
   const active = getEquippedWeapon();
   if (!active || active === 'knife') return;
   const position = getLocalWeaponDropPosition();

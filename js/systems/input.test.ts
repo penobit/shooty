@@ -10,6 +10,7 @@ const f = vi.hoisted(() => ({
   cancelInspect: vi.fn(),
   target: vi.fn<() => { id: number } | null>(() => null),
   drop: vi.fn(),
+  interact: vi.fn(),
   prompt: vi.fn(),
   dead: vi.fn(() => false),
   pending: vi.fn(() => false),
@@ -50,6 +51,7 @@ vi.mock('./weapon-inspect', () => ({
 vi.mock('./weapon-drops', () => ({
   getTargetedWeaponDrop: f.target,
   handleSoloWeaponDrop: f.drop,
+  handleSoloWeaponInteract: f.interact,
   updateWeaponPickupPrompt: f.prompt,
 }));
 vi.mock('./mp-game', () => ({
@@ -210,10 +212,12 @@ describe('input handlers', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', repeat: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', code: 'KeyH', repeat: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', repeat: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', code: 'KeyG', repeat: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', repeat: true }));
     expect(f.buy).not.toHaveBeenCalled();
     expect(f.toggleHand).not.toHaveBeenCalled();
     expect(f.drop).not.toHaveBeenCalled();
+    expect(f.interact).not.toHaveBeenCalled();
     expect(f.inspect).not.toHaveBeenCalled();
 
     game.weapon.ammo = 30;
@@ -251,19 +255,25 @@ describe('input handlers', () => {
     expect(player.yaw).toBe(yaw);
   });
 
-  it('routes dropped weapon interaction in multiplayer and clears aim on switch', () => {
+  it('routes pickups to F and weapon drops to G, and clears aim on switch', () => {
     game.mode = 'mp';
     f.target.mockReturnValue({ id: 9 });
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF' }));
     expect(f.mpDrop).toHaveBeenCalledWith(9);
 
+    vi.clearAllMocks();
     f.target.mockReturnValue(null);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF' }));
-    expect(f.mpDrop).toHaveBeenLastCalledWith(null);
+    expect(f.mpDrop).not.toHaveBeenCalled();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', code: 'KeyG' }));
+    expect(f.mpDrop).toHaveBeenCalledWith(null);
 
     game.mode = 'solo';
-    f.target.mockReturnValue(null);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF' }));
+    expect(f.interact).toHaveBeenCalledOnce();
+    expect(f.drop).not.toHaveBeenCalled();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', code: 'KeyG' }));
     expect(f.drop).toHaveBeenCalledOnce();
 
     game.weapon.switching = true;
@@ -283,6 +293,7 @@ describe('input handlers', () => {
       ['e', 'KeyE'],
       ['h', 'KeyH'],
       ['f', 'KeyF'],
+      ['g', 'KeyG'],
       ['b', 'KeyB'],
     ]) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key, code }));
@@ -293,6 +304,7 @@ describe('input handlers', () => {
     expect(f.reload).toHaveBeenCalledOnce();
     expect(f.inspect).toHaveBeenCalledOnce();
     expect(f.toggleHand).toHaveBeenCalledOnce();
+    expect(f.interact).toHaveBeenCalledOnce();
     expect(f.drop).toHaveBeenCalledOnce();
     expect(f.buy).toHaveBeenCalledOnce();
     document.dispatchEvent(new MouseEvent('mousedown', { button: 1, buttons: 4 }));

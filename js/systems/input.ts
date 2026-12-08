@@ -6,6 +6,7 @@ import { startWeaponInspect, cancelWeaponInspect } from './weapon-inspect';
 import {
   getTargetedWeaponDrop,
   handleSoloWeaponDrop,
+  handleSoloWeaponInteract,
   updateWeaponPickupPrompt,
 } from './weapon-drops';
 import {
@@ -125,7 +126,16 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
   }
   if (e.code === 'KeyF') {
     if (!e.repeat) {
-      if (game.mode === 'mp') mpInteractWithDroppedWeapon(getTargetedWeaponDrop()?.id ?? null);
+      if (game.mode === 'mp') {
+        const target = getTargetedWeaponDrop();
+        if (target) mpInteractWithDroppedWeapon(target.id);
+      } else handleSoloWeaponInteract();
+    }
+    return;
+  }
+  if (e.code === 'KeyG') {
+    if (!e.repeat) {
+      if (game.mode === 'mp') mpInteractWithDroppedWeapon(null);
       else handleSoloWeaponDrop();
     }
     return;

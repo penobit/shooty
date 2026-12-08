@@ -87,6 +87,9 @@ afterEach(() => {
   fixtures.enemies.length = 0;
   fixtures.pings.length = 0;
   fixtures.avatars.length = 0;
+  fixtures.player.pos.x = 0;
+  fixtures.player.pos.z = 0;
+  fixtures.player.yaw = 0;
   vi.restoreAllMocks();
 });
 
@@ -127,6 +130,41 @@ it('draws the world, recently revealed enemies, pings, and player arrow', () => 
   expect(context.arc).toHaveBeenCalled();
   expect(context.moveTo).toHaveBeenCalled();
   expect(context.restore).toHaveBeenCalled();
+});
+
+it('pins distant enemy shots to the minimap edge and skips shots out of range', () => {
+  const minimap = connectMinimap();
+  fixtures.game.started = true;
+  const now = performance.now() / 1000;
+
+  fixtures.enemies.push({
+    uuid: 'near',
+    position: { x: 5, z: 0 },
+    userData: { lastShotAt: now },
+  });
+  updateMinimap();
+  expect(context.arc).toHaveBeenCalledWith(100, 80, 4, 0, Math.PI * 2);
+
+  context.arc.mockClear();
+  fixtures.enemies.length = 0;
+  fixtures.enemies.push({
+    uuid: 'edge',
+    position: { x: 50, z: 0 },
+    userData: { lastShotAt: now },
+  });
+  updateMinimap();
+  expect(context.arc).toHaveBeenCalledWith(152, 80, 4, 0, Math.PI * 2);
+
+  context.arc.mockClear();
+  fixtures.enemies.length = 0;
+  fixtures.enemies.push({
+    uuid: 'far',
+    position: { x: 61, z: 0 },
+    userData: { lastShotAt: now },
+  });
+  updateMinimap();
+  expect(context.arc).not.toHaveBeenCalled();
+  expect(minimap.querySelector('canvas')?.style.display).toBe('block');
 });
 
 it('draws teammates and revealed opponents in multiplayer', () => {

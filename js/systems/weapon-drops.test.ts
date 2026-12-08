@@ -46,6 +46,7 @@ import {
   getTargetedWeaponDrop,
   getWeaponDropPositionAt,
   handleSoloWeaponDrop,
+  handleSoloWeaponInteract,
   hasWeaponDropLineOfSight,
   pointsAtWeaponDrop,
   syncDroppedWeapons,
@@ -142,7 +143,7 @@ describe('world weapon drops', () => {
     game.weapon.ammo = 6;
     syncDroppedWeapons([{ ...drop(5), weapon: 'pistol' }]);
     camera.lookAt(0, 0.1, -1);
-    handleSoloWeaponDrop();
+    handleSoloWeaponInteract();
     expect(f.apply).toHaveBeenCalledWith(
       ['pistol', 'ar'],
       'pistol',
@@ -156,7 +157,7 @@ describe('world weapon drops', () => {
     game.weapon.ammo = 7;
     syncDroppedWeapons([drop(6)]);
     camera.lookAt(0, 0.1, -1);
-    handleSoloWeaponDrop();
+    handleSoloWeaponInteract();
     expect(f.apply).toHaveBeenCalledWith(['pistol', 'ar'], 'ar', expect.any(Object));
   });
 

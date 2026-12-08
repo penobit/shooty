@@ -263,6 +263,7 @@ export function avatarShot(id: string, weapon: string, hand?: FiringHand): void 
     return;
   }
   triggerShotFx(av.body);
+  av.group.userData.lastShotAt = now(); // minimap reveal
   if (weapon === 'elites') av.firingHand = hand ?? (av.firingHand === 'right' ? 'left' : 'right');
   const u = av.body.userData as EnemyUserData;
   u.flashT = FLASH_TIME;

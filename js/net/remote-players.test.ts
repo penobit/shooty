@@ -244,6 +244,7 @@ it('plays shot effects for visible avatars and falls back for unknown weapons', 
 
   avatarShot('shooter', 'mystery');
   expect(avatar.body.userData.flashT).toBeGreaterThan(0);
+  expect(avatar.group.userData.lastShotAt).toBeTypeOf('number');
 
   teleportAvatar('shooter', 100, 0, 0, 0, 'pistol');
   avatarShot('shooter', 'pistol');

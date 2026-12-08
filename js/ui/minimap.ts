@@ -1,6 +1,7 @@
 // Rotating minimap (lower right). The player is a fixed arrow in the centre; the map turns
 // around it. Solo: enemies show for 2 s after they fire. Multiplayer: teammates always,
-// opponents for 2 s after they fire.
+// opponents for 2 s after they fire. A reveal outside the map range is pinned to the edge
+// (unless the shot came from too far away).
 
 import { game } from '../state';
 import { player } from '../entities/player';
@@ -15,6 +16,15 @@ const SIZE = 160;
 const RANGE = 20; // world units from centre to edge
 const SCALE = SIZE / 2 / RANGE;
 const REVEAL = 2; // seconds an enemy stays visible after firing
+const REVEAL_RANGE = 60; // shots farther than this from the player do not show on the map
+const EDGE_PADDING = 8; // keeps edge markers fully inside the canvas
+
+interface ShotReveal {
+  x: number;
+  z: number;
+  color: string;
+  alpha: number;
+}
 
 const dpr = Math.min(2, window.devicePixelRatio || 1);
 
@@ -61,6 +71,24 @@ function dot(
   ctx.globalAlpha = 1;
 }
 
+function screenDot(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string,
+  alpha: number,
+): void {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(x, y, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
 export function updateMinimap(): void {
   const { canvas, ctx } = getMinimap();
   canvas.style.display = game.started ? 'block' : 'none';
@@ -84,6 +112,7 @@ export function updateMinimap(): void {
     return age >= 0 && age < REVEAL ? Math.min(1, (REVEAL - age) * 2) : 0;
   };
 
+  const shotReveals: ShotReveal[] = [];
   if (game.mode === 'mp') {
     const my = getMyTeam();
     for (const a of getAvatarList()) {
@@ -92,23 +121,37 @@ export function updateMinimap(): void {
       if (a.team === my) dot(ctx, x, z, hex(TEAM_COLORS[a.team]), 1);
       else {
         const al = revealAlpha(a.group.userData.lastShotAt);
-        if (al > 0) dot(ctx, x, z, hex(TEAM_COLORS[a.team]), al);
+        if (al > 0) shotReveals.push({ x, z, color: hex(TEAM_COLORS[a.team]), alpha: al });
       }
     }
   } else {
     for (const e of enemies) {
       const al = revealAlpha(e.userData.lastShotAt);
-      if (al > 0) dot(ctx, e.position.x, e.position.z, '#ff3b30', al);
+      if (al > 0)
+        shotReveals.push({ x: e.position.x, z: e.position.z, color: '#ff3b30', alpha: al });
     }
   }
   ctx.restore();
 
-  // Draw ping icons in screen space, so distant targets stay on the nearest
-  // minimap edge (or corner) instead of disappearing outside the canvas.
   const centre = SIZE / 2;
-  const edge = centre - 8;
+  const edge = centre - EDGE_PADDING;
   const cos = Math.cos(player.yaw);
   const sin = Math.sin(player.yaw);
+
+  // Enemy shots are drawn in screen space so they also appear pinned to the
+  // minimap corner when outside its range. Shots from too far away are skipped.
+  for (const reveal of shotReveals) {
+    const dx = reveal.x - player.pos.x;
+    const dz = reveal.z - player.pos.z;
+    if (Math.hypot(dx, dz) > REVEAL_RANGE) continue;
+    const screenX = SCALE * (dx * cos - dz * sin);
+    const screenY = SCALE * (dx * sin + dz * cos);
+    const clamp = Math.min(1, edge / Math.max(Math.abs(screenX), Math.abs(screenY), 1));
+    screenDot(ctx, centre + screenX * clamp, centre + screenY * clamp, reveal.color, reveal.alpha);
+  }
+
+  // Draw ping icons in screen space, so distant targets stay on the nearest
+  // minimap edge (or corner) instead of disappearing outside the canvas.
   for (const ping of getPings()) {
     const avatar = ping.kind === 'enemy' && game.mode === 'mp' ? getAvatar(ping.id) : undefined;
     const position =
