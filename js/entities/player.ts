@@ -19,6 +19,7 @@ export interface PlayerState {
   stanceHeight: number;
   sliding: boolean;
   slideTimer: number;
+  slideCooldown: number;
   slideDirection: THREE.Vector3;
 }
 
@@ -41,5 +42,6 @@ export const player: PlayerState = {
   stanceHeight: 1.6,
   sliding: false,
   slideTimer: 0,
+  slideCooldown: 0,
   slideDirection: new THREE.Vector3(0, 0, -1),
 };

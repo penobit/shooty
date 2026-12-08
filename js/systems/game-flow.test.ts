@@ -33,6 +33,7 @@ vi.mock('../entities/player', () => ({
     stanceHeight: 1.6,
     sliding: false,
     slideTimer: 0,
+    slideCooldown: 0,
     slideDirection: new Vector3(),
     velY: 0,
     onGround: true,

@@ -103,6 +103,7 @@ vi.mock('../entities/player', () => ({
     stanceHeight: 1.6,
     sliding: false,
     slideTimer: 0,
+    slideCooldown: 0,
     slideDirection: f.slideDirection,
     velY: 0,
     onGround: true,
@@ -325,6 +326,7 @@ beforeEach(() => {
   p.stanceHeight = 1.6;
   p.sliding = false;
   p.slideTimer = 0;
+  p.slideCooldown = 0;
   p.velY = 1;
   p.onGround = false;
   p.yaw = 0;

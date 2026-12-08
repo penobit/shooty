@@ -25,6 +25,7 @@ vi.mock('../entities/player', () => ({
     stanceHeight: 1.6,
     sliding: false,
     slideTimer: 0,
+    slideCooldown: 0,
     slideDirection: new Vector3(),
     onGround: true,
     velY: 0,
@@ -101,6 +102,7 @@ describe('player movement update', () => {
     player.velY = 0;
     player.stepTimer = 0;
     player.slideTimer = 0;
+    player.slideCooldown = 0;
     player.slideDirection.set(0, 0, -1);
     enemies.length = 0;
     WEAPONS.ar.scoped = false;
@@ -152,6 +154,38 @@ describe('player movement update', () => {
     input.keys = { w: true, shift: true };
     expect(updatePlayer(0.1).sprinting).toBe(false);
     expect(camera.fov).toBe(50);
+  });
+
+  it('does not restart an active slide when crouch is pressed again', () => {
+    input.keys = { w: true, shift: true };
+    input.crouchPressed = true;
+    expect(updatePlayer(0.1).sliding).toBe(true);
+    expect(player.slideTimer).toBeCloseTo(0.62);
+
+    input.crouchPressed = true;
+    expect(updatePlayer(0.1).sliding).toBe(true);
+    expect(player.slideTimer).toBeCloseTo(0.52);
+  });
+
+  it('enforces a 1.5 second cooldown after a slide ends', () => {
+    input.keys = { w: true, shift: true };
+    input.crouchPressed = true;
+    expect(updatePlayer(0.1).sliding).toBe(true);
+
+    // Let the slide expire, which starts the cooldown.
+    player.slideTimer = 0.05;
+    expect(updatePlayer(0.1).sliding).toBe(false);
+    expect(player.slideCooldown).toBeCloseTo(1.5);
+
+    // A crouch press during the cooldown cannot start another slide.
+    input.crouchPressed = true;
+    expect(updatePlayer(0.1).sliding).toBe(false);
+    expect(player.slideCooldown).toBeCloseTo(1.4);
+
+    // Once the cooldown has elapsed a new slide is allowed.
+    player.slideCooldown = 0.05;
+    input.crouchPressed = true;
+    expect(updatePlayer(0.1).sliding).toBe(true);
   });
 
   it('cancels a slide that leaves the ground', () => {

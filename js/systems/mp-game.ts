@@ -229,6 +229,7 @@ function placePlayer(x: number, y: number, z: number, yaw: number): void {
   player.stanceHeight = EYE;
   player.sliding = false;
   player.slideTimer = 0;
+  player.slideCooldown = 0;
   player.slideDirection.set(0, 0, -1);
   player.velY = 0;
   player.onGround = true;

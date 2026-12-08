@@ -59,6 +59,7 @@ export function resetGame(): void {
   player.stanceHeight = 1.6;
   player.sliding = false;
   player.slideTimer = 0;
+  player.slideCooldown = 0;
   player.slideDirection.set(0, 0, -1);
   player.velY = 0;
   player.onGround = true;

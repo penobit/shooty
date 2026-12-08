@@ -28,6 +28,7 @@ const EYE_HEIGHT = 1.6;
 const CROUCH_HEIGHT = 1.05;
 const PRONE_HEIGHT = 0.52;
 const SLIDE_DURATION = 0.72;
+const SLIDE_COOLDOWN = 1.5;
 
 export function updatePlayer(dt: number): PlayerUpdateResult {
   updateRecoil(dt);
@@ -54,13 +55,22 @@ export function updatePlayer(dt: number): PlayerUpdateResult {
     !input.adsHeld &&
     adsT < 0.1;
 
+  player.slideCooldown = Math.max(0, player.slideCooldown - dt);
+
   if (input.pronePressed) {
     player.stance = player.stance === 'prone' ? 'standing' : 'prone';
+    if (player.sliding) player.slideCooldown = SLIDE_COOLDOWN;
     player.sliding = false;
     player.slideTimer = 0;
   }
   if (input.crouchPressed) {
-    if (canSprint && player.onGround && !input.pronePressed) {
+    if (
+      canSprint &&
+      player.onGround &&
+      !player.sliding &&
+      player.slideCooldown <= 0 &&
+      !input.pronePressed
+    ) {
       player.sliding = true;
       player.slideTimer = SLIDE_DURATION;
       player.stance = 'crouching';
@@ -75,11 +85,13 @@ export function updatePlayer(dt: number): PlayerUpdateResult {
   if (player.sliding && !player.onGround) {
     player.sliding = false;
     player.slideTimer = 0;
+    player.slideCooldown = SLIDE_COOLDOWN;
     player.stance = 'crouching';
   }
   if (player.sliding && input.keys[' ']) {
     player.sliding = false;
     player.slideTimer = 0;
+    player.slideCooldown = SLIDE_COOLDOWN;
     player.stance = 'standing';
     input.jumpBlockedUntilRelease = true;
   }
@@ -87,6 +99,7 @@ export function updatePlayer(dt: number): PlayerUpdateResult {
     player.slideTimer = Math.max(0, player.slideTimer - dt);
     if (player.slideTimer === 0) {
       player.sliding = false;
+      player.slideCooldown = SLIDE_COOLDOWN;
       if (input.keys['shift']) player.stance = 'standing';
     } else move.copy(player.slideDirection);
   }
