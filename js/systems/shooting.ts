@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { camera } from '../core/scene.ts';
 import { castImpactRay, getImpactTargets } from '../core/raycaster.ts';
 import { player } from '../entities/player.ts';
-import { killEnemy } from './corpses.ts';
+import { killEnemy, type KillInfo } from './corpses.ts';
 import { enemies } from '../entities/enemies.ts';
 import { spawnImpact } from '../entities/impacts.ts';
 import { damageGlass } from '../entities/glass.ts';
@@ -24,6 +24,7 @@ import { mpReportShot, mpRegisterHit } from './mp-game.ts';
 import { startReload } from './weapon-actions.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import { getDualPistolHand } from '../weapons/inventory.ts';
+import { isThrowingGrenade } from './grenades.ts';
 
 const GUNSHOT_HEARING = 14; // enemies this close hear an unsuppressed shot
 
@@ -76,7 +77,8 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
     game.weapon.switching ||
     game.weapon.boltCycleTimer > 0 ||
     game.weapon.shootCooldown > 0 ||
-    isUsingArmor()
+    isUsingArmor() ||
+    isThrowingGrenade()
   )
     return;
   const weapon = WEAPONS[key];
@@ -197,25 +199,33 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
     spawnImpact(hit.point, hitNormal);
   }
   for (const [id, hit] of remoteDamage) mpRegisterHit(id, hit.damage, hit.headshot);
-  for (const [enemy, hit] of localDamage) {
-    const eu = enemy.userData as EnemyUserData;
-    if (eu.dead) continue;
-    eu.hp -= hit.damage;
-    eu.hitFlash = 0.1;
-    alertEnemy(enemy);
-    const isKill = eu.hp <= 0;
-    showHitMarker(isKill, hit.headshot);
-    if (!isKill) {
-      sounds.hit();
-      continue;
-    }
-    registerKill(enemy.position.clone());
-    sounds.kill();
-    const idx = enemies.indexOf(enemy);
-    if (idx !== -1) enemies.splice(idx, 1);
-    killEnemy(enemy, hit);
-    game.score += 25;
-    updateHUD();
-    if (enemies.length === 0) setTimeout(spawnEnemies, 600);
+  for (const [enemy, hit] of localDamage) damageSoloEnemy(enemy, hit.damage, hit.headshot, hit);
+}
+
+// Applies player damage (bullets, knife, grenades) to a solo enemy, handling the kill.
+export function damageSoloEnemy(
+  enemy: THREE.Group,
+  damage: number,
+  headshot: boolean,
+  info?: KillInfo,
+): void {
+  const eu = enemy.userData as EnemyUserData;
+  if (eu.dead) return;
+  eu.hp -= damage;
+  eu.hitFlash = 0.1;
+  alertEnemy(enemy);
+  const isKill = eu.hp <= 0;
+  showHitMarker(isKill, headshot);
+  if (!isKill) {
+    sounds.hit();
+    return;
   }
+  registerKill(enemy.position.clone());
+  sounds.kill();
+  const idx = enemies.indexOf(enemy);
+  if (idx !== -1) enemies.splice(idx, 1);
+  killEnemy(enemy, info);
+  game.score += 25;
+  updateHUD();
+  if (enemies.length === 0) setTimeout(spawnEnemies, 600);
 }

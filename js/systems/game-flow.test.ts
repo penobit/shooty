@@ -27,6 +27,20 @@ const f = vi.hoisted(() => ({
   exitLock: vi.fn(),
   equipped: vi.fn<() => 'ar' | 'knife' | null>(() => 'ar'),
 }));
+const grenadeMocks = vi.hoisted(() => ({
+  smoke: vi.fn(() => false),
+  throwing: vi.fn(() => false),
+  throwGrenade: vi.fn(() => true),
+  cancel: vi.fn(),
+  reset: vi.fn(),
+  refill: vi.fn(),
+  remote: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock('./grenades.ts', () => ({
+  cancelGrenadeThrow: grenadeMocks.cancel,
+  resetGrenades: grenadeMocks.reset,
+}));
 vi.mock('../entities/player.ts', () => ({
   player: {
     pos: new Vector3(),

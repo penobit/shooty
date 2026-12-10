@@ -10,6 +10,7 @@ import { buildDialogPicker } from './dialog-picker.ts';
 import { getBuySeconds } from '../systems/weapon-actions.ts';
 import { getMultiplayerOpponents } from '../systems/mp-game.ts';
 import type { EnemyUserData } from '../systems/enemy-ai.ts';
+import { GRENADE_KINDS } from '../weapons/grenades.ts';
 
 export const msgEl = document.getElementById('msg') as HTMLElement;
 export const dmgFlashEl = document.getElementById('dmgFlash') as HTMLElement;
@@ -26,6 +27,10 @@ const armorPillEl = document.getElementById('armorPill') as HTMLElement;
 const toastEl = document.getElementById('toast') as HTMLElement;
 const opponentRoster = document.getElementById('opponentRoster') as HTMLOListElement;
 const buyHint = document.getElementById('buyHint') as HTMLElement;
+const grenadeEls = GRENADE_KINDS.map((kind) => ({
+  kind,
+  el: document.querySelector<HTMLElement>(`#grenadePill [data-grenade="${kind}"]`),
+}));
 let renderedOpponents = '';
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let sprintCrosshairGap = 0;
@@ -102,6 +107,13 @@ export function updateHUD(): void {
   }
   armorEl.textContent = String(game.armor);
   armorPillEl.classList.toggle('empty', game.armor <= 0);
+  for (const { kind, el } of grenadeEls) {
+    const count = el?.querySelector('b');
+    if (!el || !count) continue;
+    const left = String(game.grenades[kind]);
+    if (count.textContent !== left) count.textContent = left;
+    el.classList.toggle('empty', game.grenades[kind] <= 0);
+  }
   const equipped = getEquippedWeapon();
   const hasAmmo = equipped !== null && equipped !== 'knife';
   ammoEl.textContent = hasAmmo ? String(game.weapon.ammo) : '–';
@@ -223,6 +235,7 @@ export function showMenu(): void {
     key('H', 'Switch weapon hand') +
     key('B', 'Buy weapons (start / respawn)') +
     key('4', 'Use armor') +
+    key('5 / 6 / 7', 'HE / Flash / Smoke grenade') +
     key('ESC', 'Pause') +
     '</div></div></div>';
   if (game.gameOver || !game.started) {

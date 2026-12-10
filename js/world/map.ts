@@ -381,6 +381,32 @@ export function getGroundHeight(x: number, z: number, yRef: number = 0): number 
   return best === -Infinity ? 0 : best;
 }
 
+// True when the point lies inside solid level geometry or outside the arena. Unlike the
+// character queries above this tests a single point, so small projectiles (grenades) can
+// pass under ledges and over low cover that would block a full body.
+export function isSolidPoint(x: number, y: number, z: number): boolean {
+  const limit = getMapHalf() - 1;
+  if (Math.abs(x) >= limit || Math.abs(z) >= limit) return true;
+  for (const [wx, wz, w, d, y0 = 0, y1 = WALL_H + 4] of walls) {
+    if (y < y0 || y > y1) continue;
+    if (Math.abs(x - wx) < w / 2 && Math.abs(z - wz) < d / 2) return true;
+  }
+  for (const s of activeMap.slabs) {
+    if (y > s.base && y < s.top && inSlab(s, x, z)) return true;
+  }
+  for (const r of activeMap.ramps) {
+    if (inRamp(r, x, z) && y < rampHeight(r, x, z) && y > Math.min(r.yMin, r.yMax) - 0.2)
+      return true;
+  }
+  for (const b of propBoxes) {
+    if (y > b.y0 && y < b.y1 && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) return true;
+  }
+  for (const c of propCylinders) {
+    if (y > c.y0 && y < c.y1 && (x - c.x) ** 2 + (z - c.z) ** 2 < c.radius * c.radius) return true;
+  }
+  return false;
+}
+
 // ---------- builders ----------
 
 function addMesh(

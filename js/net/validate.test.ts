@@ -427,3 +427,37 @@ describe('network validation', () => {
     ).toEqual([]);
   });
 });
+
+describe('grenade messages', () => {
+  const g = { kind: 'smoke', ox: 1, oy: 1.5, oz: -2, vx: 0, vy: 2, vz: -15 };
+
+  it('parses throws from clients and relays from the host', () => {
+    expect(parseClientMsg({ t: 'grenade', ...g })).toEqual({ t: 'grenade', ...g });
+    expect(parseHostMsg({ t: 'grenade', id: 'p1', ...g })).toEqual({
+      t: 'grenade',
+      id: 'p1',
+      ...g,
+    });
+    expect(parseClientMsg({ t: 'grenade', ...g, kind: 'nuke' })).toBeNull();
+    expect(parseClientMsg({ t: 'grenade', ...g, vx: 'fast' })).toBeNull();
+    expect(parseHostMsg({ t: 'grenade', ...g })).toBeNull(); // relay needs the thrower id
+    expect(parseClientMsg({ t: 'grenade', ...g, vz: -1e9 })).toMatchObject({ vz: -100 });
+  });
+
+  it('keeps the HE flag on hits and kills only when it is literally true', () => {
+    expect(parseClientMsg({ t: 'hit', target: 'a', damage: 40, grenade: true })).toEqual({
+      t: 'hit',
+      target: 'a',
+      damage: 40,
+      grenade: true,
+    });
+    expect(parseClientMsg({ t: 'hit', target: 'a', damage: 40, grenade: 'yes' })).toEqual({
+      t: 'hit',
+      target: 'a',
+      damage: 40,
+    });
+    expect(
+      parseHostMsg({ t: 'kill', victim: 'a', killer: 'b', scores: [1, 0], grenade: true }),
+    ).toMatchObject({ weapon: null, grenade: true });
+  });
+});

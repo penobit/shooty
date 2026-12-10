@@ -16,6 +16,7 @@ import {
 import { WEAPON_INTERACT_RANGE } from '../weapons/inventory.ts';
 import type {
   ClientMsg,
+  GrenadeThrow,
   HostMsg,
   LobbyState,
   NetMode,
@@ -104,6 +105,12 @@ class HostSession implements Session {
   }
   sendHit(target: string, damage: number, headshot = false): void {
     if (this.playing) this.host.hit(this.myId, target, damage, headshot);
+  }
+  sendGrenade(g: GrenadeThrow): void {
+    if (this.playing) this.host.grenade(this.myId, g);
+  }
+  sendGrenadeHit(target: string, damage: number): void {
+    if (this.playing) this.host.hit(this.myId, target, damage, false, true);
   }
   sendPing(target: PingTarget): void {
     if (this.playing) this.host.ping(this.myId, target);
@@ -234,6 +241,12 @@ class ClientSession implements Session {
   sendHit(target: string, damage: number, headshot = false): void {
     if (this.playing)
       this.client.send({ t: 'hit', target, damage, ...(headshot ? { headshot } : {}) });
+  }
+  sendGrenade(g: GrenadeThrow): void {
+    if (this.playing) this.client.send({ t: 'grenade', ...g });
+  }
+  sendGrenadeHit(target: string, damage: number): void {
+    if (this.playing) this.client.send({ t: 'hit', target, damage, grenade: true });
   }
   sendPing(target: PingTarget): void {
     if (this.playing) this.client.send({ t: 'ping', target });

@@ -1,6 +1,7 @@
 // Shape-checking of everything that arrives from the network. Never trust remote data.
 import type {
   ClientMsg,
+  GrenadeThrow,
   HostMsg,
   LobbyState,
   PlayerInfo,
@@ -15,6 +16,7 @@ import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
 import { KITS, type KitKey } from '../weapons/kits.ts';
 import { WEAPON_MAG_SIZE, type FirearmKey, type WeaponKey } from '../weapons/types.ts';
 import { getWeaponSlot, type DroppedWeapon } from '../weapons/inventory.ts';
+import { isGrenadeKind } from '../weapons/grenades.ts';
 
 const COORD_LIMIT = 10000;
 
@@ -117,6 +119,19 @@ function parsePingTarget(v: unknown): PingTarget | null {
   return x === null || y === null || z === null ? null : { kind: 'place', x, y, z };
 }
 
+export function parseGrenadeThrow(v: Record<string, unknown>): GrenadeThrow | null {
+  if (!isGrenadeKind(v.kind)) return null;
+  const ox = num(v.ox),
+    oy = num(v.oy),
+    oz = num(v.oz),
+    vx = num(v.vx, 100),
+    vy = num(v.vy, 100),
+    vz = num(v.vz, 100);
+  if (ox === null || oy === null || oz === null || vx === null || vy === null || vz === null)
+    return null;
+  return { kind: v.kind, ox, oy, oz, vx, vy, vz };
+}
+
 export function parsePose(v: unknown): PoseState | null {
   if (!isRecord(v)) return null;
   const x = num(v.x),
@@ -201,7 +216,17 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const target = str(raw.target, 64);
       const damage = num(raw.damage, 1e6);
       if (target === null || damage === null) return null;
-      return { t: 'hit', target, damage, ...(raw.headshot === true ? { headshot: true } : {}) };
+      return {
+        t: 'hit',
+        target,
+        damage,
+        ...(raw.headshot === true ? { headshot: true } : {}),
+        ...(raw.grenade === true ? { grenade: true as const } : {}),
+      };
+    }
+    case 'grenade': {
+      const g = parseGrenadeThrow(raw);
+      return g ? { t: 'grenade', ...g } : null;
     }
     case 'ping': {
       const target = parsePingTarget(raw.target);
@@ -339,7 +364,13 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
         scores,
         weapon: isWeaponKey(raw.weapon) ? raw.weapon : null,
         headshot: raw.headshot === true,
+        ...(raw.grenade === true ? { grenade: true as const } : {}),
       };
+    }
+    case 'grenade': {
+      const id = str(raw.id, 64);
+      const g = parseGrenadeThrow(raw);
+      return id !== null && g ? { t: 'grenade', id, ...g } : null;
     }
     case 'ping': {
       const player = str(raw.player, 64);

@@ -646,6 +646,7 @@ window.addEventListener('mp:kill', (e: Event) => {
   const line = el('div', 'mpFeedLine');
   line.append(nameSpan(playerById(d.killer)), el('span', 'mpArrow', ' ➜ '));
   if (d.weapon) line.append(buildWeaponIcon(d.weapon));
+  else if (d.grenade) line.append(el('span', 'mpGrenadeTag', 'HE'));
   line.append(nameSpan(playerById(d.victim)));
   if (d.headshot) line.append(buildHeadshotIcon());
   feedEl.append(line);

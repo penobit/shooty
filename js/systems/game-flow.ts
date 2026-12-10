@@ -16,6 +16,7 @@ import { hideSlideLegs } from '../models/slide-legs.ts';
 import { beginBuyWindow, resetWeaponLoadout } from './weapon-actions.ts';
 import { clearDroppedWeapons, dropSoloDeathWeapon } from './weapon-drops.ts';
 import { resetViewModeForSolo } from './view-mode.ts';
+import { cancelGrenadeThrow, resetGrenades } from './grenades.ts';
 
 const DEATH_MENU_DELAY = 5; // safety stop if the death camera never completes
 let deathTimer = -1; // < 0 when not dying
@@ -23,6 +24,7 @@ let deathTimer = -1; // < 0 when not dying
 export function endGame(killerPosition?: THREE.Vector3, killerName?: string): void {
   if (game.gameOver) return;
   cancelArmorUse();
+  cancelGrenadeThrow();
   hideSlideLegs();
   input.mouseDown = false;
   input.secondaryDown = false;
@@ -76,6 +78,7 @@ export function resetGame(): void {
 
   clearImpacts();
   resetArmor();
+  resetGrenades();
 
   game.score = 0;
   game.armor = 2;
@@ -99,6 +102,7 @@ export function startGame(): void {
 msgEl.addEventListener('click', (e: MouseEvent) => {
   if ((e.target as Element).closest('#quitBtn')) {
     clearDroppedWeapons();
+    resetGrenades();
     clearPings();
     game.started = false;
     game.gameOver = false;

@@ -90,6 +90,22 @@ const f = vi.hoisted(() => {
   };
 });
 
+const grenadeMocks = vi.hoisted(() => ({
+  smoke: vi.fn(() => false),
+  throwing: vi.fn(() => false),
+  throwGrenade: vi.fn(() => true),
+  cancel: vi.fn(),
+  reset: vi.fn(),
+  refill: vi.fn(),
+  remote: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock('./grenades.ts', () => ({
+  cancelGrenadeThrow: grenadeMocks.cancel,
+  refillGrenades: grenadeMocks.refill,
+  resetGrenades: grenadeMocks.reset,
+  spawnRemoteGrenade: grenadeMocks.remote,
+}));
 vi.mock('../core/scene.ts', () => ({
   scene: { remove: f.sceneRemove },
   camera: {
@@ -815,6 +831,7 @@ describe('kill, death and respawn events', () => {
     expect(f.hideLegs).toHaveBeenCalled();
     expect(f.hud).toHaveBeenCalled();
     expect(f.endBuy).toHaveBeenCalled();
+    expect(grenadeMocks.cancel).toHaveBeenCalled();
 
     vi.spyOn(performance, 'now').mockReturnValue(1500);
     updateMultiplayer(0.1, false);
@@ -838,8 +855,9 @@ describe('kill, death and respawn events', () => {
     expect(player.yaw).toBe(2);
     expect(player.hp).toBe(100);
     expect(f.resetLoadout).toHaveBeenCalledWith(['ar', 'pistol']);
-    // every new life gets a short buy window
+    // every new life gets a short buy window and a full grenade pouch
     expect(f.beginBuy).toHaveBeenLastCalledWith(RESPAWN_BUY_WINDOW_MS);
+    expect(grenadeMocks.refill).toHaveBeenCalled();
     expect(f.showMenu).toHaveBeenCalled();
     expect(f.hud).toHaveBeenCalled();
 

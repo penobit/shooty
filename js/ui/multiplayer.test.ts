@@ -118,6 +118,8 @@ it('renders a host lobby, starts the match, and shows its scoreboard', async () 
     sendWeaponAction: vi.fn(),
     sendShot: vi.fn(),
     sendHit: vi.fn(),
+    sendGrenade: vi.fn(),
+    sendGrenadeHit: vi.fn(),
     sendPing: vi.fn(),
     leave,
   };
@@ -209,6 +211,8 @@ function makeSession(overrides: Partial<Session> = {}): {
     sendWeaponAction: vi.fn(),
     sendShot: vi.fn(),
     sendHit: vi.fn(),
+    sendGrenade: vi.fn(),
+    sendGrenadeHit: vi.fn(),
     sendPing: vi.fn(),
     leave: vi.fn(),
     ...overrides,

@@ -25,6 +25,20 @@ const f = vi.hoisted(() => ({
   adsSupported: vi.fn(() => true),
   weapon: vi.fn<() => 'ar' | 'knife'>(() => 'ar'),
 }));
+const grenadeMocks = vi.hoisted(() => ({
+  smoke: vi.fn(() => false),
+  throwing: vi.fn(() => false),
+  throwGrenade: vi.fn(() => true),
+  cancel: vi.fn(),
+  reset: vi.fn(),
+  refill: vi.fn(),
+  remote: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock('./grenades.ts', () => ({
+  isThrowingGrenade: grenadeMocks.throwing,
+  throwGrenade: grenadeMocks.throwGrenade,
+}));
 vi.mock('../entities/player.ts', () => ({ player: { yaw: 0, pitch: 0 } }));
 vi.mock('../state.ts', () => ({
   game: {
@@ -190,6 +204,26 @@ describe('input handlers', () => {
     document.dispatchEvent(new MouseEvent('mouseup', { button: 2, buttons: 0 }));
     expect(input.adsHeld).toBe(false);
     expect(input.secondaryDown).toBe(false);
+  });
+
+  it('quick-throws grenades on 5 / 6 / 7 and blocks other actions mid-throw', () => {
+    input.pointerLocked = true;
+    f.dead.mockReturnValue(false);
+    grenadeMocks.throwing.mockReturnValue(false);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '5', code: 'Digit5' }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '6', code: 'Digit6' }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '7', code: 'Digit7' }));
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '7', code: 'Digit7', repeat: true }),
+    );
+    expect(grenadeMocks.throwGrenade.mock.calls).toEqual([['he'], ['flash'], ['smoke']]);
+
+    grenadeMocks.throwing.mockReturnValue(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ' }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '4', code: 'Digit4' }));
+    expect(f.switchWeapon).not.toHaveBeenCalled();
+    expect(f.useArmor).not.toHaveBeenCalled();
+    grenadeMocks.throwing.mockReturnValue(false);
   });
 
   it('ignores game keys while unlocked, dead, or waiting on multiplayer', () => {

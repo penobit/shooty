@@ -7,6 +7,12 @@ import { KITS, canKitBuyWeapon, type KitKey } from '../weapons/kits.ts';
 import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import {
+  GRENADE_MAX_SPEED,
+  HE_MAX_DAMAGE,
+  createGrenadeCounts,
+  type GrenadeCounts,
+} from '../weapons/grenades.ts';
+import {
   getWeaponSlot,
   BUY_WINDOW_MS,
   RESPAWN_BUY_WINDOW_MS,
@@ -20,6 +26,7 @@ import {
 import { isCameraMode, MAX_PLAYERS, RESPAWN_SECONDS, STATE_HZ, TEAM_SPAWNS } from './protocol.ts';
 import type {
   ClientMsg,
+  GrenadeThrow,
   HostMsg,
   LobbyState,
   PlayerInfo,
@@ -67,6 +74,8 @@ interface Player {
   buyUntil: number; // ms (host clock); purchases are accepted until then
   weaponRevision: number;
   inventory: { slots: WeaponSlots; ammo: [number, number]; equipped: WeaponKey | null } | null;
+  grenades: GrenadeCounts; // left this life
+  lastHeAt: number; // ms (host clock) of the last HE throw; -Infinity if none
   loadout?: FirearmLoadout;
   kit?: KitKey;
 }
@@ -77,6 +86,9 @@ const MAX_DAMAGE = 120;
 const JOIN_TIMEOUT_MS = 10000;
 const MAX_WEAPON_DROPS = 128;
 const MIN_INTERACT_DOT = 0.9;
+// HE damage reports are only accepted this long after that player threw an HE (fuse + lag).
+const HE_HIT_WINDOW_MS = 5000;
+const GRENADE_ORIGIN_RANGE = 3; // release point must be this close to the thrower's eye
 
 export function getPoseEyeY(pose: PoseState): number {
   return pose.y + (pose.eyeHeight ?? (pose.prone ? 0.52 : pose.crouched ? 1.05 : 1.6));
@@ -259,7 +271,10 @@ export class Host {
         this.shot(p.info.id, msg);
         break;
       case 'hit':
-        this.hit(p.info.id, msg.target, msg.damage);
+        this.hit(p.info.id, msg.target, msg.damage, false, msg.grenade === true);
+        break;
+      case 'grenade':
+        this.grenade(p.info.id, msg);
         break;
       case 'ping':
         this.ping(p.info.id, msg.target);
@@ -464,14 +479,50 @@ export class Host {
     for (const o of this.players.values()) if (o !== p) this.sendTo(o, out);
   }
 
-  hit(shooterId: string, targetId: string, damage: number, headshot = false): void {
+  grenade(id: string, g: GrenadeThrow): void {
+    const p = this.players.get(id);
+    if (!p || this.phase !== 'playing' || !p.info.alive || p.grenades[g.kind] <= 0) return;
+    if (Math.hypot(g.vx, g.vy, g.vz) > GRENADE_MAX_SPEED) return;
+    const pose = p.pose;
+    if (
+      pose &&
+      Math.hypot(g.ox - pose.x, g.oy - getPoseEyeY(pose), g.oz - pose.z) > GRENADE_ORIGIN_RANGE
+    )
+      return;
+    p.grenades[g.kind]--;
+    if (g.kind === 'he') p.lastHeAt = this.now();
+    const out: HostMsg = {
+      t: 'grenade',
+      id,
+      kind: g.kind,
+      ox: g.ox,
+      oy: g.oy,
+      oz: g.oz,
+      vx: g.vx,
+      vy: g.vy,
+      vz: g.vz,
+    };
+    for (const o of this.players.values()) if (o !== p) this.sendTo(o, out);
+  }
+
+  hit(
+    shooterId: string,
+    targetId: string,
+    damage: number,
+    headshot = false,
+    grenade = false,
+  ): void {
     if (this.phase !== 'playing') return;
     const shooter = this.players.get(shooterId);
     const target = this.players.get(targetId);
-    if (!shooter || !target || !shooter.info.alive || !target.info.alive) return;
+    // A grenade thrown just before dying still goes off.
+    if (!shooter || !target || (!shooter.info.alive && !grenade) || !target.info.alive) return;
     if (shooter.info.team === target.info.team) return; // no friendly fire (incl. self)
     if (!Number.isFinite(damage) || damage < 1) return;
-    if (shooter.inventory?.equipped === 'knife') {
+    if (grenade) {
+      if (damage > HE_MAX_DAMAGE || this.now() - shooter.lastHeAt > HE_HIT_WINDOW_MS) return;
+      headshot = false;
+    } else if (shooter.inventory?.equipped === 'knife') {
       const from = shooter.pose;
       const to = target.pose;
       const range = damage === KNIFE_SLASH.damage ? KNIFE_SLASH.range : KNIFE_STAB.range;
@@ -513,10 +564,12 @@ export class Host {
       victim: targetId,
       killer: shooterId,
       scores: [this.scores[0], this.scores[1]],
-      weapon:
-        shooter.inventory?.equipped ??
-        (isWeaponKey(shooter.pose?.weapon) ? shooter.pose.weapon : null),
+      weapon: grenade
+        ? null
+        : (shooter.inventory?.equipped ??
+          (isWeaponKey(shooter.pose?.weapon) ? shooter.pose.weapon : null)),
       headshot: target.lastHitHeadshot,
+      ...(grenade ? { grenade: true as const } : {}),
     });
     if (this.scores[shooter.info.team] >= this.config.maxScore) {
       this.phase = 'ended';
@@ -570,6 +623,8 @@ export class Host {
   }
 
   private resetInventory(p: Player): void {
+    p.grenades = createGrenadeCounts();
+    p.lastHeAt = -Infinity;
     const loadout = p.loadout;
     p.inventory = loadout
       ? {
@@ -633,6 +688,8 @@ export class Host {
       buyUntil: 0,
       weaponRevision: 0,
       inventory: null,
+      grenades: createGrenadeCounts(),
+      lastHeAt: -Infinity,
     });
   }
 
@@ -726,6 +783,9 @@ export class Host {
         break;
       case 'kill':
         e.emit('kill', m);
+        break;
+      case 'grenade':
+        e.emit('grenade', m);
         break;
       case 'ping':
         e.emit('ping', m);

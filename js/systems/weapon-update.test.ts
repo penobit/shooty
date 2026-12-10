@@ -76,6 +76,7 @@ const f = vi.hoisted(() => {
   };
 });
 
+vi.mock('./grenades.ts', () => ({ getGrenadeLower: () => 0 }));
 vi.mock('../state.ts', () => ({ game: f.game, getEquippedWeapon: f.getEquippedWeapon }));
 vi.mock('../weapons/definitions.ts', () => ({ WEAPONS: f.WEAPONS }));
 vi.mock('../audio/sounds.ts', () => ({ sounds: { reloadEnd: f.reloadEnd } }));

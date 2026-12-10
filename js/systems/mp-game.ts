@@ -31,6 +31,13 @@ import {
   resetWeaponLoadout,
 } from './weapon-actions.ts';
 import { RESPAWN_BUY_WINDOW_MS } from '../weapons/inventory.ts';
+import type { GrenadeKind } from '../weapons/grenades.ts';
+import {
+  cancelGrenadeThrow,
+  refillGrenades,
+  resetGrenades,
+  spawnRemoteGrenade,
+} from './grenades.ts';
 import { clearDroppedWeapons, getNearbyWeaponDrop, syncDroppedWeapons } from './weapon-drops.ts';
 import {
   STATE_HZ,
@@ -153,6 +160,39 @@ export function mpReportShot(
     dy: dir.y,
     dz: dir.z,
   });
+}
+
+export function mpThrowGrenade(kind: GrenadeKind, origin: THREE.Vector3, v: THREE.Vector3): void {
+  if (!session) return;
+  sendLocalPose(session);
+  session.sendGrenade({
+    kind,
+    ox: origin.x,
+    oy: origin.y,
+    oz: origin.z,
+    vx: v.x,
+    vy: v.y,
+    vz: v.z,
+  });
+}
+
+// Living players of the other team, for HE blast damage (feet positions).
+export function getMultiplayerEnemyTargets(): { id: string; pos: THREE.Vector3 }[] {
+  const out: { id: string; pos: THREE.Vector3 }[] = [];
+  for (const p of session?.lobby.players ?? []) {
+    if (!p.alive || p.team === myTeam || p.id === session?.myId) continue;
+    const pos = getAvatarPosition(p.id);
+    if (pos) out.push({ id: p.id, pos });
+  }
+  return out;
+}
+
+// An HE blast reached avatar `playerId`; the host validates and applies it.
+export function mpRegisterGrenadeHit(playerId: string, damage: number): void {
+  if (!session || getAvatarTeam(playerId) === myTeam) return;
+  session.sendGrenadeHit(playerId, damage);
+  showHitMarker(false);
+  sounds.hit();
 }
 
 // A bullet struck avatar `playerId`. Teammates take nothing (no marker, no message): the host is
@@ -284,6 +324,7 @@ function setDead(killerId?: string): void {
   deathAt = performance.now() / 1000;
   player.hp = 0;
   endBuyWindow();
+  cancelGrenadeThrow();
   input.mouseDown = false;
   input.secondaryDown = false;
   input.adsHeld = false;
@@ -348,6 +389,9 @@ function bind(s: Session): void {
       if (m.change)
         applyWeaponInventory(m.change.slots, m.change.equipped, m.change.pickedUp ?? undefined);
     }),
+    s.on('grenade', (m) => {
+      if (m.id !== s.myId) spawnRemoteGrenade(m);
+    }),
     s.on('shot', (m) => {
       if (m.id !== s.myId) avatarShot(m.id, m.weapon, m.hand);
     }),
@@ -398,6 +442,7 @@ function bind(s: Session): void {
         resetWeaponLoadout(m.loadout);
         // The host opens the same window for this life (net/host.ts respawn).
         beginBuyWindow(RESPAWN_BUY_WINDOW_MS);
+        refillGrenades();
         sendLocalPose(s);
         updateHUD();
         if (!input.pointerLocked) showMenu();
@@ -445,6 +490,7 @@ export function startMultiplayerMatch(s: Session): void {
   resetWeaponLoadout();
   clearImpacts();
   resetArmor();
+  resetGrenades();
   player.hp = player.maxHp;
   dead = false;
   hideDeathOverlay();
@@ -486,6 +532,7 @@ export function stopMultiplayerMatch(): void {
   clearAvatars();
   clearPings();
   clearDroppedWeapons();
+  resetGrenades();
   hideDeathOverlay();
   resetDeathCam();
   dead = false;
