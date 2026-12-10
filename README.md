@@ -6,9 +6,10 @@ Shooty is a browser-based, 3D first-person shooter built with Three.js and TypeS
 
 - **Solo arena combat:** Take on a changing group of six to ten AI enemies, earn score, and try to survive. A run ends when your health reaches zero; start another run from the menu.
 - **LAN multiplayer:** Host or discover rooms on the same local network. Matches use two teams, configurable score limits, player scoreboards, kill feed, headshot indicators, and in-game pings. The host chooses the map and match settings.
-- **Five arenas:** Downtown, Foundry, Courtyard, Bunker, and Jungle, each with its own layout, cover, and visual theme. Your selected map is remembered in the browser.
+- **Six arenas:** Downtown, Foundry, Courtyard, Bunker, Jungle, and Sirocco, each with its own layout, cover, and visual theme. Sirocco is a sunlit desert town with a long open lane, a middle doorway, a roofed tunnel, and two raised courtyards; its two halves are identical (rotated), so neither team has the better side. Your selected map is remembered in the browser.
 - **Weapon selection and handling:** Choose from a broad catalog of pistols, shotguns, SMGs, rifles, sniper rifles, and machine guns. Weapons have distinct damage, magazine size, firing rate, spread, reload, and handling characteristics. Switch weapons, reload, aim down sights, and inspect your weapon.
-- **Kits and loadouts:** Choose a kit and use the opening buy period to select an eligible weapon. Weapons can also be picked up or dropped during play.
+- **Kits and loadouts:** Choose a kit and use the opening buy period to select an eligible weapon. In multiplayer, every respawn opens a shorter 10-second buy window. Weapons can also be picked up or dropped during play.
+- **Grenades:** Every life starts with one HE grenade, two flashbangs, and one smoke grenade, thrown instantly with `5`, `6`, and `7`. Grenades bounce off walls and floors. HE grenades deal blast damage that falls off with distance and is blocked by walls; flashbangs white out anyone with a view of the blast (worst when facing it); smoke grenades leave a cloud that blocks vision, including AI enemies' line of sight.
 - **Movement and combat options:** Sprint, jump, crouch, slide, and go prone. Use armor plates to add protection. Some weapons support scoped aiming.
 - **First- and third-person cameras:** Switch between first person and an over-the-shoulder third-person view with `Z`. Third-person aiming tucks the camera in behind the weapon shoulder, with full body walk, aim, crouch, prone, slide, knife, and firing poses.
 - **Combat feedback and interface:** Health and armor HUD, ammo display, minimap, weapon pickup prompts, hit effects, death camera, and optional FPS counter.
@@ -41,31 +42,32 @@ The production files are generated in `dist/`. `bun start` serves that build and
 
 ## Controls
 
-| Input                     | Action                                                         |
-| ------------------------- | -------------------------------------------------------------- |
-| `W` `A` `S` `D`           | Move                                                           |
-| Mouse                     | Look / aim                                                     |
-| Left mouse button         | Fire or use melee weapon                                       |
-| Right mouse button (hold) | Aim down sights; scope support depends on weapon               |
-| `Shift`                   | Sprint                                                         |
-| `Space`                   | Jump                                                           |
-| `C`                       | Crouch / slide                                                 |
-| `Ctrl`                    | Go prone                                                       |
-| `1`                       | Equip primary weapon                                           |
-| `2`                       | Equip sidearm                                                  |
-| `3`                       | Equip knife                                                    |
-| `Q`                       | Cycle to another weapon                                        |
-| `R`                       | Reload; restart a solo run after defeat                        |
-| `4`                       | Use armor                                                      |
-| `B`                       | Open the weapon buy menu during the buy period                 |
-| `F`                       | Pick up or interact with a nearby dropped weapon               |
-| `G`                       | Drop your current firearm                                      |
-| `E`                       | Inspect your current weapon                                    |
-| `H`                       | Switch weapon hand                                             |
-| `Z`                       | Switch between first and third person (free camera rooms/solo) |
-| Middle mouse button       | Ping the location at the crosshair (multiplayer)               |
-| `Tab`                     | Show/hide the multiplayer scoreboard                           |
-| `Esc`                     | Release pointer lock and open the menu                         |
+| Input                     | Action                                                                                    |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `W` `A` `S` `D`           | Move                                                                                      |
+| Mouse                     | Look / aim                                                                                |
+| Left mouse button         | Fire or use melee weapon                                                                  |
+| Right mouse button (hold) | Aim down sights; scope support depends on weapon                                          |
+| `Shift`                   | Sprint                                                                                    |
+| `Space`                   | Jump                                                                                      |
+| `C`                       | Crouch / slide                                                                            |
+| `Ctrl`                    | Go prone                                                                                  |
+| `1`                       | Equip primary weapon                                                                      |
+| `2`                       | Equip sidearm                                                                             |
+| `3`                       | Equip knife                                                                               |
+| `Q`                       | Cycle to another weapon                                                                   |
+| `R`                       | Reload; restart a solo run after defeat                                                   |
+| `4`                       | Use armor                                                                                 |
+| `5` / `6` / `7`           | Throw an HE grenade / flashbang / smoke grenade                                           |
+| `B`                       | Open the weapon buy menu during the buy period (match start and each multiplayer respawn) |
+| `F`                       | Pick up or interact with a nearby dropped weapon                                          |
+| `G`                       | Drop your current firearm                                                                 |
+| `E`                       | Inspect your current weapon                                                               |
+| `H`                       | Switch weapon hand                                                                        |
+| `Z`                       | Switch between first and third person (free camera rooms/solo)                            |
+| Middle mouse button       | Ping the location at the crosshair (multiplayer)                                          |
+| `Tab`                     | Show/hide the multiplayer scoreboard                                                      |
+| `Esc`                     | Release pointer lock and open the menu                                                    |
 
 ## Multiplayer
 
