@@ -21,6 +21,17 @@ const f = vi.hoisted(() => ({
   avatar: vi.fn(),
   hideAvatar: vi.fn(),
 }));
+const grenadeMocks = vi.hoisted(() => ({
+  smoke: vi.fn(() => false),
+  throwing: vi.fn(() => false),
+  throwGrenade: vi.fn(() => true),
+  cancel: vi.fn(),
+  reset: vi.fn(),
+  refill: vi.fn(),
+  remote: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock('./grenades.ts', () => ({ updateGrenades: grenadeMocks.update }));
 vi.mock('../state.ts', () => ({ game: { started: false, mode: 'solo', gameOver: false } }));
 vi.mock('./input.ts', () => ({ input: { pointerLocked: true } }));
 vi.mock('./player-update.ts', () => ({ updatePlayer: f.player }));

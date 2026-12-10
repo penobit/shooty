@@ -408,6 +408,38 @@ body {
 #armorPill {
   color: #7fe7ff;
 }
+/* Sits above the stats row so it never runs into the centred hints. */
+#grenadePill {
+  position: absolute;
+  bottom: 72px;
+  left: 20px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 15px;
+  font-weight: bold;
+  color: #ffd27a;
+  background: rgba(10, 15, 25, 0.75);
+  padding: 6px 16px;
+  border-radius: 30px;
+  border: 1px solid #3c455e;
+}
+#grenadePill .empty {
+  opacity: 0.35;
+}
+#flashBlind {
+  position: fixed;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 15;
+}
+.mpGrenadeTag {
+  font-weight: bold;
+  color: #ffb347;
+  margin: 0 4px;
+}
 #toast {
   position: absolute;
   top: 22%;

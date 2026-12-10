@@ -163,6 +163,9 @@ export class Client {
       case 'kill':
         this.events.emit('kill', m);
         break;
+      case 'grenade':
+        this.events.emit('grenade', m);
+        break;
       case 'ping':
         this.events.emit('ping', m);
         break;

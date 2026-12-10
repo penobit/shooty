@@ -17,6 +17,7 @@ import { cancelWeaponInspect } from './weapon-inspect.ts';
 import { buyMenu } from '../ui/buy-menu.ts';
 import { updatePings } from './pings.ts';
 import { hideThirdPersonAvatar, updateThirdPersonAvatar } from './third-person-avatar.ts';
+import { updateGrenades } from './grenades.ts';
 
 function updateMp(dt: number): void {
   // network time never pauses: remote avatars and pose sending run even while ESC is held.
@@ -33,6 +34,7 @@ function updateMp(dt: number): void {
   }
   updateImpacts(dt);
   updateGlass(dt);
+  updateGrenades(dt);
   updateMultiplayer(dt, localSprinting);
   const isPlaying = input.pointerLocked && !isLocalDead() && !game.gameOver;
   updateWeaponPickupPrompt(isPlaying);
@@ -59,6 +61,7 @@ export function update(dt: number): void {
     // Keep the world live while the death camera finds the killer; freeze it once the
     // reveal is over and the menu is up.
     if (!isDeathCamComplete()) {
+      updateGrenades(dt);
       updateEnemies(dt);
       updateSoloWeaponDrops();
       updateHUD();
@@ -75,6 +78,7 @@ export function update(dt: number): void {
   updateThirdPersonAvatar(dt, moving, sprinting);
   updateImpacts(dt);
   updateGlass(dt);
+  updateGrenades(dt);
   updateEnemies(dt);
   updateCorpses(dt);
   updateArmor(dt);

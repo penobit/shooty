@@ -1,8 +1,8 @@
 // Arena definitions. Pure data: world/map.ts turns these into geometry and collision.
 // Every map is a square arena with an outer border.
 
-export type MapKey = 'foundry' | 'courtyard' | 'bunker' | 'jungle' | 'downtown';
-export type MapStyle = 'factory' | 'jungle' | 'city';
+export type MapKey = 'foundry' | 'courtyard' | 'bunker' | 'jungle' | 'downtown' | 'sirocco';
+export type MapStyle = 'factory' | 'jungle' | 'city' | 'desert';
 
 // [x, z, width, depth, baseY?, topY?] footprint of a collision wall (world units).
 // base/top default to the ground and the normal arena wall height.
@@ -70,7 +70,8 @@ export type PropKind =
   | 'streetlight'
   | 'trashcan'
   | 'desk'
-  | 'chair';
+  | 'chair'
+  | 'palm';
 
 export interface PropDef {
   kind: PropKind;

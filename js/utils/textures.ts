@@ -284,6 +284,72 @@ export function makePanelWallMaps(): SurfaceMaps {
   return buildMaps(n, h, colorFn, roughFn, 22 * k);
 }
 
+// Weathered sandstone masonry: staggered blocks, recessed mortar and wind erosion. Tile = 3 m.
+// Near-neutral warm tones so the map theme colour sets the final hue.
+export function makeSandstoneWallMaps(): SurfaceMaps {
+  const n = texSize(),
+    k = n / 512;
+  const rows = 6,
+    cols = 3; // blocks of ~1 m x 0.5 m
+  const rowH = n / rows,
+    colW = n / cols;
+  const base = fbm(n, 4, 4, 5, 51);
+  const fine = fbm(n, 64, 64, 1, 52);
+  const erosion = fbm(n, 8, 16, 3, 53);
+  const mortar = new Float32Array(n * n);
+  const tone = new Float32Array(n * n);
+  const h = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) {
+    const row = Math.floor(y / rowH);
+    const py = y - row * rowH,
+      dy = Math.min(py, rowH - py);
+    const shift = (row % 2) * (colW / 2);
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      const sx = (x + shift) % n;
+      const col = Math.floor(sx / colW);
+      const px = sx - col * colW,
+        dx = Math.min(px, colW - px);
+      mortar[i] = clamp01(1 - Math.min(dx, dy) / (3.5 * k));
+      tone[i] = ((((row * 7 + col * 3) * 0.37) % 1) - 0.5) * 0.16;
+      h[i] = base[i]! * 0.35 + fine[i]! * 0.25 + erosion[i]! * 0.3 - mortar[i]! * 0.7;
+    }
+  }
+  const colorFn = (i: number): RGB => {
+    const worn = smooth(0.55, 0.85, erosion[i]!) * 0.12;
+    const kk = (0.78 + 0.3 * base[i]!) * (1 - mortar[i]! * 0.28) * (1 + tone[i]!) * (1 - worn);
+    return [196 * kk, 186 * kk, 170 * kk];
+  };
+  const roughFn = (i: number): number => 0.9 + 0.08 * (fine[i]! - 0.5) + mortar[i]! * 0.05;
+  return buildMaps(n, h, colorFn, roughFn, 26 * k);
+}
+
+// Packed desert sand with soft wind ripples and scattered grit. Tile = 6 m.
+export function makeSandFloorMaps(): SurfaceMaps {
+  const n = texSize(),
+    k = n / 512;
+  const base = fbm(n, 4, 4, 5, 61);
+  const fine = fbm(n, 128, 128, 1, 62);
+  const warp = fbm(n, 3, 3, 3, 63);
+  const h = new Float32Array(n * n);
+  const ripple = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const i = y * n + x;
+      // 12 ripple crests across the tile, bent by low-frequency noise (stays tileable)
+      const phase = ((x + y * 0.35) / n) * 12 + warp[i]! * 3;
+      ripple[i] = 0.5 + 0.5 * Math.sin(phase * Math.PI * 2);
+      h[i] = base[i]! * 0.45 + ripple[i]! * 0.25 + fine[i]! * 0.3;
+    }
+  }
+  const colorFn = (i: number): RGB => {
+    const kk = (0.86 + 0.2 * base[i]!) * (0.95 + 0.08 * ripple[i]!) * (0.94 + 0.1 * fine[i]!);
+    return [200 * kk, 192 * kk, 178 * kk];
+  };
+  const roughFn = (i: number): number => 0.93 + 0.05 * (fine[i]! - 0.5);
+  return buildMaps(n, h, colorFn, roughFn, 12 * k);
+}
+
 // Diamond/lozenge tread plate for metal platform and ramp top. Tile = 1 m.
 export function makeDiamondPlateMaps(): SurfaceMaps {
   const n = texSize(),

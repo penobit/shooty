@@ -12,6 +12,12 @@ class GameHudElement extends HTMLElement {
           <div class="pill">👾 <span id="enemyCount">0</span></div>
           <div class="pill" id="armorPill">🛡 <span id="armor">2</span> [4]</div>
         </div>
+        <div id="grenadePill" title="Throw: 5 HE grenade · 6 flashbang · 7 smoke">
+          <span data-grenade="he">HE <b>1</b></span>
+          <span data-grenade="flash">FB <b>2</b></span>
+          <span data-grenade="smoke">SG <b>1</b></span>
+          [5-7]
+        </div>
         <div id="toast"></div>
         <game-ping-feed aria-live="polite"></game-ping-feed>
         <ol id="opponentRoster" aria-label="Living opponents" hidden></ol>

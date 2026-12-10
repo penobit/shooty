@@ -17,6 +17,7 @@ import { WEAPONS } from '../weapons/definitions.ts';
 import type { FirearmKey } from '../weapons/catalog.ts';
 import { selectWorldPistolMuzzle } from '../models/weapons/firearms.ts';
 import { getDualPistolHand } from '../weapons/inventory.ts';
+import { isSmokeBetween } from './grenade-effects.ts';
 
 import { setEnemyHitFlash, LEG, ARM } from '../models/characters/enemy.ts';
 
@@ -43,6 +44,7 @@ export interface EnemyUserData {
   hitFlash: number;
   dead?: boolean;
   alert: boolean; // aware of the player (otherwise idles / wanders)
+  blindT?: number; // seconds left blinded by a flashbang
   awareness: number; // 0..1, fills while the player is in view
   canSee: boolean;
   losT: number;
@@ -421,6 +423,7 @@ const SEARCH_REACHED = 1.2;
 const IDLE_SPEED = 0.45; // wander speed relative to full speed
 
 const _dir = new THREE.Vector3();
+const _eye = new THREE.Vector3();
 
 // Puts an enemy into combat mode, aware of where the player is right now.
 export function alertEnemy(e: THREE.Group): void {
@@ -453,6 +456,8 @@ function canSeePlayer(
     const facing = toPlayer.x * Math.sin(e.rotation.y) + toPlayer.z * Math.cos(e.rotation.y);
     if (facing < FOV_COS) return false;
   }
+  _eye.set(e.position.x, e.position.y + 1.5, e.position.z);
+  if (isSmokeBetween(_eye, player.pos)) return false;
   return hasClearShot(e);
 }
 
@@ -517,7 +522,12 @@ export function updateEnemies(dt: number): void {
 
     // ---- perception (line of sight is re-checked a few times a second) ----
     u.losT -= dt;
-    if (u.losT <= 0) {
+    if (u.blindT !== undefined && u.blindT > 0) {
+      // Flashed: sees nothing (so it neither aims nor shoots) until the white-out passes.
+      u.blindT = Math.max(0, u.blindT - dt);
+      u.canSee = false;
+      u.losT = 0;
+    } else if (u.losT <= 0) {
       u.losT = 0.15;
       u.canSee = canSeePlayer(e, u, dist, toPlayer);
     }

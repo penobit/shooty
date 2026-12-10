@@ -7,8 +7,11 @@ import {
   makePanelWallMaps,
   makeDiamondPlateMaps,
   makeHazardMaps,
+  makeSandFloorMaps,
+  makeSandstoneWallMaps,
   makeStainTexture,
   worldUV,
+  type SurfaceMaps,
 } from '../utils/textures.ts';
 import { applyQuality, setArenaHalf } from '../settings/quality.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -57,6 +60,25 @@ const wallMat = new THREE.MeshStandardMaterial({
   normalScale: new THREE.Vector2(1, 1),
 });
 const steelMat = new THREE.MeshStandardMaterial({ ...makeDiamondPlateMaps(), metalness: 0.7 });
+
+// Desert maps swap the floor and wall surfaces for sand and sandstone. The textures are
+// generated on first use only and the materials are reused, so no shader recompiles.
+type SurfaceMaterial = THREE.MeshStandardMaterial & SurfaceMaps;
+const surfaceOf = (m: THREE.MeshStandardMaterial): SurfaceMaps => m as SurfaceMaterial;
+const defaultSurfaces = { floor: { ...pickMaps(floorMat) }, wall: { ...pickMaps(wallMat) } };
+let desertSurfaces: { floor: SurfaceMaps; wall: SurfaceMaps } | null = null;
+
+function pickMaps(m: THREE.MeshStandardMaterial): SurfaceMaps {
+  const { map, roughnessMap, normalMap } = surfaceOf(m);
+  return { map, roughnessMap, normalMap };
+}
+
+function applySurfaces(desert: boolean): void {
+  if (desert) desertSurfaces ??= { floor: makeSandFloorMaps(), wall: makeSandstoneWallMaps() };
+  const set = desert && desertSurfaces ? desertSurfaces : defaultSurfaces;
+  Object.assign(floorMat, set.floor);
+  Object.assign(wallMat, set.wall);
+}
 const hazardMat = new THREE.MeshStandardMaterial({ ...makeHazardMaps() });
 const outsideMat = new THREE.MeshStandardMaterial({ color: 0x23262c, roughness: 1 });
 const trimMat = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.6, metalness: 0.1 });
@@ -121,6 +143,49 @@ const trashLidMat = new THREE.MeshStandardMaterial({
   metalness: 0.4,
 });
 const postMat = new THREE.MeshStandardMaterial({ color: 0x2d3138, roughness: 0.6, metalness: 0.7 });
+const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 1 });
+const palmLeafMat = new THREE.MeshStandardMaterial({
+  color: 0x4f7a2e,
+  roughness: 0.9,
+  flatShading: true,
+  side: THREE.DoubleSide,
+});
+let palmGeometry: { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry } | null = null;
+
+// One merged trunk (leaning segments) and one merged crown of drooping fronds, shared by every palm.
+function getPalmGeometry(): { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
+  if (palmGeometry) return palmGeometry;
+  const trunkParts: THREE.BufferGeometry[] = [];
+  const SEGMENTS = 5,
+    SEG_H = 1.0;
+  for (let i = 0; i < SEGMENTS; i++) {
+    const r0 = 0.2 - i * 0.02,
+      r1 = 0.18 - i * 0.02;
+    trunkParts.push(
+      new THREE.CylinderGeometry(r1, r0, SEG_H, 7)
+        .rotateZ(-0.05 * i)
+        .translate(0.06 * i * i * 0.5, SEG_H * (i + 0.5), 0),
+    );
+  }
+  const top = new THREE.Vector3(0.06 * 8, SEGMENTS * SEG_H, 0);
+  const leafParts: THREE.BufferGeometry[] = [];
+  const FRONDS = 7;
+  for (let i = 0; i < FRONDS; i++) {
+    const frond = new THREE.PlaneGeometry(0.55, 2.4, 1, 3);
+    // droop: bend the outer vertices downwards
+    const pos = frond.attributes.position as THREE.BufferAttribute;
+    for (let v = 0; v < pos.count; v++) {
+      const along = pos.getY(v) + 1.2; // 0 at the base, 2.4 at the tip
+      pos.setXYZ(v, pos.getX(v) * (1 - along / 3), along, -0.18 * along * along);
+    }
+    frond.rotateX(-Math.PI / 2 + 0.55).rotateY((i / FRONDS) * Math.PI * 2);
+    leafParts.push(frond.translate(top.x, top.y, top.z));
+  }
+  palmGeometry = { trunk: mergeGeometries(trunkParts), leaves: mergeGeometries(leafParts) };
+  for (const g of [...trunkParts, ...leafParts]) g.dispose();
+  palmGeometry.leaves.computeVertexNormals();
+  return palmGeometry;
+}
 const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe0a0 });
 
 const decalMats = [makeStainTexture(3), makeStainTexture(7)].map(
@@ -381,6 +446,32 @@ export function getGroundHeight(x: number, z: number, yRef: number = 0): number 
   return best === -Infinity ? 0 : best;
 }
 
+// True when the point lies inside solid level geometry or outside the arena. Unlike the
+// character queries above this tests a single point, so small projectiles (grenades) can
+// pass under ledges and over low cover that would block a full body.
+export function isSolidPoint(x: number, y: number, z: number): boolean {
+  const limit = getMapHalf() - 1;
+  if (Math.abs(x) >= limit || Math.abs(z) >= limit) return true;
+  for (const [wx, wz, w, d, y0 = 0, y1 = WALL_H + 4] of walls) {
+    if (y < y0 || y > y1) continue;
+    if (Math.abs(x - wx) < w / 2 && Math.abs(z - wz) < d / 2) return true;
+  }
+  for (const s of activeMap.slabs) {
+    if (y > s.base && y < s.top && inSlab(s, x, z)) return true;
+  }
+  for (const r of activeMap.ramps) {
+    if (inRamp(r, x, z) && y < rampHeight(r, x, z) && y > Math.min(r.yMin, r.yMax) - 0.2)
+      return true;
+  }
+  for (const b of propBoxes) {
+    if (y > b.y0 && y < b.y1 && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) return true;
+  }
+  for (const c of propCylinders) {
+    if (y > c.y0 && y < c.y1 && (x - c.x) ** 2 + (z - c.z) ** 2 < c.radius * c.radius) return true;
+  }
+  return false;
+}
+
 // ---------- builders ----------
 
 function addMesh(
@@ -401,7 +492,7 @@ function clearGroup(group: THREE.Group): void {
     group.remove(child);
     child.traverse((o: THREE.Object3D) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) mesh.geometry.dispose();
+      if (mesh.isMesh && !mesh.userData.sharedGeometry) mesh.geometry.dispose();
     });
   }
 }
@@ -503,6 +594,10 @@ function buildGroundOverlays(): void {
 }
 
 function buildPlatforms(): void {
+  // Desert maps use sand on walkable tops and sandstone on the stair risers.
+  const desert = activeMap.style === 'desert';
+  const topMat = desert ? floorMat : steelMat;
+  const edgeMat = desert ? wallMat : hazardMat;
   for (const s of activeMap.slabs) {
     const thickness = s.top - s.base;
     for (const section of slabSections(s)) {
@@ -511,7 +606,7 @@ function buildPlatforms(): void {
       if (width <= 0 || depth <= 0) continue;
       const mesh = new THREE.Mesh(
         worldUV(new THREE.BoxGeometry(width, thickness, depth), [3, 3, 1, 3, 3, 3]),
-        [wallMat, wallMat, steelMat, wallMat, wallMat, wallMat],
+        [wallMat, wallMat, topMat, wallMat, wallMat, wallMat],
       );
       mesh.position.set(
         (section.minX + section.maxX) / 2,
@@ -549,7 +644,7 @@ function buildPlatforms(): void {
             alongX ? new THREE.BoxGeometry(seg, h, cross) : new THREE.BoxGeometry(cross, h, seg),
             [3, 3, 1, 3, 1, 1],
           ),
-          [wallMat, wallMat, steelMat, wallMat, hazardMat, hazardMat],
+          [wallMat, wallMat, topMat, wallMat, edgeMat, edgeMat],
         );
         mesh.position.set(
           alongX
@@ -580,7 +675,7 @@ function buildPlatforms(): void {
           : new THREE.BoxGeometry(cross, thickness, length),
         [3, 3, 1, 3, 1, 1],
       ),
-      [wallMat, wallMat, steelMat, wallMat, hazardMat, hazardMat],
+      [wallMat, wallMat, topMat, wallMat, edgeMat, edgeMat],
     );
     const angle = Math.atan2(Math.abs(r.yMax - r.yMin), length);
     const midY = (r.yMin + r.yMax) / 2;
@@ -833,6 +928,21 @@ function addProp(p: PropDef): void {
       addRotatedBoxCollider(p, 1.0, 0.45, 0.76);
       break;
     }
+    case 'palm': {
+      const { trunk, leaves } = getPalmGeometry();
+      const trunkMesh = new THREE.Mesh(trunk, palmTrunkMat);
+      trunkMesh.castShadow = true;
+      const crown = new THREE.Mesh(leaves, palmLeafMat);
+      crown.castShadow = true;
+      // Shared geometry: flagged so clearGroup() leaves it alive for the next map build.
+      trunkMesh.userData.sharedGeometry = true;
+      crown.userData.sharedGeometry = true;
+      root.add(trunkMesh, crown);
+      mapColliders.push(trunkMesh, crown);
+      const baseY = p.y ?? 0;
+      propCylinders.push({ x: p.x, z: p.z, radius: 0.25 * s, y0: baseY, y1: baseY + 5 * s });
+      break;
+    }
     case 'chair': {
       const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.5), chairMat);
       seat.position.y = 0.45;
@@ -872,7 +982,7 @@ function buildDecor(): void {
   const INNER = half - 1; // inner face of the outer border walls
   const style = activeMap.style;
 
-  if (style !== 'jungle') {
+  if (style !== 'jungle' && style !== 'desert') {
     // Baseboard trim along the base of every wall, on both faces. Merged into one mesh.
     const TRIM_H = 0.14,
       TRIM_T = 0.03;
@@ -1000,7 +1110,7 @@ function buildDecor(): void {
   addMesh(decorGroup, mergeGeometries(lensGeos), lensMat);
 
   // Stains only on hard surfaces (factory floor / city concrete).
-  if (style !== 'jungle') {
+  if (style !== 'jungle' && style !== 'desert') {
     const spots: [number, number, number][] = [
       [-16, -4, 3.2],
       [-4, 10, 2.6],
@@ -1058,6 +1168,7 @@ export function applyMap(key: MapKey = getSelectedMapKey()): void {
 
   for (const w of activeMap.walls) walls.push(w);
 
+  applySurfaces(activeMap.style === 'desert');
   floorMat.color.setHex(activeMap.theme.floor);
   wallMat.color.setHex(activeMap.theme.wall);
   hazardMat.color.setHex(activeMap.theme.accent);

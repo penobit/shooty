@@ -26,6 +26,17 @@ const f = vi.hoisted(() => ({
   weapon: vi.fn<() => 'ar' | 'knife' | 'elites'>(() => 'ar'),
   dual: vi.fn<() => unknown>(() => undefined),
 }));
+const grenadeMocks = vi.hoisted(() => ({
+  smoke: vi.fn(() => false),
+  throwing: vi.fn(() => false),
+  throwGrenade: vi.fn(() => true),
+  cancel: vi.fn(),
+  reset: vi.fn(),
+  refill: vi.fn(),
+  remote: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock('./grenades.ts', () => ({ isThrowingGrenade: grenadeMocks.throwing }));
 vi.mock('../core/scene.ts', () => ({ camera: new PerspectiveCamera() }));
 vi.mock('../core/raycaster.ts', () => ({ castImpactRay: f.ray, getImpactTargets: f.targets }));
 vi.mock('../entities/player.ts', () => ({ player: { pitch: 0, yaw: 0 } }));

@@ -17,6 +17,7 @@ import { startReload, SWITCH_TIME, SWITCH_SWAP_TIME, SWITCH_SHOW_TIME } from './
 import { sampleReloadPose, sampleBoltPose, applyReloadPose, REST_POSE } from './animations.ts';
 import { getAds, lerp } from './ads.ts';
 import { getArmorLower } from './armor.ts';
+import { getGrenadeLower } from './grenades.ts';
 import { player } from '../entities/player.ts';
 import { hideSlideLegs, updateSlideLegs } from '../models/slide-legs.ts';
 import { camera } from '../core/scene.ts';
@@ -284,8 +285,8 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
     if (t >= 1) game.weapon.knifeAttack = null;
   }
 
-  // armor use: the gun drops out of view (0..1 blend from armor.js)
-  const armorLow = getArmorLower();
+  // armor use / grenade throw: the gun drops out of view (0..1 blends)
+  const armorLow = Math.max(getArmorLower(), getGrenadeLower());
   gunGroup.position.y -= armorLow * 0.9;
   gunGroup.position.x += armorLow * 0.15;
   gunGroup.rotation.x -= armorLow * 0.6;

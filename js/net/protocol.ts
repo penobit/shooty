@@ -7,6 +7,7 @@ import type { MapKey } from '../maps/definitions.ts';
 import type { DroppedWeapon, FirearmLoadout, WeaponSlots } from '../weapons/inventory.ts';
 import type { KitKey } from '../weapons/kits.ts';
 import type { FirearmKey, FiringHand, WeaponKey } from '../weapons/types.ts';
+import type { GrenadeKind } from '../weapons/grenades.ts';
 
 export type TeamId = 0 | 1; // 0 = RED, 1 = BLUE
 export const TEAM_NAMES = ['RED', 'BLUE'] as const;
@@ -77,6 +78,17 @@ export interface WeaponChange {
   pickedUp: Pick<DroppedWeapon, 'weapon' | 'ammo'> | null;
 }
 
+// A thrown grenade: release point and velocity. Every client simulates the same flight.
+export interface GrenadeThrow {
+  kind: GrenadeKind;
+  ox: number;
+  oy: number;
+  oz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
 export type PingTarget =
   | { kind: 'place'; x: number; y: number; z: number }
   | { kind: 'enemy'; id: string };
@@ -105,7 +117,8 @@ export type ClientMsg =
       dy: number;
       dz: number;
     } // cosmetic fire event
-  | { t: 'hit'; target: string; damage: number; headshot?: boolean } // shooter-reported damage, host validates (alive, different team, sane damage, rate)
+  | { t: 'hit'; target: string; damage: number; headshot?: boolean; grenade?: true } // shooter-reported damage, host validates (alive, different team, sane damage, rate); grenade = HE blast
+  | ({ t: 'grenade' } & GrenadeThrow) // host checks the per-life count, then relays it
   | { t: 'ping'; target: PingTarget }
   | { t: 'start' }; // host only (also callable locally)
 
@@ -138,7 +151,9 @@ export type HostMsg =
       scores: [number, number];
       weapon: WeaponKey | null;
       headshot: boolean;
+      grenade?: true; // killed by an HE grenade
     }
+  | ({ t: 'grenade'; id: string } & GrenadeThrow) // relayed to everyone except the thrower
   | { t: 'ping'; player: string; target: PingTarget }
   | {
       t: 'respawn';
@@ -191,6 +206,7 @@ export interface SessionEvents {
   shot: (m: Extract<HostMsg, { t: 'shot' }>) => void;
   damage: (m: Extract<HostMsg, { t: 'damage' }>) => void;
   kill: (m: Extract<HostMsg, { t: 'kill' }>) => void;
+  grenade: (m: Extract<HostMsg, { t: 'grenade' }>) => void;
   ping: (m: Extract<HostMsg, { t: 'ping' }>) => void;
   respawn: (m: Extract<HostMsg, { t: 'respawn' }>) => void;
   end: (m: Extract<HostMsg, { t: 'end' }>) => void;
@@ -210,6 +226,8 @@ export interface Session {
   sendWeaponAction(revision: number, action: WeaponAction): void;
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;
   sendHit(target: string, damage: number, headshot?: boolean): void; // damage already includes headshot multiplier
+  sendGrenade(g: GrenadeThrow): void;
+  sendGrenadeHit(target: string, damage: number): void; // HE blast damage at the target
   sendPing(target: PingTarget): void;
   leave(): void; // close everything; host leaving ends the room
 }

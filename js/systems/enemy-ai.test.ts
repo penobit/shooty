@@ -26,6 +26,17 @@ const h = vi.hoisted(() => ({
   mapColliders: [] as THREE.Object3D[],
 }));
 
+const grenadeMocks = vi.hoisted(() => ({
+  smoke: vi.fn(() => false),
+  throwing: vi.fn(() => false),
+  throwGrenade: vi.fn(() => true),
+  cancel: vi.fn(),
+  reset: vi.fn(),
+  refill: vi.fn(),
+  remote: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock('./grenade-effects.ts', () => ({ isSmokeBetween: grenadeMocks.smoke }));
 vi.mock('../core/scene.ts', async () => {
   const THREE = await import('three');
   return { camera: new THREE.PerspectiveCamera() };

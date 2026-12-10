@@ -4,7 +4,7 @@ import { DEFAULT_MAP, isMapKey, MAP_KEYS, MAPS } from './definitions.ts';
 describe('map definitions', () => {
   it('provides a valid, bordered definition for every map key', () => {
     expect(DEFAULT_MAP).toBe('downtown');
-    expect(MAP_KEYS).toHaveLength(5);
+    expect(MAP_KEYS).toHaveLength(6);
     for (const key of MAP_KEYS) {
       const map = MAPS[key];
       expect(map.id).toBe(key);

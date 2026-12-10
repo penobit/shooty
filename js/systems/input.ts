@@ -23,6 +23,8 @@ import { gunGroup, toggleWeaponHand } from '../models/weapons/viewmodel.ts';
 import { buyMenu } from '../ui/buy-menu.ts';
 import { pingAtCrosshair } from './pings.ts';
 import { isThirdPerson, toggleViewMode } from './view-mode.ts';
+import { isThrowingGrenade, throwGrenade } from './grenades.ts';
+import { GRENADE_KINDS, GRENADES } from '../weapons/grenades.ts';
 
 export interface InputState {
   keys: Record<string, boolean>;
@@ -153,9 +155,14 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
     }
     return;
   }
-  if (isMultiplayerWeaponActionPending()) return;
-  if (!e.repeat && e.code === 'KeyE') startWeaponInspect();
+  if (isMultiplayerWeaponActionPending() || isThrowingGrenade()) return;
   const k = e.key.toLowerCase();
+  const grenade = GRENADE_KINDS.find((kind) => GRENADES[kind].key === k);
+  if (grenade) {
+    if (!e.repeat) throwGrenade(grenade);
+    return;
+  }
+  if (!e.repeat && e.code === 'KeyE') startWeaponInspect();
   if (k === 'q') switchWeapon();
   if (k === '1') switchWeaponSlot(1);
   if (k === '2') switchWeaponSlot(0);

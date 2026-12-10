@@ -29,8 +29,14 @@ export const SWITCH_SHOW_TIME = 0.8;
 let buyUntil = 0;
 let previousWeapon: WeaponKey | null = null;
 
-export function beginBuyWindow(): void {
-  buyUntil = performance.now() + BUY_WINDOW_MS;
+// Opens (or extends) the buy window. Never shortens one that is already open, so the
+// match-start spawn keeps the full opening window.
+export function beginBuyWindow(durationMs: number = BUY_WINDOW_MS): void {
+  buyUntil = Math.max(buyUntil, performance.now() + durationMs);
+}
+
+export function endBuyWindow(): void {
+  buyUntil = 0;
 }
 
 export function getBuySeconds(): number {
