@@ -26,9 +26,11 @@ import { resetArmor, cancelArmorUse } from './armor.ts';
 import {
   applyWeaponInventory,
   beginBuyWindow,
+  endBuyWindow,
   getBuySeconds,
   resetWeaponLoadout,
 } from './weapon-actions.ts';
+import { RESPAWN_BUY_WINDOW_MS } from '../weapons/inventory.ts';
 import { clearDroppedWeapons, getNearbyWeaponDrop, syncDroppedWeapons } from './weapon-drops.ts';
 import {
   STATE_HZ,
@@ -281,6 +283,7 @@ function setDead(killerId?: string): void {
   dead = true;
   deathAt = performance.now() / 1000;
   player.hp = 0;
+  endBuyWindow();
   input.mouseDown = false;
   input.secondaryDown = false;
   input.adsHeld = false;
@@ -393,6 +396,8 @@ function bind(s: Session): void {
         weaponRequestAt = -Infinity;
         lastAutoTargetId = null;
         resetWeaponLoadout(m.loadout);
+        // The host opens the same window for this life (net/host.ts respawn).
+        beginBuyWindow(RESPAWN_BUY_WINDOW_MS);
         sendLocalPose(s);
         updateHUD();
         if (!input.pointerLocked) showMenu();

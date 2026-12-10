@@ -36,6 +36,7 @@ import {
   applyWeaponInventory,
   beginBuyWindow,
   buySoloWeapon,
+  endBuyWindow,
   getBuySeconds,
   resetWeaponLoadout,
   startReload,
@@ -173,6 +174,21 @@ describe('weapon actions', () => {
     game.mode = 'mp';
     expect(buySoloWeapon('ak47')).toBe(false);
     game.gameOver = true;
+    expect(getBuySeconds()).toBe(0);
+  });
+
+  it('never shortens an open buy window and closes it on demand', () => {
+    game.gameOver = false;
+    game.started = true;
+    const now = vi.spyOn(performance, 'now').mockReturnValue(50_000);
+    endBuyWindow();
+    beginBuyWindow(25_000);
+    beginBuyWindow(10_000); // a respawn during the opening window keeps the longer one
+    expect(getBuySeconds()).toBe(25);
+    now.mockReturnValue(70_000);
+    beginBuyWindow(10_000); // later respawns reopen a short window
+    expect(getBuySeconds()).toBe(10);
+    endBuyWindow();
     expect(getBuySeconds()).toBe(0);
   });
 });

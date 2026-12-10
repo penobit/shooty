@@ -221,7 +221,7 @@ export function showMenu(): void {
     key('G', 'Drop weapon') +
     key('E', 'Inspect weapon') +
     key('H', 'Switch weapon hand') +
-    key('B', 'Buy weapons at match start') +
+    key('B', 'Buy weapons (start / respawn)') +
     key('4', 'Use armor') +
     key('ESC', 'Pause') +
     '</div></div></div>';

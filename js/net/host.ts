@@ -9,6 +9,7 @@ import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import {
   getWeaponSlot,
   BUY_WINDOW_MS,
+  RESPAWN_BUY_WINDOW_MS,
   WEAPON_INTERACT_RANGE,
   WEAPON_WALKOVER_HEIGHT,
   WEAPON_WALKOVER_RADIUS,
@@ -63,6 +64,7 @@ interface Player {
   hitTimes: number[];
   lastHitHeadshot: boolean;
   respawnTimer: ReturnType<typeof setTimeout> | null;
+  buyUntil: number; // ms (host clock); purchases are accepted until then
   weaponRevision: number;
   inventory: { slots: WeaponSlots; ammo: [number, number]; equipped: WeaponKey | null } | null;
   loadout?: FirearmLoadout;
@@ -130,7 +132,6 @@ export class Host {
   private readonly spawnFinder: HostOptions['spawnFinder'] | null;
   private readonly now: () => number;
   private readonly spawnLoadout: HostOptions['spawnLoadout'];
-  private buyUntil = 0;
   private readonly placeWeaponDrop: NonNullable<HostOptions['placeWeaponDrop']>;
   private readonly isWeaponDropVisible: NonNullable<HostOptions['isWeaponDropVisible']>;
   private readonly isWeaponDropTargeted: NonNullable<HostOptions['isWeaponDropTargeted']>;
@@ -283,7 +284,7 @@ export class Host {
   startMatch(): void {
     if (this.phase !== 'lobby') return;
     this.phase = 'playing';
-    this.buyUntil = this.now() + BUY_WINDOW_MS;
+    const buyUntil = this.now() + BUY_WINDOW_MS;
     this.scores = [0, 0];
     this.weaponDrops.clear();
     this.weaponDropOwners.clear();
@@ -292,6 +293,7 @@ export class Host {
       p.info.deaths = 0;
       p.info.alive = true;
       p.hp = MAX_HP;
+      p.buyUntil = buyUntil;
       p.pose = null;
       p.poseDirty = false;
       p.loadout = this.spawnLoadout?.(this.rand);
@@ -356,7 +358,7 @@ export class Host {
     if (!pose || !inventory) return null;
     if ('purchase' in action) {
       if (
-        this.now() >= this.buyUntil ||
+        this.now() >= p.buyUntil ||
         !p.loadout ||
         !p.kit ||
         !canKitBuyWeapon(p.kit, action.purchase)
@@ -554,6 +556,7 @@ export class Host {
     p.hp = MAX_HP;
     p.info.alive = true;
     p.lastHitHeadshot = false;
+    p.buyUntil = this.now() + RESPAWN_BUY_WINDOW_MS;
     this.resetInventory(p);
     p.weaponRevision++;
     this.broadcast({
@@ -627,6 +630,7 @@ export class Host {
       hitTimes: [],
       lastHitHeadshot: false,
       respawnTimer: null,
+      buyUntil: 0,
       weaponRevision: 0,
       inventory: null,
     });

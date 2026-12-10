@@ -55,6 +55,7 @@ const f = vi.hoisted(() => {
     cancelArmor: vi.fn(),
     applyInventory: vi.fn(),
     beginBuy: vi.fn(),
+    endBuy: vi.fn(),
     getBuySeconds: vi.fn(),
     resetLoadout: vi.fn(),
     clearDrops: vi.fn(),
@@ -166,6 +167,7 @@ vi.mock('./armor.ts', () => ({ resetArmor: f.resetArmor, cancelArmorUse: f.cance
 vi.mock('./weapon-actions.ts', () => ({
   applyWeaponInventory: f.applyInventory,
   beginBuyWindow: f.beginBuy,
+  endBuyWindow: f.endBuy,
   getBuySeconds: f.getBuySeconds,
   resetWeaponLoadout: f.resetLoadout,
 }));
@@ -196,6 +198,7 @@ import { player } from '../entities/player.ts';
 import { game } from '../state.ts';
 import { dmgFlashEl } from '../ui/hud.ts';
 import { input } from './input.ts';
+import { RESPAWN_BUY_WINDOW_MS } from '../weapons/inventory.ts';
 import {
   getMultiplayerOpponents,
   getMyTeam,
@@ -811,6 +814,7 @@ describe('kill, death and respawn events', () => {
     expect(f.startDeathCam).toHaveBeenCalledOnce();
     expect(f.hideLegs).toHaveBeenCalled();
     expect(f.hud).toHaveBeenCalled();
+    expect(f.endBuy).toHaveBeenCalled();
 
     vi.spyOn(performance, 'now').mockReturnValue(1500);
     updateMultiplayer(0.1, false);
@@ -834,6 +838,8 @@ describe('kill, death and respawn events', () => {
     expect(player.yaw).toBe(2);
     expect(player.hp).toBe(100);
     expect(f.resetLoadout).toHaveBeenCalledWith(['ar', 'pistol']);
+    // every new life gets a short buy window
+    expect(f.beginBuy).toHaveBeenLastCalledWith(RESPAWN_BUY_WINDOW_MS);
     expect(f.showMenu).toHaveBeenCalled();
     expect(f.hud).toHaveBeenCalled();
 
