@@ -19,6 +19,8 @@ vi.mock('../utils/textures.ts', () => ({
   makePanelWallMaps: () => ({}),
   makeDiamondPlateMaps: () => ({}),
   makeHazardMaps: () => ({}),
+  makeSandFloorMaps: () => ({}),
+  makeSandstoneWallMaps: () => ({}),
   makeStainTexture: () => null,
   worldUV: (geometry: THREE.BufferGeometry) => geometry,
 }));

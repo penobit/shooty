@@ -4,6 +4,7 @@ import { FOUNDRY } from './foundry.ts';
 import { COURTYARD } from './courtyard.ts';
 import { BUNKER } from './bunker.ts';
 import { JUNGLE } from './jungle.ts';
+import { SIROCCO } from './sirocco.ts';
 export * from './types.ts';
 
 export const MAPS: Record<MapKey, MapDefinition> = {
@@ -12,6 +13,7 @@ export const MAPS: Record<MapKey, MapDefinition> = {
   courtyard: COURTYARD,
   bunker: BUNKER,
   jungle: JUNGLE,
+  sirocco: SIROCCO,
 };
 export const MAP_KEYS = Object.keys(MAPS) as MapKey[];
 export const DEFAULT_MAP: MapKey = 'downtown';
