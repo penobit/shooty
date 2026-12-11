@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera, Vector3 } from 'three';
 
 const f = vi.hoisted(() => ({
-  blockWorld: vi.fn(() => false),
+  blockWorld: vi.fn((..._args: number[]) => false),
   blockChar: vi.fn((..._args: unknown[]) => false),
   step: vi.fn(),
   jump: vi.fn(),
@@ -15,6 +15,12 @@ const f = vi.hoisted(() => ({
   equipped: vi.fn<() => 'ar' | null>(() => 'ar'),
   avatars: vi.fn<() => unknown[]>(() => []),
 }));
+const t = vi.hoisted(() => ({ detect: vi.fn(), shatter: vi.fn(() => true) }));
+vi.mock('./traversal.ts', async (orig) => ({
+  ...(await orig<typeof import('./traversal.ts')>()),
+  detectTraversal: t.detect,
+}));
+vi.mock('../entities/glass.ts', () => ({ shatterGlassAt: t.shatter }));
 vi.mock('../core/scene.ts', () => ({ camera: new PerspectiveCamera(75) }));
 vi.mock('../entities/player.ts', () => ({
   player: {
@@ -28,6 +34,8 @@ vi.mock('../entities/player.ts', () => ({
     slideCooldown: 0,
     slideDirection: new Vector3(),
     onGround: true,
+    velX: 0,
+    velZ: 0,
     velY: 0,
     stepTimer: 0,
     sprintSpeed: 8,
@@ -35,6 +43,7 @@ vi.mock('../entities/player.ts', () => ({
     radius: 0.3,
     jumpForce: 5,
     gravity: 9.8,
+    traversal: null,
   },
 }));
 vi.mock('./input.ts', () => ({
@@ -89,13 +98,26 @@ import { camera } from '../core/scene.ts';
 import { enemies } from '../entities/enemies.ts';
 import { game } from '../state.ts';
 import { WEAPONS } from '../weapons/definitions.ts';
+import { sampleTraversalFeet, type TraversalPlan } from './traversal.ts';
+import type { WindowDef } from '../maps/types.ts';
+import { movementState, resetMovementState } from './movement-physics.ts';
+import { resetThirdPersonCamera } from './third-person-camera.ts';
 import { updatePlayer } from './player-update.ts';
 import { resetViewModeForSolo, setMatchCameraMode } from './view-mode.ts';
+import { setLocalDownedFlag } from './downed-state.ts';
+import {
+  beginHoldAction,
+  registerHoldActionProvider,
+  resetHoldActions,
+  setHoldActionSender,
+} from './hold-action.ts';
+import { DOWNED_SPEED_MUL } from '../net/protocol.ts';
 
 describe('player movement update', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetViewModeForSolo();
+    resetThirdPersonCamera();
     f.blockWorld.mockReturnValue(false);
     f.blockChar.mockReturnValue(false);
     f.ads.mockReturnValue(0);
@@ -110,7 +132,14 @@ describe('player movement update', () => {
     player.stanceHeight = 1.6;
     player.sliding = false;
     player.onGround = true;
+    player.velX = 0;
+    player.velZ = 0;
     player.velY = 0;
+    player.traversal = null;
+    t.detect.mockReturnValue(null);
+    movementState.jumpWasDown = false;
+    input.keys = {};
+    resetMovementState();
     player.stepTimer = 0;
     player.slideTimer = 0;
     player.slideCooldown = 0;
@@ -178,7 +207,7 @@ describe('player movement update', () => {
     expect(player.slideTimer).toBeCloseTo(0.52);
   });
 
-  it('enforces a 0.75 second cooldown after a slide ends', () => {
+  it('enforces a 0.5 second cooldown after a slide ends', () => {
     input.keys = { w: true, shift: true };
     input.crouchPressed = true;
     expect(updatePlayer(0.1).sliding).toBe(true);
@@ -186,12 +215,12 @@ describe('player movement update', () => {
     // Let the slide expire, which starts the cooldown.
     player.slideTimer = 0.05;
     expect(updatePlayer(0.1).sliding).toBe(false);
-    expect(player.slideCooldown).toBeCloseTo(0.75);
+    expect(player.slideCooldown).toBeCloseTo(0.5);
 
     // A crouch press during the cooldown cannot start another slide.
     input.crouchPressed = true;
     expect(updatePlayer(0.1).sliding).toBe(false);
-    expect(player.slideCooldown).toBeCloseTo(0.65);
+    expect(player.slideCooldown).toBeCloseTo(0.4);
 
     // Once the cooldown has elapsed a new slide is allowed.
     player.slideCooldown = 0.05;
@@ -308,5 +337,278 @@ describe('player movement update', () => {
     f.ads.mockReturnValue(1);
     updatePlayer(0.1);
     expect(camera.position.distanceTo(player.pos)).toBeLessThan(hipDistance);
+  });
+});
+
+describe('player momentum and air physics', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetViewModeForSolo();
+    f.blockWorld.mockReturnValue(false);
+    f.blockChar.mockReturnValue(false);
+    f.ads.mockReturnValue(0);
+    input.keys = {};
+    input.crouchPressed = false;
+    input.pronePressed = false;
+    input.jumpBlockedUntilRelease = false;
+    player.pos.set(0, 1.6, 0);
+    player.stance = 'standing';
+    player.stanceHeight = 1.6;
+    player.sliding = false;
+    player.onGround = true;
+    player.velX = 0;
+    player.velZ = 0;
+    player.velY = 0;
+    player.stepTimer = 0;
+    player.slideCooldown = 0;
+    player.traversal = null;
+    t.detect.mockReturnValue(null);
+    resetMovementState();
+    f.avatars.mockReturnValue([]);
+    game.mode = 'solo';
+  });
+
+  it('ramps up speed and slows to a stop with friction', () => {
+    input.keys = { w: true };
+    updatePlayer(0.02);
+    const early = Math.abs(player.velZ);
+    expect(early).toBeGreaterThan(0);
+    expect(early).toBeLessThan(5);
+    for (let i = 0; i < 40; i++) updatePlayer(0.02);
+    expect(Math.abs(player.velZ)).toBeCloseTo(5, 1);
+    input.keys = {};
+    for (let i = 0; i < 40; i++) updatePlayer(0.02);
+    expect(player.velZ).toBe(0);
+  });
+
+  it('keeps momentum in the air with limited control', () => {
+    player.onGround = false;
+    player.pos.set(0, 5, 0);
+    player.velZ = -6;
+    input.keys = { d: true };
+    updatePlayer(0.1);
+    expect(player.velZ).toBe(-6);
+    expect(player.velX).toBeGreaterThan(0);
+    expect(player.velX).toBeLessThan(1.5);
+  });
+
+  it('caps terminal fall velocity', () => {
+    player.onGround = false;
+    player.pos.set(0, 500, 0);
+    player.velY = -100;
+    updatePlayer(0.1);
+    expect(player.velY).toBeGreaterThanOrEqual(-40);
+  });
+
+  it('allows a coyote jump just after leaving a ledge', () => {
+    updatePlayer(0.016);
+    player.onGround = false;
+    player.pos.set(0, 5, 0);
+    input.keys = { ' ': true };
+    updatePlayer(0.05);
+    expect(f.jump).toHaveBeenCalledOnce();
+    expect(player.velY).toBeGreaterThan(0);
+  });
+
+  it('refuses a coyote jump after the window expires', () => {
+    updatePlayer(0.016);
+    player.onGround = false;
+    player.pos.set(0, 5, 0);
+    updatePlayer(0.2);
+    input.keys = { ' ': true };
+    updatePlayer(0.016);
+    expect(f.jump).not.toHaveBeenCalled();
+  });
+
+  it('buffers a jump pressed shortly before landing', () => {
+    player.onGround = false;
+    player.pos.set(0, 1.7, 0);
+    player.velY = -2;
+    input.keys = { ' ': true };
+    updatePlayer(0.016);
+    input.keys = {};
+    expect(f.jump).not.toHaveBeenCalled();
+    player.pos.set(0, 1.6, 0);
+    player.onGround = true;
+    player.velY = 0;
+    updatePlayer(0.05);
+    expect(f.jump).toHaveBeenCalledOnce();
+  });
+
+  it('respects jumpBlockedUntilRelease', () => {
+    input.jumpBlockedUntilRelease = true;
+    input.keys = { ' ': true };
+    updatePlayer(0.05);
+    expect(f.jump).not.toHaveBeenCalled();
+  });
+
+  it('boosts and decays slide speed', () => {
+    input.keys = { w: true, shift: true };
+    for (let i = 0; i < 40; i++) updatePlayer(0.02);
+    const sprintSpeed = Math.abs(player.velZ);
+    input.crouchPressed = true;
+    updatePlayer(0.02);
+    expect(player.sliding).toBe(true);
+    const start = Math.hypot(player.velX, player.velZ);
+    expect(start).toBeGreaterThan(sprintSpeed);
+    for (let i = 0; i < 15; i++) updatePlayer(0.02);
+    expect(Math.hypot(player.velX, player.velZ)).toBeLessThan(start * 0.8);
+  });
+
+  it('zeroes velocity on a blocked axis', () => {
+    player.velX = 4;
+    player.velZ = -4;
+    f.blockWorld.mockImplementation((x0: number, _z0: number, x1: number) => x1 !== x0);
+    updatePlayer(0.02);
+    expect(player.velX).toBe(0);
+    expect(player.velZ).not.toBe(0);
+    expect(player.pos.x).toBe(0);
+  });
+
+  it('zeroes velocity when clamped to the arena', () => {
+    player.pos.set(18.9, 1.6, 0);
+    player.velX = 40;
+    updatePlayer(0.1);
+    expect(player.pos.x).toBe(19);
+    expect(player.velX).toBe(0);
+  });
+
+  it('dips only the camera on a hard landing', () => {
+    player.onGround = false;
+    player.velY = -16;
+    player.pos.set(0, 1.7, 0);
+    updatePlayer(0.016);
+    expect(player.pos.y).toBeCloseTo(1.6);
+    expect(camera.position.y).toBeLessThan(player.pos.y);
+    for (let i = 0; i < 120; i++) updatePlayer(1 / 60);
+    expect(camera.position.y).toBeCloseTo(player.pos.y);
+  });
+
+  describe('traversal', () => {
+    const plan = (kind: 'vault' | 'window', window: WindowDef | null = null): TraversalPlan => ({
+      kind,
+      duration: 0.5,
+      start: new Vector3(0, 0, 0),
+      end: new Vector3(0, 0, -2),
+      obstacleTopY: 1,
+      gripX: 0,
+      gripZ: 0,
+      dirX: 0,
+      dirZ: -1,
+      window,
+    });
+
+    it('starts on a jump press instead of jumping and follows the path', () => {
+      t.detect.mockReturnValue(plan('vault'));
+      input.keys = { w: true, ' ': true };
+      const first = updatePlayer(0.1);
+      expect(t.detect).toHaveBeenCalledOnce();
+      expect(first.traversing).toBe(true);
+      expect(first.traversalKind).toBe('vault');
+      expect(first.sprinting).toBe(false);
+      expect(first.moving).toBe(false);
+      expect(player.traversal).not.toBeNull();
+      expect(player.velY).toBe(0);
+      const expected = sampleTraversalFeet(plan('vault'), 0.2, new Vector3());
+      expect(player.pos.x).toBeCloseTo(expected.x);
+      expect(player.pos.z).toBeCloseTo(expected.z);
+      expect(player.pos.y - player.stanceHeight).toBeCloseTo(expected.y);
+      expect(f.jump).toHaveBeenCalledOnce();
+      expect(first.traversalT).toBeCloseTo(0.2);
+
+      input.keys = { w: true };
+      updatePlayer(0.2);
+      const later = sampleTraversalFeet(plan('vault'), 0.6, new Vector3());
+      expect(player.pos.z).toBeCloseTo(later.z);
+    });
+
+    it('ends after its duration and clears the state', () => {
+      t.detect.mockReturnValue(plan('vault'));
+      input.keys = { w: true, ' ': true };
+      updatePlayer(0.1);
+      input.keys = {};
+      updatePlayer(0.5);
+      expect(player.traversal).toBeNull();
+      expect(player.pos.z).toBeCloseTo(-2);
+      expect(player.velZ).toBeLessThan(0);
+      expect(updatePlayer(0.016).traversing).toBe(false);
+    });
+
+    it('jumps normally when nothing is detected', () => {
+      input.keys = { w: true, ' ': true };
+      const result = updatePlayer(0.016);
+      expect(result.traversing).toBe(false);
+      expect(player.traversal).toBeNull();
+      expect(player.velY).toBeGreaterThan(0);
+    });
+
+    it('does not probe without forward input', () => {
+      t.detect.mockReturnValue(plan('vault'));
+      input.keys = { ' ': true };
+      updatePlayer(0.016);
+      expect(t.detect).not.toHaveBeenCalled();
+    });
+
+    it('shatters window glass once', () => {
+      const win: WindowDef = { x: 0, y: 1.5, z: -1, length: 2, height: 1.2, axis: 'x' };
+      t.detect.mockReturnValue(plan('window', win));
+      input.keys = { w: true, ' ': true };
+      updatePlayer(0.2);
+      input.keys = { w: true };
+      updatePlayer(0.1);
+      updatePlayer(0.1);
+      expect(t.shatter).toHaveBeenCalledOnce();
+      expect(t.shatter.mock.calls[0]?.slice(0, 3)).toEqual([0, 1.5, -1]);
+    });
+  });
+
+  describe('knocked down / holding a revive', () => {
+    beforeEach(() => {
+      setLocalDownedFlag(false);
+      resetHoldActions();
+    });
+
+    it('crawls prone at the downed speed and cannot sprint, jump or change stance', () => {
+      setLocalDownedFlag(true);
+      input.adsHeld = true;
+      input.keys = { w: true, shift: true, ' ': true };
+      input.crouchPressed = true;
+      let result = updatePlayer(0.1);
+      for (let i = 0; i < 40; i++) result = updatePlayer(0.05);
+      expect(result.prone).toBe(true);
+      expect(result.sprinting).toBe(false);
+      expect(player.stance).toBe('prone');
+      expect(input.adsHeld).toBe(false);
+      expect(f.jump).not.toHaveBeenCalled();
+      expect(player.velY).toBe(0);
+      const speed = Math.hypot(player.velX, player.velZ);
+      expect(speed).toBeCloseTo(player.walkSpeed * DOWNED_SPEED_MUL, 1);
+      expect(speed).toBeLessThan(player.walkSpeed * 0.42 * 0.9);
+
+      input.pronePressed = true;
+      updatePlayer(0.05);
+      expect(player.stance).toBe('prone');
+      setLocalDownedFlag(false);
+    });
+
+    it('never starts a traversal while downed', () => {
+      setLocalDownedFlag(true);
+      input.keys = { w: true, ' ': true };
+      updatePlayer(0.05);
+      expect(t.detect).not.toHaveBeenCalled();
+      expect(player.traversal).toBeNull();
+      setLocalDownedFlag(false);
+    });
+
+    it('roots the player in place while a hold action runs', () => {
+      setHoldActionSender({ start: vi.fn(), cancel: vi.fn() });
+      registerHoldActionProvider(() => ({ kind: 'revive', target: 'a', label: 'REVIVE A' }));
+      expect(beginHoldAction()).toBe(true);
+      input.keys = { w: true, shift: true };
+      const result = updatePlayer(0.1);
+      expect(result.moving).toBe(false);
+      expect(result.sprinting).toBe(false);
+      expect(player.pos.z).toBe(0);
+    });
   });
 });

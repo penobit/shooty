@@ -98,20 +98,30 @@ describe('weapon actions', () => {
     expect(f.switchSound).not.toHaveBeenCalled();
   });
 
-  it('switches by fallback and previous weapon when no key is given', () => {
-    game.currentWeaponKey = 'sniper';
+  it('toggles between the two firearms, using the knife when one is missing', () => {
+    game.weaponSlots = ['pistol', 'ar'];
+    game.currentWeaponKey = 'ar';
     switchWeapon();
     expect(game.currentWeaponKey).toBe('pistol');
-
     game.weapon.switching = false;
-    switchWeaponSlot(1);
+    switchWeapon();
     expect(game.currentWeaponKey).toBe('ar');
-    game.weapon.switching = false;
-    switchWeapon();
-    expect(game.currentWeaponKey).toBe('pistol');
 
     game.weaponSlots = [null, 'ar'];
-    switchWeaponSlot(0);
+    game.weapon.switching = false;
+    switchWeapon();
+    expect(game.currentWeaponKey).toBe('knife');
+    game.weapon.switching = false;
+    switchWeapon();
+    expect(game.currentWeaponKey).toBe('ar');
+
+    game.weaponSlots = ['pistol', null];
+    game.currentWeaponKey = 'pistol';
+    game.weapon.switching = false;
+    switchWeapon();
+    expect(game.currentWeaponKey).toBe('knife');
+    game.weapon.switching = false;
+    switchWeapon();
     expect(game.currentWeaponKey).toBe('pistol');
   });
 

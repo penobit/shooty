@@ -1,3 +1,4 @@
+import { player } from '../entities/player.ts';
 import { sounds } from '../audio/sounds.ts';
 import { createMagAmmo, createWeaponState, game, getEquippedWeapon } from '../state.ts';
 import { WEAPONS, KITS } from '../weapons/definitions.ts';
@@ -27,7 +28,6 @@ export const SWITCH_SWAP_TIME = 0.4;
 export const SWITCH_SHOW_TIME = 0.8;
 
 let buyUntil = 0;
-let previousWeapon: WeaponKey | null = null;
 
 export function beginBuyWindow(): void {
   buyUntil = performance.now() + BUY_WINDOW_MS;
@@ -48,16 +48,20 @@ export function buySoloWeapon(weapon: FirearmKey): boolean {
   return true;
 }
 
+// Q toggles between two weapons: primary <-> secondary, falling back to the knife
+// when the other firearm slot is empty (and back to a firearm from the knife).
+function nextWeapon(active: WeaponKey | null): WeaponKey | null {
+  const [secondary, primary] = game.weaponSlots;
+  if (active === 'knife' || !active) return primary ?? secondary;
+  const other = active === primary ? secondary : primary;
+  return other ?? 'knife';
+}
+
 export function switchWeapon(key?: WeaponKey): void {
   if (game.gameOver || game.weapon.switching) return;
   const active = getEquippedWeapon();
   const usingArmor = isUsingArmor();
-  const order: WeaponKey[] = [game.weaponSlots[1], game.weaponSlots[0], 'knife'].filter(
-    (weapon): weapon is WeaponKey => weapon !== null,
-  );
-  const currentIndex = active ? order.indexOf(active) : 0;
-  const fallback = order[(currentIndex + 1) % order.length];
-  const target = key ?? (usingArmor ? active : (previousWeapon ?? fallback));
+  const target = key ?? (usingArmor ? active : nextWeapon(active));
   if (!target || (target !== 'knife' && !game.weaponSlots.includes(target))) return;
   if (target === active) {
     if (usingArmor) {
@@ -76,7 +80,6 @@ export function switchWeaponSlot(slot: WeaponSlot): void {
 }
 
 export function resetWeaponLoadout(loadout: FirearmLoadout = KITS[game.kit].weapons): void {
-  previousWeapon = null;
   cancelWeaponInspect();
   finishWeaponHandSwitch();
   game.weaponSlots = [...loadout];
@@ -93,7 +96,6 @@ export function applyWeaponInventory(
   pickup?: Pick<DroppedWeapon, 'weapon' | 'ammo'>,
 ): void {
   const previous = getEquippedWeapon();
-  if (previous && equipped && previous !== equipped) previousWeapon = previous;
   if (previous) game.magAmmo[previous] = game.weapon.ammo;
   game.weaponSlots = [...slots];
   if (pickup) game.magAmmo[pickup.weapon] = pickup.ammo;
@@ -134,7 +136,8 @@ export function startReload(cycleBolt = true): void {
   game.weapon.reloadBolt = cycleBolt;
   // no reload while applying armor: the request is kept pending (reloadOnRelease)
   // so the auto-reload path retries it once the action ends
-  if (isUsingArmor()) {
+  // Same for vaulting/climbing: the hands are busy until the move ends.
+  if (isUsingArmor() || player.traversal !== null) {
     game.weapon.reloadOnRelease = true;
     return;
   }

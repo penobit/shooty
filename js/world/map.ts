@@ -18,6 +18,7 @@ import {
   type MapDefinition,
   type MapKey,
   type PitDef,
+  type RailDef,
   type PropDef,
   type RampDef,
   type SlabDef,
@@ -154,6 +155,8 @@ interface PropBox {
   maxZ: number;
   y0: number;
   y1: number;
+  // Guardrails block walking but can't be stood on.
+  noTop?: boolean;
 }
 interface PropCylinder {
   x: number;
@@ -352,6 +355,17 @@ export function getMapCollisionPenetration(
   return penetration;
 }
 
+// Top of the highest guardrail at (x, z) the body at `feetY` would hit, or -Infinity.
+// Rails aren't walkable surfaces, but traversal needs their height to vault them.
+export function getRailTopAt(x: number, z: number, feetY: number): number {
+  let top = -Infinity;
+  for (const b of propBoxes) {
+    if (!b.noTop || feetY >= b.y1 - 0.05 || feetY + 1.8 <= b.y0) continue;
+    if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && b.y1 > top) top = b.y1;
+  }
+  return top;
+}
+
 // Highest walkable surface at (x, z) that is reachable from feet height `yRef`.
 export function getGroundHeight(x: number, z: number, yRef: number = 0): number {
   // The default street surface only exists above ground; below it, the basement
@@ -362,7 +376,15 @@ export function getGroundHeight(x: number, z: number, yRef: number = 0): number 
     if (s.top <= reach && s.top > best && inSlab(s, x, z)) best = s.top;
   }
   for (const b of propBoxes) {
-    if (b.y1 <= reach && b.y1 > best && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) {
+    if (
+      !b.noTop &&
+      b.y1 <= reach &&
+      b.y1 > best &&
+      x > b.minX &&
+      x < b.maxX &&
+      z > b.minZ &&
+      z < b.maxZ
+    ) {
       best = b.y1;
     }
   }
@@ -377,6 +399,10 @@ export function getGroundHeight(x: number, z: number, yRef: number = 0): number 
     if (!inRamp(r, x, z)) continue;
     const h = rampHeight(r, x, z);
     if (h <= reach && h > best) best = h;
+  }
+  // Wall tops are solid too: players can climb onto them and stand there.
+  for (const [wx, wz, w, d, , y1 = WALL_H + 4] of walls) {
+    if (y1 <= reach && y1 > best && Math.abs(x - wx) < w / 2 && Math.abs(z - wz) < d / 2) best = y1;
   }
   return best === -Infinity ? 0 : best;
 }
@@ -610,6 +636,99 @@ function buildWalls(): void {
     wallGroup.add(mesh);
     mapColliders.push(mesh);
   }
+}
+
+// ---------- guardrails ----------
+
+const RAIL_HEIGHT = 1.0;
+const RAIL_HALF = 0.05; // collision half-thickness
+const RAIL_POST_SPACING = 1.5;
+const RAIL_BALUSTER_SPACING = 0.18;
+
+function buildRails(): void {
+  const rails: RailDef[] = activeMap.rails ?? [];
+  if (!rails.length) return;
+  const bars: THREE.Matrix4[] = [];
+  const posts: THREE.Matrix4[] = [];
+  const horizontals: THREE.Matrix4[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const r of rails) {
+    const dx = r.x2 - r.x1;
+    const dz = r.z2 - r.z1;
+    const dy = r.y2 - r.y1;
+    const runLen = Math.hypot(dx, dz);
+    if (runLen < 0.01) continue;
+    const len = Math.hypot(runLen, dy);
+    const along = new THREE.Vector3(dx, dy, dz).normalize();
+    const at = (t: number): THREE.Vector3 =>
+      new THREE.Vector3(r.x1 + dx * t, r.y1 + dy * t, r.z1 + dz * t);
+
+    // Top handrail and a low rail, oriented along the run (box long axis = X).
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), along);
+    for (const h of [RAIL_HEIGHT, 0.18]) {
+      const mid = at(0.5);
+      mid.y += h;
+      const thickness = h === RAIL_HEIGHT ? 0.07 : 0.04;
+      horizontals.push(
+        new THREE.Matrix4().compose(mid, q, new THREE.Vector3(len, thickness, thickness)),
+      );
+    }
+
+    // Posts at both ends and evenly between.
+    const postCount = Math.max(1, Math.ceil(runLen / RAIL_POST_SPACING));
+    for (let i = 0; i <= postCount; i++) {
+      const p = at(i / postCount);
+      p.y += RAIL_HEIGHT / 2;
+      posts.push(
+        new THREE.Matrix4().compose(
+          p,
+          new THREE.Quaternion(),
+          new THREE.Vector3(0.07, RAIL_HEIGHT + 0.04, 0.07),
+        ),
+      );
+    }
+
+    // Thin vertical balusters between the posts.
+    const barCount = Math.max(1, Math.round(runLen / RAIL_BALUSTER_SPACING));
+    for (let i = 1; i < barCount; i++) {
+      const p = at(i / barCount);
+      p.y += RAIL_HEIGHT / 2;
+      bars.push(
+        new THREE.Matrix4().compose(
+          p,
+          new THREE.Quaternion().setFromUnitVectors(up, up),
+          new THREE.Vector3(0.025, RAIL_HEIGHT, 0.025),
+        ),
+      );
+    }
+
+    // Collision: short axis-aligned boxes that follow the slope.
+    const segs = Math.max(1, Math.ceil(runLen / 0.5));
+    for (let i = 0; i < segs; i++) {
+      const a = at(i / segs);
+      const b = at((i + 1) / segs);
+      propBoxes.push({
+        minX: Math.min(a.x, b.x) - RAIL_HALF,
+        maxX: Math.max(a.x, b.x) + RAIL_HALF,
+        minZ: Math.min(a.z, b.z) - RAIL_HALF,
+        maxZ: Math.max(a.z, b.z) + RAIL_HALF,
+        y0: Math.min(a.y, b.y),
+        y1: Math.max(a.y, b.y) + RAIL_HEIGHT,
+        noTop: true,
+      });
+    }
+  }
+  const addInstanced = (mats: THREE.Matrix4[], geo: THREE.BufferGeometry): void => {
+    if (!mats.length) return;
+    const mesh = new THREE.InstancedMesh(geo, trimMat, mats.length);
+    mats.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.castShadow = true;
+    decorGroup.add(mesh);
+  };
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  addInstanced(bars, unit);
+  addInstanced(posts, unit);
+  addInstanced(horizontals, unit);
 }
 
 function buildWindows(): void {
@@ -1067,6 +1186,7 @@ export function applyMap(key: MapKey = getSelectedMapKey()): void {
   buildPlatforms();
   buildWalls();
   buildWindows();
+  buildRails();
   buildDecor();
   buildProps();
   applyAtmosphere();
