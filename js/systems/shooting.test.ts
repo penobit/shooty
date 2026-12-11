@@ -2,12 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Group, Mesh, MeshBasicMaterial, PerspectiveCamera, SphereGeometry, Vector3 } from 'three';
 
 const f = vi.hoisted(() => ({
-  ray: vi.fn<() => unknown>(() => null),
+  ray: vi.fn<(origin: Vector3) => unknown>(() => null),
   targets: vi.fn(() => []),
   kill: vi.fn(),
   impact: vi.fn(),
+  react: vi.fn(),
+  glass: vi.fn<(object: unknown) => boolean>(() => false),
   hud: vi.fn(),
   marker: vi.fn(),
+  armorBreak: vi.fn(),
   sound: vi.fn(),
   empty: vi.fn(),
   hit: vi.fn(),
@@ -27,10 +30,20 @@ const f = vi.hoisted(() => ({
   dual: vi.fn<() => unknown>(() => undefined),
 }));
 vi.mock('../core/scene.ts', () => ({ camera: new PerspectiveCamera() }));
-vi.mock('../core/raycaster.ts', () => ({ castImpactRay: f.ray, getImpactTargets: f.targets }));
-vi.mock('../entities/player.ts', () => ({ player: { pitch: 0, yaw: 0 } }));
+vi.mock('../core/raycaster.ts', () => ({
+  castImpactRay: f.ray,
+  getImpactTargets: f.targets,
+}));
+vi.mock('../entities/player.ts', () => ({
+  player: { pitch: 0, yaw: 0, pos: new Vector3(0, 1.6, 0) },
+}));
+vi.mock('../entities/glass.ts', () => ({ damageGlass: f.glass }));
+vi.mock('./hit-reactions.ts', () => ({ applyHitReaction: f.react }));
 vi.mock('./corpses.ts', () => ({ killEnemy: f.kill }));
-vi.mock('../entities/enemies.ts', () => ({ enemies: [], spawnEnemies: f.spawn }));
+vi.mock('../entities/enemies.ts', () => ({
+  enemies: [],
+  spawnEnemies: f.spawn,
+}));
 vi.mock('../entities/impacts.ts', () => ({ spawnImpact: f.impact }));
 vi.mock('../state.ts', () => ({
   game: {
@@ -65,7 +78,13 @@ vi.mock('../weapons/definitions.ts', () => ({
       boltSound: f.boltSound,
       magSize: 30,
     },
-    knife: { fireRate: 0.5, hipSpread: 0, adsSpreadMul: 1, sound: f.knifeSound, magSize: 0 },
+    knife: {
+      fireRate: 0.5,
+      hipSpread: 0,
+      adsSpreadMul: 1,
+      sound: f.knifeSound,
+      magSize: 0,
+    },
     elites: {
       fireRate: 0.15,
       recoilKick: 0.5,
@@ -81,25 +100,43 @@ vi.mock('../weapons/definitions.ts', () => ({
 vi.mock('../audio/sounds.ts', () => ({
   sounds: { empty: f.empty, hit: f.hit, kill: f.killSound },
 }));
-vi.mock('../ui/hud.ts', () => ({ updateHUD: f.hud, showHitMarker: f.marker }));
-vi.mock('../models/weapons/viewmodel.ts', () => ({ gunGroup: { userData: {} } }));
+vi.mock('../ui/hud.ts', () => ({
+  updateHUD: f.hud,
+  showHitMarker: f.marker,
+  showArmorBreak: f.armorBreak,
+}));
+vi.mock('../models/weapons/viewmodel.ts', () => ({
+  gunGroup: { userData: {} },
+}));
 vi.mock('../models/weapons/firearms.ts', () => ({ getDualPistols: f.dual }));
-vi.mock('./armor.ts', () => ({ registerKill: f.register, isUsingArmor: f.armor }));
+vi.mock('./armor.ts', () => ({
+  registerKill: f.register,
+  isUsingArmor: f.armor,
+}));
 vi.mock('./recoil.ts', () => ({
   recordShot: f.record,
   getViewAngles: () => ({ pitch: 0, yaw: 0 }),
   getSpreadScale: () => 1,
 }));
 vi.mock('./ads.ts', () => ({ getAds: () => 0, lerp: (a: number) => a }));
-vi.mock('./enemy-ai.ts', () => ({ alertEnemy: f.alert, alertEnemiesNear: f.alertNear }));
+vi.mock('./enemy-ai.ts', () => ({
+  alertEnemy: f.alert,
+  alertEnemiesNear: f.alertNear,
+}));
 vi.mock('../net/remote-players.ts', () => ({ getAvatarHitMeshes: () => [] }));
-vi.mock('./mp-game.ts', () => ({ mpReportShot: f.mpShot, mpRegisterHit: f.mpHit }));
+vi.mock('./mp-game.ts', () => ({
+  mpReportShot: f.mpShot,
+  mpRegisterHit: f.mpHit,
+}));
 vi.mock('./weapon-actions.ts', () => ({ startReload: f.reload }));
+import { camera } from '../core/scene.ts';
 import { enemies } from '../entities/enemies.ts';
 import { game } from '../state.ts';
 import { WEAPONS } from '../weapons/definitions.ts';
 import { gunGroup } from '../models/weapons/viewmodel.ts';
 import { shoot } from './shooting.ts';
+import { resetViewModeForSolo, setMatchCameraMode } from './view-mode.ts';
+import { setLocalDownedFlag } from './downed-state.ts';
 
 describe('shooting', () => {
   beforeEach(() => {
@@ -137,13 +174,21 @@ describe('shooting', () => {
     expect(f.ray).not.toHaveBeenCalled();
   });
 
-  it('fires a solo shot, records recoil, and places a distant impact on a miss', () => {
+  it('never fires while downed', () => {
+    setLocalDownedFlag(true);
+    shoot();
+    setLocalDownedFlag(false);
+    expect(game.weapon.ammo).toBe(3);
+    expect(f.sound).not.toHaveBeenCalled();
+  });
+
+  it('fires a solo shot, records recoil, and spawns no impact on a miss', () => {
     shoot();
     expect(game.weapon.ammo).toBe(2);
     expect(game.weapon.shootCooldown).toBe(0.1);
     expect(f.record).toHaveBeenCalledWith('ar', 0);
     expect(f.alertNear).toHaveBeenCalledOnce();
-    expect(f.impact).toHaveBeenCalledOnce();
+    expect(f.impact).not.toHaveBeenCalled();
   });
 
   it('damages and kills a solo enemy', () => {
@@ -153,13 +198,59 @@ describe('shooting', () => {
     mesh.userData.zone = 'head';
     enemy.add(mesh);
     enemies.push(enemy);
-    f.ray.mockImplementation(() => ({ object: mesh, point: new Vector3(), face: null }));
+    f.ray.mockImplementation(() => ({
+      object: mesh,
+      point: new Vector3(),
+      face: null,
+    }));
     shoot();
     expect(f.marker).toHaveBeenCalledWith(true, true);
     expect(f.register).toHaveBeenCalledOnce();
     expect(f.kill).toHaveBeenCalledOnce();
     expect(enemies).toHaveLength(0);
     expect(game.score).toBe(25);
+  });
+
+  it('lets enemy armor soak damage first and signals when it breaks', () => {
+    const enemy = new Group();
+    enemy.userData.hp = 100;
+    enemy.userData.armor = 30;
+    const mesh = new Mesh(new SphereGeometry(), new MeshBasicMaterial());
+    mesh.userData.zone = 'chest';
+    enemy.add(mesh);
+    enemies.push(enemy);
+    f.ray.mockImplementation(() => ({ object: mesh, point: new Vector3(), face: null }));
+    shoot();
+    expect(enemy.userData.armor).toBe(0);
+    expect(enemy.userData.hp).toBe(90);
+    expect(f.armorBreak).toHaveBeenCalledOnce();
+    expect(f.marker).toHaveBeenCalledWith(false, false);
+    enemies.length = 0;
+  });
+
+  it('shatters glass and keeps the bullet going to hit the enemy behind it', () => {
+    const enemy = new Group();
+    enemy.userData.hp = 30;
+    const mesh = new Mesh(new SphereGeometry(), new MeshBasicMaterial());
+    mesh.userData.zone = 'head';
+    enemy.add(mesh);
+    enemies.push(enemy);
+    const pane = new Mesh(new SphereGeometry(), new MeshBasicMaterial());
+    f.glass.mockImplementation((object: unknown) => object === pane);
+    f.ray
+      .mockReturnValueOnce({ object: pane, point: new Vector3(0, 1.6, -3), face: null })
+      .mockReturnValueOnce({ object: mesh, point: new Vector3(0, 1.6, -8), face: null });
+    shoot();
+    expect(f.glass).toHaveBeenCalledWith(pane, expect.any(Vector3), expect.any(Vector3));
+    const second = f.ray.mock.calls[1] as unknown as [Vector3, Vector3, unknown, number];
+    expect(second[0].z).toBeLessThan(-3);
+    expect(second[3]).toBeLessThan(100);
+    expect(f.impact).toHaveBeenCalledWith(expect.any(Vector3), expect.any(Vector3), {
+      kind: 'glass',
+      dir: expect.any(Vector3),
+    });
+    expect(f.kill).toHaveBeenCalledOnce();
+    f.glass.mockImplementation(() => false);
   });
 
   it('reports multiplayer shots and damage to remote players', () => {
@@ -242,6 +333,12 @@ describe('shooting', () => {
     expect(enemy.userData.hp).toBe(160);
     expect(f.hit).toHaveBeenCalledOnce();
     expect(f.marker).toHaveBeenCalledWith(false, false);
+    expect(f.react).toHaveBeenCalledWith(enemy, expect.any(Vector3), 40, mesh);
+    expect(f.impact).toHaveBeenCalledWith(
+      expect.any(Vector3),
+      expect.any(Vector3),
+      expect.objectContaining({ kind: 'flesh' }),
+    );
     expect(f.kill).not.toHaveBeenCalled();
     expect(game.score).toBe(0);
     enemies.length = 0;
@@ -262,7 +359,9 @@ describe('shooting', () => {
   });
 
   it('recoils the alternate pistol and converges mp shots from its muzzle', () => {
-    const muzzle = { getWorldPosition: (target: Vector3) => target.set(0.5, 1, 0.5) };
+    const muzzle = {
+      getWorldPosition: (target: Vector3) => target.set(0.5, 1, 0.5),
+    };
     const pistol = {
       recoil: 0,
       flash: { visible: false, material: { opacity: 0 } },
@@ -285,10 +384,26 @@ describe('shooting', () => {
     );
   });
 
+  it('transforms the face normal into world space for a rotated mesh', () => {
+    const wall = new Mesh(new SphereGeometry(), new MeshBasicMaterial());
+    wall.rotation.y = Math.PI / 2;
+    wall.updateMatrixWorld(true);
+    f.ray.mockReturnValue({
+      object: wall,
+      point: new Vector3(),
+      face: { normal: new Vector3(0, 0, 1) },
+    });
+    shoot();
+    const normal = f.impact.mock.calls[0]![1] as Vector3;
+    // local +z rotated 90 degrees about y is world +x, flipped against the -z shot
+    expect(normal.x).toBeCloseTo(1);
+    expect(normal.z).toBeCloseTo(0);
+    expect(f.impact.mock.calls[0]![2]).toEqual(expect.objectContaining({ kind: 'world' }));
+  });
+
   it('widens spread while sprinting or sliding', () => {
     shoot(true);
     expect(f.record).toHaveBeenCalledWith('ar', 0);
-    expect(f.impact).toHaveBeenCalledOnce();
   });
 
   it('handles a killed enemy outside the active enemy list', () => {
@@ -327,5 +442,36 @@ describe('shooting', () => {
     expect(enemy.userData.hp).toBe(30);
     expect(f.kill).not.toHaveBeenCalled();
     enemies.length = 0;
+  });
+
+  it('fires from the eye at the camera-ray hit in third person, and unchanged in first person', () => {
+    camera.position.set(0, 2, 3);
+    const hit = (z: number, tag: string): unknown => ({
+      point: new Vector3(0, 1.6, z),
+      object: { userData: { tag } },
+      face: null,
+    });
+    f.ray.mockImplementation((origin: Vector3) =>
+      // geometry between camera and player (z in 0..3) must be skipped; the far wall is hit
+      origin.z >= 0.5 ? null : hit(-10, 'wall'),
+    );
+    setMatchCameraMode('tpp');
+    shoot();
+    const calls = f.ray.mock.calls as unknown as [Vector3, Vector3][];
+    expect(calls[0]![0].z).toBeCloseTo(0, 1); // aim ray starts at the player plane
+    const real = calls[1]!;
+    expect(real[0].equals(new Vector3(0, 1.6, 0))).toBe(true);
+    expect(real[1].z).toBeLessThan(-0.99);
+    expect(f.impact).toHaveBeenCalledOnce();
+
+    f.ray.mockClear();
+    setMatchCameraMode('fpp');
+    resetViewModeForSolo();
+    game.weapon.shootCooldown = 0;
+    game.weapon.ammo = 3;
+    shoot();
+    const fpp = f.ray.mock.calls as unknown as [Vector3, Vector3][];
+    expect(fpp).toHaveLength(1);
+    expect(fpp[0]![0].equals(camera.position)).toBe(true);
   });
 });

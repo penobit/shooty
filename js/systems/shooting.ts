@@ -3,6 +3,7 @@ import { camera } from '../core/scene.ts';
 import { castImpactRay, getImpactTargets } from '../core/raycaster.ts';
 import { player } from '../entities/player.ts';
 import { killEnemy } from './corpses.ts';
+import { applyHitReaction } from './hit-reactions.ts';
 import { enemies } from '../entities/enemies.ts';
 import { spawnImpact } from '../entities/impacts.ts';
 import { damageGlass } from '../entities/glass.ts';
@@ -10,7 +11,7 @@ import { game, getEquippedWeapon } from '../state.ts';
 import type { HitZone } from '../weapons/definitions.ts';
 import { WEAPONS, zoneDamage } from '../weapons/definitions.ts';
 import { sounds } from '../audio/sounds.ts';
-import { updateHUD, showHitMarker } from '../ui/hud.ts';
+import { updateHUD, showHitMarker, showArmorBreak } from '../ui/hud.ts';
 import { gunGroup } from '../models/weapons/viewmodel.ts';
 import { getDualPistols, type DualPistol } from '../models/weapons/firearms.ts';
 import { spawnEnemies } from '../entities/enemies.ts';
@@ -19,13 +20,72 @@ import { recordShot, getViewAngles, getSpreadScale } from './recoil.ts';
 import { getAds, lerp } from './ads.ts';
 import type { EnemyUserData } from './enemy-ai.ts';
 import { alertEnemy, alertEnemiesNear } from './enemy-ai.ts';
+import { applyDamage } from './vitals.ts';
 import { getAvatarHitMeshes } from '../net/remote-players.ts';
 import { mpReportShot, mpRegisterHit } from './mp-game.ts';
 import { startReload } from './weapon-actions.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import { getDualPistolHand } from '../weapons/inventory.ts';
+import { isThirdPerson } from './view-mode.ts';
+import {
+  applyShotSpread,
+  computeThirdPersonShot,
+  getViewDirection,
+  TPP_AIM_RANGE,
+  type ThirdPersonShot,
+} from './third-person-aim.ts';
+import { isLocalDowned } from './downed-state.ts';
+import { isHoldActionActive } from './hold-action.ts';
+
+export { computeThirdPersonShot };
+
+const tppDirection = new THREE.Vector3();
+const tppView = new THREE.Vector3();
+const tppEye = new THREE.Vector3();
+const tppShot: ThirdPersonShot = {
+  origin: new THREE.Vector3(),
+  direction: new THREE.Vector3(0, 0, -1),
+  aimPoint: new THREE.Vector3(),
+  aimHit: false,
+};
 
 const GUNSHOT_HEARING = 14; // enemies this close hear an unsuppressed shot
+
+/** Surface normal of a hit in world space (face normals are object-local). */
+export function getWorldNormal(hit: THREE.Intersection, fallbackDir: THREE.Vector3): THREE.Vector3 {
+  if (!hit.face) return fallbackDir.clone().negate();
+  const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  // double-sided / back faces: always point against the incoming ray
+  if (normal.dot(fallbackDir) > 0) normal.negate();
+  return normal;
+}
+
+const GLASS_PASS_EPSILON = 0.02; // step past a pane so the next ray doesn't re-hit it
+const MAX_GLASS_PANES = 4; // panes a single bullet can punch through
+
+/**
+ * Casts a shot ray that shatters any glass panes in its way and keeps going, returning
+ * the first non-glass hit (enemy, player, or world) within the remaining range.
+ */
+export function castThroughGlass(
+  origin: THREE.Vector3,
+  direction: THREE.Vector3,
+  targets: THREE.Object3D[],
+  far: number,
+): THREE.Intersection | undefined {
+  const from = origin.clone();
+  let remaining = far;
+  for (let pane = 0; pane <= MAX_GLASS_PANES; pane++) {
+    const hit = castImpactRay(from, direction, targets, remaining);
+    if (!hit) return undefined;
+    if (pane === MAX_GLASS_PANES || !damageGlass(hit.object, hit.point, direction)) return hit;
+    spawnImpact(hit.point, getWorldNormal(hit, direction), { kind: 'glass', dir: direction });
+    remaining -= from.distanceTo(hit.point) + GLASS_PASS_EPSILON;
+    if (remaining <= 0) return undefined;
+    from.copy(hit.point).addScaledVector(direction, GLASS_PASS_EPSILON);
+  }
+  return undefined;
+}
 
 type FlashMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
@@ -76,7 +136,9 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
     game.weapon.switching ||
     game.weapon.boltCycleTimer > 0 ||
     game.weapon.shootCooldown > 0 ||
-    isUsingArmor()
+    isUsingArmor() ||
+    isLocalDowned() || // knocked down / reviving (systems/downed.ts)
+    isHoldActionActive()
   )
     return;
   const weapon = WEAPONS[key];
@@ -113,11 +175,6 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
   if (mp) {
     // remote avatars of BOTH teams stop bullets; only the other team takes damage (mpRegisterHit)
     enemyMeshes.push(...getAvatarHitMeshes());
-    const direction = new THREE.Vector3(0, 0, -1).applyEuler(rotation);
-    // Let the active muzzle converge on the same crosshair aim point as the shot.
-    const origin = firingPistol?.muzzle.getWorldPosition(new THREE.Vector3()) ?? camera.position;
-    if (firingPistol) direction.multiplyScalar(100).add(camera.position).sub(origin).normalize();
-    mpReportShot(key, origin, direction, firingHand);
   } else {
     for (const e of enemies) {
       e.traverseVisible((child: THREE.Object3D) => {
@@ -130,6 +187,45 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
   }
 
   const allTargets = getImpactTargets(enemyMeshes);
+
+  // Third person: the camera sits behind the player, so aim with the camera ray and
+  // shoot from the player's eye toward that point (melee just swings along the view).
+  const tpp = isThirdPerson();
+  if (tpp) {
+    getViewDirection(tppView);
+    tppEye.copy(player.pos);
+    if (melee) {
+      tppShot.origin.copy(tppEye);
+      tppShot.direction.copy(tppView);
+    } else {
+      computeThirdPersonShot(
+        camera.position,
+        tppView,
+        tppEye,
+        (origin, dir, far) => {
+          const hit = castImpactRay(origin, dir, allTargets, far);
+          return hit ? hit.point : null;
+        },
+        TPP_AIM_RANGE,
+        tppShot,
+      );
+    }
+  }
+  const rayOrigin = tpp ? tppShot.origin : camera.position;
+
+  if (mp) {
+    const direction = tpp
+      ? tppShot.direction.clone()
+      : new THREE.Vector3(0, 0, -1).applyEuler(rotation);
+    // Let the active muzzle converge on the same crosshair aim point as the shot.
+    const origin = tpp
+      ? tppShot.origin.clone()
+      : (firingPistol?.muzzle.getWorldPosition(new THREE.Vector3()) ?? camera.position);
+    if (firingPistol && !tpp)
+      direction.multiplyScalar(100).add(camera.position).sub(origin).normalize();
+    mpReportShot(key, origin, direction, firingHand);
+  }
+
   const remoteDamage = new Map<string, { damage: number; headshot: boolean }>();
   const localDamage = new Map<
     THREE.Group,
@@ -143,29 +239,15 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
   >();
   const pellets = weapon.pellets ?? 1;
   for (let pellet = 0; pellet < pellets; pellet++) {
-    const direction = new THREE.Vector3(
-      (Math.random() - 0.5) * spread,
-      (Math.random() - 0.5) * spread,
-      -1,
-    )
-      .applyEuler(rotation)
-      .normalize();
-    const hit = castImpactRay(camera.position, direction, allTargets, melee?.range ?? 100);
-    if (!hit) {
-      if (!melee && pellet === 0) {
-        spawnImpact(
-          camera.position.clone().addScaledVector(direction, 80),
-          direction.clone().negate(),
-        );
-      }
-      continue;
-    }
+    const direction = tpp
+      ? applyShotSpread(tppDirection.copy(tppShot.direction), melee ? 0 : spread).clone()
+      : new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, -1)
+          .applyEuler(rotation)
+          .normalize();
+    const hit = castThroughGlass(rayOrigin, direction, allTargets, melee?.range ?? 100);
+    if (!hit) continue;
     const zone = (hit.object.userData.zone as HitZone | undefined) ?? 'torso';
-    const hitNormal = hit.face ? hit.face.normal : direction.clone().negate();
-    if (damageGlass(hit.object, hit.point)) {
-      spawnImpact(hit.point, hitNormal);
-      continue;
-    }
+    const hitNormal = getWorldNormal(hit, direction);
     const damage = melee?.damage ?? zoneDamage(weapon, zone);
     const playerId = hit.object.userData.playerId as string | undefined;
     if (mp && playerId) {
@@ -194,18 +276,26 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
         });
       }
     }
-    spawnImpact(hit.point, hitNormal);
+    const fleshy = Boolean(playerId ?? hit.object.userData.enemyRef);
+    spawnImpact(hit.point, hitNormal, {
+      kind: fleshy ? 'flesh' : 'world',
+      dir: direction,
+    });
   }
   for (const [id, hit] of remoteDamage) mpRegisterHit(id, hit.damage, hit.headshot);
   for (const [enemy, hit] of localDamage) {
     const eu = enemy.userData as EnemyUserData;
     if (eu.dead) continue;
-    eu.hp -= hit.damage;
+    const result = applyDamage({ hp: eu.hp, armor: eu.armor ?? 0 }, hit.damage);
+    eu.hp = result.hp;
+    eu.armor = result.armor;
     eu.hitFlash = 0.1;
     alertEnemy(enemy);
     const isKill = eu.hp <= 0;
     showHitMarker(isKill, hit.headshot);
+    if (result.armorBroke && !isKill) showArmorBreak();
     if (!isKill) {
+      applyHitReaction(enemy, hit.dir, hit.damage, hit.object);
       sounds.hit();
       continue;
     }

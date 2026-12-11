@@ -3,6 +3,7 @@ import { scene, camera } from '../core/scene.ts';
 import { collidesWithWall, getGroundHeight } from '../world/collision.ts';
 import type { EnemyUserData } from './enemy-ai.ts';
 import { dropSoloDeathWeapon } from './weapon-drops.ts';
+import { clearHitReactions } from './hit-reactions.ts';
 import {
   disposeEnemyModel,
   getEnemyRenderResources,
@@ -28,17 +29,23 @@ const SLEEP_SPIN = 0.8;
 const SLEEP_TIME = 0.6;
 const DISSOLVE_DELAY = 2.5; // lies still this long after settling
 const DISSOLVE_TIME = 1.4;
+const MAX_CORPSES = 12;
+const SELF_SCALE = 0.85; // self-collision spheres are slightly shrunk so rest poses don't fight
 
 export interface KillInfo {
   dir: THREE.Vector3; // bullet direction (world, unit)
   damage: number; // damage of the killing hit
   point?: THREE.Vector3; // world hit point
   object?: THREE.Object3D; // mesh that was hit
+  headshot?: boolean;
 }
 
 interface ContactPoint {
   p: THREE.Vector3; // body-local
   r: number;
+  jn: number; // accumulated ground normal impulse this step
+  jtx: number; // accumulated ground friction impulse this step
+  jtz: number;
 }
 
 interface Body {
@@ -68,6 +75,7 @@ interface Corpse {
   model: THREE.Group;
   bodies: Body[];
   joints: Joint[];
+  pairs: [Body, Body][];
   t: number;
   acc: number;
   rest: number;
@@ -110,7 +118,7 @@ function makeBody(
     m: mass,
     im: 1 / mass,
     iI: 1 / I,
-    pts: pts.map(([x, y, z, r]) => ({ p: V(x, y, z), r })),
+    pts: pts.map(([x, y, z, r]) => ({ p: V(x, y, z), r, jn: 0, jtx: 0, jtz: 0 })),
   };
 }
 
@@ -156,7 +164,6 @@ export function killEnemy(enemy: THREE.Group, info?: KillInfo): void {
   u.hitFlash = 0;
   setEnemyHitFlash(enemy, 0);
   const { x, y, z } = enemy.position;
-  dropSoloDeathWeapon(u.weapon, u.ammo, x, y, z, enemy.rotation.y);
   for (const eye of u.eyes) eye.material.color.setHex(0x1a0000);
 
   // Shot direction: fall back to "away from the player" for non-bullet deaths.
@@ -167,7 +174,32 @@ export function killEnemy(enemy: THREE.Group, info?: KillInfo): void {
   if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
   dir.normalize();
   const damage = info?.damage ?? 40;
-  const speed = THREE.MathUtils.clamp(1.2 + damage * 0.05, 1.2, 9);
+  const headshot = info?.headshot === true;
+  // Impulse strength in m/s for the body that was hit (pistol ~1.7, AWP ~6.5).
+  const power = THREE.MathUtils.clamp(0.8 + damage * 0.04, 0.8, 6.5);
+  const dmgT = THREE.MathUtils.clamp(damage / 150, 0, 1);
+
+  // Death drop: thrown along the shot, scaled by damage, plus a little hop.
+  const flat = t1.set(dir.x, 0, dir.z);
+  if (flat.lengthSq() > 1e-6) flat.normalize();
+  const throwSpeed = 1.5 + dmgT * 2.5;
+  dropSoloDeathWeapon(u.weapon, u.ammo, x, y, z, enemy.rotation.y, {
+    x: flat.x * throwSpeed + (Math.random() - 0.5) * 0.6,
+    y: 1.5 + Math.random() * 0.3,
+    z: flat.z * throwSpeed + (Math.random() - 0.5) * 0.6,
+  });
+
+  // Inherit the walking velocity of the enemy (facing direction * speed).
+  const inherit = new THREE.Vector3();
+  if (typeof u.speed === 'number' && typeof u.walkW === 'number') {
+    const s = u.speed * u.walkW;
+    inherit.set(Math.sin(enemy.rotation.y) * s, 0, Math.cos(enemy.rotation.y) * s);
+  }
+
+  while (corpses.length >= MAX_CORPSES) {
+    const old = corpses.shift();
+    if (old) removeCorpse(old);
+  }
 
   enemy.updateMatrixWorld(true);
   const ankleL = u.footL as THREE.Object3D;
@@ -244,25 +276,56 @@ export function killEnemy(enemy: THREE.Group, info?: KillInfo): void {
   ];
 
   // ---- initial velocities from the shot ----
+  // Most of the momentum goes into the body that was hit; the joints carry it to
+  // the rest so the corpse folds instead of flying as one piece.
   const push = dir.clone();
   push.y = Math.max(0, push.y) * 0.5;
   push.normalize();
-  const tip = new THREE.Vector3().crossVectors(UP, push); // axis that tips the body along the shot
+  const tip = new THREE.Vector3().crossVectors(UP, push); // axis that tips things along the shot
+  const bodyPush = headshot ? 0.06 : 0.14;
   for (const b of bodies) {
-    b.v.copy(push).multiplyScalar(speed * 0.5);
-    b.v.y += speed * 0.12;
-    b.w
-      .set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
-      .multiplyScalar(3 + speed * 0.4);
+    b.v
+      .copy(push)
+      .multiplyScalar(power * bodyPush)
+      .add(inherit);
+    b.w.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.8);
   }
-  torso.w.addScaledVector(tip, 1.5 + speed * 0.25);
-  head.w.addScaledVector(tip, 1 + speed * 0.2);
 
-  // The part that was hit takes the brunt of it: a kick at the hit point makes it spin.
-  const hitBody = ownerBody(bodies, info?.object) ?? torso;
+  // Knees buckle: thighs swing forward, shins fold back (knees only bend one way).
+  const buckle = (headshot ? 3.6 : 2.2) + power * 0.15;
+  const localX = (b: Body): THREE.Vector3 => V(1, 0, 0).applyQuaternion(b.q);
+  for (const leg of [legL, legR]) leg.w.addScaledVector(localX(leg), -buckle * 0.6);
+  for (const shin of [shinL, shinR]) shin.w.addScaledVector(localX(shin), buckle * 1.2);
+  hips.v.y -= headshot ? 0.9 : 0.4;
+
+  const hitBody = ownerBody(bodies, info?.object) ?? (headshot ? head : torso);
   const hitPoint = info?.point ?? hitBody.x;
-  const J = push.clone().multiplyScalar(hitBody.m * speed * 1.1);
-  applyImpulse(hitBody, J, t4.copy(hitPoint).sub(hitBody.x));
+  if (headshot || hitBody === head) {
+    // Neck snap: the head whips back along the shot, the torso only follows weakly.
+    head.w.addScaledVector(tip, 5 + power * 1.4);
+    torso.w.addScaledVector(tip, 0.4 + power * 0.1);
+  } else {
+    torso.w.addScaledVector(tip, 0.8 + power * 0.35);
+    head.w.addScaledVector(tip, -0.5 - power * 0.2); // head lags behind and whips
+  }
+  const J = push.clone().multiplyScalar(hitBody.m * power * (headshot ? 1.0 : 1.5));
+  // Headshots get their rotation from the explicit neck snap above, so push at the COM.
+  applyImpulse(hitBody, J, headshot ? t4.set(0, 0, 0) : t4.copy(hitPoint).sub(hitBody.x));
+
+  const pairs: [Body, Body][] = [
+    [head, hips],
+    [head, legL],
+    [head, legR],
+    [foreL, torso],
+    [foreR, torso],
+    [foreL, foreR],
+    [legL, legR],
+    [shinL, shinR],
+    [legL, shinR],
+    [legR, shinL],
+    [armL, hips],
+    [armR, hips],
+  ];
 
   for (const b of bodies) {
     b.w.clampLength(0, 25);
@@ -274,6 +337,7 @@ export function killEnemy(enemy: THREE.Group, info?: KillInfo): void {
     model: enemy,
     bodies,
     joints,
+    pairs,
     t: 0,
     acc: 0,
     rest: 0,
@@ -285,6 +349,7 @@ export function killEnemy(enemy: THREE.Group, info?: KillInfo): void {
 }
 
 export function clearCorpses(): void {
+  clearHitReactions();
   for (const c of corpses) removeCorpse(c);
   corpses.length = 0;
 }
@@ -369,27 +434,123 @@ function collideGround(b: Body, h: number): boolean {
     const bias = Math.min(3, (depth * 0.25) / h);
     const target = vp.y < -1.2 ? Math.max(bias, -vp.y * RESTITUTION) : bias;
     const kn = b.im + (rc.x * rc.x + rc.z * rc.z) * b.iI;
-    const jn = Math.max(0, (target - vp.y) / kn);
-    if (jn > 0) {
-      t4.set(0, jn, 0);
+    // Accumulated impulse clamped at >= 0 (sequential impulses).
+    const next = Math.max(0, pt.jn + (target - vp.y) / kn);
+    const dn = next - pt.jn;
+    pt.jn = next;
+    if (dn !== 0) {
+      t4.set(0, dn, 0);
       applyImpulse(b, t4, rc);
     }
 
-    // Coulomb friction along the sliding direction (makes parts roll, not skate).
+    // Coulomb friction: accumulated tangential impulse limited by mu * normal impulse.
     const vt = t3.crossVectors(b.w, rc).add(b.v);
     const sp = Math.hypot(vt.x, vt.z);
-    if (sp > 1e-4) {
-      const tx = vt.x / sp;
-      const tz = vt.z / sp;
-      t4.set(tx, 0, tz);
-      const rct = t5.crossVectors(rc, t4).lengthSq();
-      const kt = b.im + rct * b.iI;
-      const jt = Math.min(sp / kt, FRICTION * (jn + b.m * GRAVITY * h * 0.3));
-      t4.set(-tx * jt, 0, -tz * jt);
+    if (sp > 1e-5) {
+      t4.set(vt.x / sp, 0, vt.z / sp);
+      const kt = b.im + t5.crossVectors(rc, t4).lengthSq() * b.iI;
+      let jx = pt.jtx - vt.x / kt;
+      let jz = pt.jtz - vt.z / kt;
+      const maxJ = FRICTION * pt.jn;
+      const len = Math.hypot(jx, jz);
+      if (len > maxJ) {
+        jx *= maxJ / len;
+        jz *= maxJ / len;
+      }
+      t4.set(jx - pt.jtx, 0, jz - pt.jtz);
+      pt.jtx = jx;
+      pt.jtz = jz;
       applyImpulse(b, t4, rc);
     }
   }
   return touched;
+}
+
+const sA = new THREE.Vector3();
+const sB = new THREE.Vector3();
+const sN = new THREE.Vector3();
+const sRa = new THREE.Vector3();
+const sRb = new THREE.Vector3();
+const sV = new THREE.Vector3();
+const sW = new THREE.Vector3();
+
+// Cheap sphere-vs-sphere separation between body parts that are not joint neighbours.
+function collidePair(a: Body, b: Body, h: number): void {
+  for (const pa of a.pts) {
+    sRa.copy(pa.p).sub(a.com).applyQuaternion(a.q);
+    sA.copy(a.x).add(sRa);
+    for (const pb of b.pts) {
+      sRb.copy(pb.p).sub(b.com).applyQuaternion(b.q);
+      sB.copy(b.x).add(sRb);
+      sN.subVectors(sB, sA);
+      const dist = sN.length();
+      const minD = (pa.r + pb.r) * SELF_SCALE;
+      if (dist >= minD || dist < 1e-5) continue;
+      sN.divideScalar(dist);
+      const depth = minD - dist;
+      sV.crossVectors(b.w, sRb).add(b.v);
+      sV.sub(sW.crossVectors(a.w, sRa).add(a.v));
+      const vn = sV.dot(sN);
+      const bias = Math.min(1, (depth * 0.2) / h);
+      if (vn >= bias) continue;
+      const ka = sW.crossVectors(sRa, sN).lengthSq() * a.iI;
+      const kb = t5.crossVectors(sRb, sN).lengthSq() * b.iI;
+      const j = (bias - vn) / (a.im + b.im + ka + kb);
+      sW.copy(sN).multiplyScalar(j);
+      applyImpulse(b, sW, sRb);
+      sW.negate();
+      applyImpulse(a, sW, sRa);
+    }
+  }
+}
+
+// Per-sphere wall contact: back the body out along the blocked axis and bounce /
+// rub with an impulse applied at the sphere so it picks up spin.
+function collideWalls(b: Body, h: number): void {
+  const dxv = b.v.x * h;
+  const dzv = b.v.z * h;
+  for (const pt of b.pts) {
+    const rr = t1.copy(pt.p).sub(b.com).applyQuaternion(b.q);
+    const px = b.x.x + rr.x;
+    const py = b.x.y + rr.y;
+    const pz = b.x.z + rr.z;
+    if (!collidesWithWall(px, pz, pt.r, py)) continue;
+    let blockX = !collidesWithWall(px - dxv, pz, pt.r, py);
+    let blockZ = !collidesWithWall(px, pz - dzv, pt.r, py);
+    if (!blockX && !blockZ) {
+      blockX = true;
+      blockZ = true;
+    }
+    for (let axis = 0; axis < 2; axis++) {
+      if (!(axis === 0 ? blockX : blockZ)) continue;
+      const d = axis === 0 ? dxv : dzv;
+      if (d === 0) continue;
+      const sign = d > 0 ? -1 : 1;
+      if (axis === 0) b.x.x -= d;
+      else b.x.z -= d;
+      const n = t2.set(axis === 0 ? sign : 0, 0, axis === 1 ? sign : 0);
+      const rc = t3.copy(rr).addScaledVector(n, -pt.r);
+      const vp = t4.crossVectors(b.w, rc).add(b.v);
+      const vn = vp.dot(n);
+      if (vn >= 0) continue;
+      const k = b.im + t5.crossVectors(rc, n).lengthSq() * b.iI;
+      const e = vn < -2 ? 0.2 : 0;
+      const j = (-(1 + e) * vn) / k;
+      sW.copy(n).multiplyScalar(j);
+      applyImpulse(b, sW, rc);
+      // wall friction on the remaining tangential velocity
+      const vt = sV.crossVectors(b.w, rc).add(b.v);
+      vt.addScaledVector(n, -vt.dot(n));
+      const sp = vt.length();
+      if (sp > 1e-5) {
+        vt.divideScalar(sp);
+        const kt = b.im + t5.crossVectors(rc, vt).lengthSq() * b.iI;
+        const jt = Math.min(sp / kt, 0.5 * j);
+        sW.copy(vt).multiplyScalar(-jt);
+        applyImpulse(b, sW, rc);
+      }
+    }
+  }
 }
 
 function step(c: Corpse, h: number): void {
@@ -399,6 +560,11 @@ function step(c: Corpse, h: number): void {
     b.v.y -= GRAVITY * h;
     b.v.multiplyScalar(damp);
     b.w.multiplyScalar(angDamp);
+    for (const pt of b.pts) {
+      pt.jn = 0;
+      pt.jtx = 0;
+      pt.jtz = 0;
+    }
   }
 
   const touching = new Set<Body>();
@@ -406,6 +572,7 @@ function step(c: Corpse, h: number): void {
     for (const j of c.joints) solveJoint(j, h);
     for (const j of c.joints) limitJoint(j, false);
     for (const b of c.bodies) if (collideGround(b, h)) touching.add(b);
+    for (const [a, b] of c.pairs) collidePair(a, b, h);
   }
 
   for (const b of c.bodies) {
@@ -413,35 +580,31 @@ function step(c: Corpse, h: number): void {
     if (touching.has(b)) {
       b.v.x *= Math.exp(-1.5 * h);
       b.v.z *= Math.exp(-1.5 * h);
-      b.w.multiplyScalar(Math.exp(-2 * h));
+      b.w.multiplyScalar(Math.exp(-4 * h));
     }
 
-    const ox = b.x.x;
-    const oz = b.x.z;
     b.x.addScaledVector(b.v, h);
     const ang = b.w.length() * h;
     if (ang > 1e-6) {
       tq.setFromAxisAngle(t1.copy(b.w).normalize(), ang);
       b.q.premultiply(tq).normalize();
     }
-
-    // Walls: slide along them and lose energy.
-    if (collidesWithWall(b.x.x, b.x.z, 0.15, b.x.y)) {
-      if (!collidesWithWall(b.x.x, oz, 0.15, b.x.y)) {
-        b.x.z = oz;
-        b.v.z *= -0.3;
-      } else if (!collidesWithWall(ox, b.x.z, 0.15, b.x.y)) {
-        b.x.x = ox;
-        b.v.x *= -0.3;
-      } else {
-        b.x.x = ox;
-        b.x.z = oz;
-        b.v.x *= -0.3;
-        b.v.z *= -0.3;
-      }
-    }
+    collideWalls(b, h);
   }
   for (const j of c.joints) limitJoint(j, true);
+}
+
+export interface CorpseDebugBody {
+  x: THREE.Vector3;
+  v: THREE.Vector3;
+  w: THREE.Vector3;
+  obj: THREE.Object3D;
+  pts: { p: THREE.Vector3; r: number }[];
+}
+
+// Test / debug access to live corpse bodies.
+export function getCorpseDebug(): { asleep: boolean; bodies: CorpseDebugBody[] }[] {
+  return corpses.map((c) => ({ asleep: c.sleptAt >= 0, bodies: c.bodies }));
 }
 
 function syncCorpse(c: Corpse): void {

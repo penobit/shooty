@@ -5,13 +5,13 @@ import type { DroppedWeapon } from '../weapons/inventory.ts';
 
 const f = vi.hoisted(() => ({
   add: vi.fn(),
-  collide: vi.fn(() => false),
+  collide: vi.fn((_x: number, _z: number): boolean => false),
   apply: vi.fn(),
   equipped: vi.fn<() => 'ar' | 'pistol' | 'knife' | null>(() => 'ar'),
 }));
 vi.mock('../core/scene.ts', () => ({ camera: new PerspectiveCamera(), scene: { add: f.add } }));
 vi.mock('../entities/player.ts', () => ({
-  player: { pos: new Vector3(0, 1.6, 0), stanceHeight: 1.6, yaw: 0 },
+  player: { pos: new Vector3(0, 1.6, 0), stanceHeight: 1.6, yaw: 0, velX: 0, velZ: 0 },
 }));
 vi.mock('../models/weapons/firearms.ts', () => ({
   getWorldFirearmModel: (weapon: string) => {
@@ -42,7 +42,6 @@ import { camera } from '../core/scene.ts';
 import {
   clearDroppedWeapons,
   dropSoloDeathWeapon,
-  getNearbyWeaponDrop,
   getTargetedWeaponDrop,
   getWeaponDropPositionAt,
   handleSoloWeaponDrop,
@@ -51,6 +50,7 @@ import {
   pointsAtWeaponDrop,
   syncDroppedWeapons,
   updateSoloWeaponDrops,
+  updateWeaponDropVisuals,
   updateWeaponPickupPrompt,
 } from './weapon-drops.ts';
 
@@ -100,13 +100,11 @@ describe('world weapon drops', () => {
     expect(getTargetedWeaponDrop()).toBe(null);
   });
 
-  it('walks over an open-slot drop and swaps it into inventory', () => {
+  it('does not pick up a drop by walking over it', () => {
     game.weaponSlots = ['pistol', null];
     syncDroppedWeapons([drop(2, 0, 0.2)]);
-    expect(getNearbyWeaponDrop()?.id).toBe(2);
     updateSoloWeaponDrops();
-    expect(f.apply).toHaveBeenCalledWith(['pistol', 'ar'], 'ar', drop(2, 0, 0.2));
-    expect(getNearbyWeaponDrop()).toBe(null);
+    expect(f.apply).not.toHaveBeenCalled();
   });
 
   it('drops the current weapon and records a death drop', () => {
@@ -122,15 +120,6 @@ describe('world weapon drops', () => {
     expect(f.add).toHaveBeenCalledOnce();
     camera.lookAt(0.5, 0.1, -2);
     expect(getTargetedWeaponDrop()?.x).toBe(0.5);
-  });
-
-  it('requires leaving and re-entering the walkover radius after a local drop', () => {
-    game.weaponSlots = ['pistol', 'ar'];
-    f.collide.mockReturnValue(true);
-    handleSoloWeaponDrop();
-    expect(getNearbyWeaponDrop()).toBe(null);
-    player.pos.set(5, 1.6, 5);
-    expect(getNearbyWeaponDrop()).toBe(null);
   });
 
   it('keeps the number of solo drops capped', () => {
@@ -180,12 +169,10 @@ describe('world weapon drops', () => {
     expect(getTargetedWeaponDrop()).toBe(null);
 
     syncDroppedWeapons([drop(9, 0, -1)]);
-    expect(getNearbyWeaponDrop()).toBe(null);
     camera.lookAt(0, 0.1, -1);
     expect(getTargetedWeaponDrop()?.id).toBe(9);
 
     syncDroppedWeapons([drop(10, 0, -0.2)]);
-    expect(getNearbyWeaponDrop()).toBe(null);
   });
 
   it('keeps the nearest targeted drop when several are aimed at', () => {
@@ -220,5 +207,52 @@ describe('world weapon drops', () => {
     expect(document.getElementById('weaponPickupPrompt')?.textContent).toBe('[F] Pick up Pistol');
     document.body.innerHTML = '';
     updateWeaponPickupPrompt(true);
+  });
+
+  describe('physics', () => {
+    const run = (seconds: number): void => {
+      for (let i = 0; i < seconds * 60; i++) updateWeaponDropVisuals(1 / 60);
+    };
+
+    it('tosses forward, falls, and rests on the ground', () => {
+      handleSoloWeaponDrop();
+      const mesh = f.add.mock.calls.at(-1)?.[0] as Group;
+      run(0.1);
+      expect(mesh.position.y).toBeGreaterThan(0.1);
+      run(5);
+      expect(mesh.position.y).toBeCloseTo(0.1, 1);
+      expect(mesh.position.z).toBeLessThan(-0.5);
+      const rest = mesh.position.clone();
+      run(1);
+      expect(mesh.position.distanceTo(rest)).toBeLessThan(1e-6);
+    });
+
+    it('does not pass through walls', () => {
+      f.collide.mockImplementation((_x: number, z: number) => z < -1.2);
+      handleSoloWeaponDrop();
+      const mesh = f.add.mock.calls.at(-1)?.[0] as Group;
+      run(5);
+      expect(mesh.position.z).toBeGreaterThanOrEqual(-1.2);
+    });
+
+    it('moves a death drop along the impulse', () => {
+      dropSoloDeathWeapon('ar', 4, 0, 0, 0, 0, { x: 5, y: 1, z: 0 });
+      const mesh = f.add.mock.calls.at(-1)?.[0] as Group;
+      expect(mesh.position.y).toBeCloseTo(1.1);
+      run(5);
+      expect(mesh.position.x).toBeGreaterThan(0.8);
+      expect(Math.abs(mesh.position.z)).toBeLessThan(0.3);
+      expect(mesh.position.y).toBeCloseTo(0.1, 1);
+    });
+
+    it('animates new MP drops into the authoritative position', () => {
+      syncDroppedWeapons([drop(40, 2, -3)]);
+      const mesh = f.add.mock.calls.at(-1)?.[0] as Group;
+      expect(mesh.position.y).toBeGreaterThan(0.5);
+      run(1);
+      expect(mesh.position.x).toBe(2);
+      expect(mesh.position.y).toBeCloseTo(0.1);
+      expect(mesh.position.z).toBe(-3);
+    });
   });
 });

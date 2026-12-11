@@ -9,8 +9,8 @@ interface FakeMaterial {
 }
 
 const f = vi.hoisted(() => ({
-  collide: vi.fn((): boolean => false),
-  ground: vi.fn((): number => 0),
+  collide: vi.fn((..._a: number[]): boolean => false),
+  ground: vi.fn((..._a: number[]): number => 0),
   drop: vi.fn(),
   flash: vi.fn(),
   dispose: vi.fn(),
@@ -33,7 +33,7 @@ vi.mock('../models/characters/enemy.ts', () => ({
 }));
 
 import { camera, scene } from '../core/scene.ts';
-import { clearCorpses, killEnemy, updateCorpses } from './corpses.ts';
+import { clearCorpses, getCorpseDebug, killEnemy, updateCorpses } from './corpses.ts';
 
 interface Rig {
   enemy: Group;
@@ -195,7 +195,15 @@ describe('corpses', () => {
     expect(rig.gun.visible).toBe(false);
     expect(rig.muzzleFlash.visible).toBe(false);
     expect(rig.eyeMaterials[0]!.color.getHex()).toBe(0x1a0000);
-    expect(f.drop).toHaveBeenCalledWith('ar', 8, 2, 0, -3, 0);
+    expect(f.drop).toHaveBeenCalledWith(
+      'ar',
+      8,
+      2,
+      0,
+      -3,
+      0,
+      expect.objectContaining({ y: expect.any(Number) }),
+    );
     expect(f.flash).toHaveBeenCalledWith(rig.enemy, 0);
     // The parts have been detached from the enemy and now live in the scene.
     expect(rig.hips.parent).toBe(scene);
@@ -303,5 +311,111 @@ describe('corpses', () => {
     killEnemy(rig.enemy, { dir: new Vector3(0, 0, 1), damage: 80 });
     f.ground.mockReturnValue(0.8);
     run(2);
+  });
+
+  it('stays finite, above the ground and goes to sleep within ~6 seconds', () => {
+    for (const [dir, damage, headshot] of [
+      [new Vector3(0, 0, 1), 40, false],
+      [new Vector3(1, 0.2, 0), 150, true],
+      [new Vector3(-1, 0, 0.5).normalize(), 400, false],
+    ] as const) {
+      clearCorpses();
+      const rig = makeRig();
+      rig.armL.rotation.x = -1.2;
+      rig.armR.rotation.x = -1.2;
+      killEnemy(rig.enemy, { dir, damage, headshot, object: rig.upper });
+      run(6);
+      const [corpse] = getCorpseDebug();
+      expect(corpse).toBeDefined();
+      for (const b of corpse!.bodies) {
+        for (const c of ['x', 'y', 'z'] as const) {
+          expect(Number.isFinite(b.x[c])).toBe(true);
+          expect(Number.isFinite(b.v[c])).toBe(true);
+          expect(Number.isFinite(b.w[c])).toBe(true);
+        }
+        expect(b.x.y).toBeGreaterThan(-0.05);
+        expect(b.v.length()).toBeLessThan(0.5);
+      }
+      expect(corpse!.asleep).toBe(true);
+    }
+  });
+
+  it('comes to rest on a slope', () => {
+    f.ground.mockImplementation((x: number) => Math.max(0, x * 0.3));
+    const rig = makeRig(1, 0);
+    killEnemy(rig.enemy, { dir: new Vector3(1, 0, 0), damage: 60 });
+    for (let i = 0; i < 420 && !getCorpseDebug()[0]?.asleep; i++) updateCorpses(1 / 60);
+    const [corpse] = getCorpseDebug();
+    expect(corpse?.asleep).toBe(true);
+    for (const b of corpse!.bodies) {
+      expect(Number.isFinite(b.x.x)).toBe(true);
+      expect(b.v.length()).toBeLessThan(0.5);
+    }
+    f.ground.mockReturnValue(0);
+  });
+
+  it('gives the head more angular velocity on a headshot than on a torso shot', () => {
+    const peakHeadSpin = (headshot: boolean): number => {
+      clearCorpses();
+      const rig = makeRig();
+      killEnemy(rig.enemy, {
+        dir: new Vector3(0, 0, 1),
+        damage: 50,
+        headshot,
+        object: headshot ? rig.head : rig.upper,
+        point: new Vector3(0, headshot ? 1.6 : 1.2, 0),
+      });
+      const body = getCorpseDebug()[0]!.bodies;
+      console.log(
+        headshot,
+        body.map((b) => b.w.length().toFixed(2)).join(' '),
+        body[2]!.obj === rig.head,
+      );
+      return body[2]!.w.length();
+    };
+    expect(peakHeadSpin(true)).toBeGreaterThan(peakHeadSpin(false) * 1.5);
+  });
+
+  it('transfers more momentum for bigger damage', () => {
+    const momentum = (damage: number): number => {
+      clearCorpses();
+      const rig = makeRig();
+      killEnemy(rig.enemy, {
+        dir: new Vector3(0, 0, 1),
+        damage,
+        object: rig.upper,
+        point: new Vector3(0, 1.2, 0),
+      });
+      return getCorpseDebug()[0]!.bodies.reduce((sum, b) => sum + b.v.z, 0);
+    };
+    expect(momentum(300)).toBeGreaterThan(momentum(20) * 2);
+  });
+
+  it('passes a weapon throw impulse along the shot', () => {
+    const rig = makeRig();
+    killEnemy(rig.enemy, { dir: new Vector3(1, 0, 0), damage: 150 });
+    const impulse = f.drop.mock.calls[0]![6] as { x: number; y: number; z: number };
+    expect(impulse.x).toBeGreaterThan(3);
+    expect(impulse.y).toBeGreaterThan(1.4);
+  });
+
+  it('keeps contact spheres out of a wall', () => {
+    f.collide.mockImplementation((x: number, _z: number, r: number): boolean => x + r > 1);
+    const rig = makeRig(0.3, 0);
+    killEnemy(rig.enemy, { dir: new Vector3(1, 0, 0), damage: 300, object: rig.upper });
+    let maxX = -Infinity;
+    for (let i = 0; i < 300; i++) {
+      updateCorpses(1 / 60);
+      const p = rig.hips.localToWorld(new Vector3(0.15, 0.9, 0));
+      maxX = Math.max(maxX, p.x + 0.12);
+    }
+    expect(maxX).toBeLessThan(1.1);
+  });
+
+  it('caps the number of live corpses', () => {
+    for (let i = 0; i < 15; i++)
+      killEnemy(makeRig(i, 0).enemy, { dir: new Vector3(0, 0, 1), damage: 40 });
+    expect(getCorpseDebug()).toHaveLength(12);
+    expect(f.dispose).toHaveBeenCalledTimes(3);
   });
 });

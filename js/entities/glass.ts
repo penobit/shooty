@@ -1,40 +1,45 @@
 import * as THREE from 'three';
 import type { WindowDef } from '../maps/types.ts';
+import { getGroundHeight } from '../world/collision.ts';
+import { spawnImpact } from './impacts.ts';
 
-// Breakable window panes. Bullets crack the glass on the first hits and shatter
-// it into falling shards on the last one. Panes are hit targets but not world
-// colliders, so movement, AI sight and bullets keep passing through windows.
-
-interface Crack {
-  u: number;
-  v: number;
-}
+// Breakable window panes. A pane is a mosaic of irregular glass fragments; a bullet
+// shatters only the fragments around the impact into falling shards and the rest stays
+// in place until it is shot too. Panes are hit targets but not world colliders, so movement, AI sight and
+// bullets keep passing through windows.
 
 interface Shard {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  // World-space state; the mesh (a child of the pane group) is derived from it each frame.
+  pos: THREE.Vector3;
   velocity: THREE.Vector3;
+  quat: THREE.Quaternion;
   spin: THREE.Vector3;
+  radius: number;
+  delay: number;
   life: number;
-  groundY: number;
+  grounded: boolean;
+  resting: boolean;
 }
 
 interface GlassPane {
   def: WindowDef;
   group: THREE.Group;
   pane: THREE.Mesh;
-  overlay: THREE.Mesh | null;
-  overlayMat: THREE.MeshBasicMaterial | null;
-  texture: THREE.CanvasTexture | null;
-  canvas: HTMLCanvasElement | null;
-  hits: number;
+  fragments: Point2[][];
+  alive: boolean[];
   broken: boolean;
   shards: Shard[];
 }
 
-const MAX_HITS = 4;
-const CRACK_SIZE = 256;
+const FRAGMENT_SIZE = 0.28;
+// Fragments whose center is closer than this (with a random ragged edge) to the impact shatter.
+const BREAK_RADIUS = 0.32;
 const SHARD_LIFE = 4.2;
 const SHARD_FADE = 1.3;
+export const GLASS_GRAVITY = 18;
+const RESTITUTION = 0.25;
+const SHARD_REST_OFFSET = 0.012;
 
 const paneMat = new THREE.MeshStandardMaterial({
   color: 0x9fd4e8,
@@ -51,103 +56,84 @@ const paneMat = new THREE.MeshStandardMaterial({
 export const glassTargets: THREE.Object3D[] = [];
 const panes: GlassPane[] = [];
 
-function makeCrackCanvas(): {
-  canvas: HTMLCanvasElement | null;
-  texture: THREE.CanvasTexture | null;
-} {
-  if (typeof document === 'undefined') return { canvas: null, texture: null };
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = CRACK_SIZE;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return { canvas, texture };
-}
-
 export function createGlassPane(def: WindowDef): THREE.Group {
   const group = new THREE.Group();
   group.position.set(def.x, def.y, def.z);
   if (def.axis === 'z') group.rotation.y = Math.PI / 2;
 
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(def.length, def.height), paneMat);
+  const fragments = buildFragments(def.length, def.height);
+  const pane = new THREE.Mesh(new THREE.BufferGeometry(), paneMat);
   group.add(pane);
 
   const state: GlassPane = {
     def,
     group,
     pane,
-    overlay: null,
-    overlayMat: null,
-    texture: null,
-    canvas: null,
-    hits: 0,
+    fragments,
+    alive: new Array<boolean>(fragments.length).fill(true),
     broken: false,
     shards: [],
   };
+  rebuildPaneGeometry(state);
   pane.userData.glassPane = state;
   panes.push(state);
   glassTargets.push(pane);
   return group;
 }
 
-function ensureCrackOverlay(glass: GlassPane): boolean {
-  if (glass.canvas) return true;
-  const { canvas, texture } = makeCrackCanvas();
-  if (!canvas || !texture) return false;
-  const overlayMat = new THREE.MeshBasicMaterial({
-    map: texture,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: -3,
-    polygonOffsetUnits: -3,
-  });
-  const overlay = new THREE.Mesh(
-    new THREE.PlaneGeometry(glass.def.length, glass.def.height),
-    overlayMat,
-  );
-  overlay.position.z = 0.04;
-  overlay.renderOrder = 2;
-  glass.group.add(overlay);
-  glass.canvas = canvas;
-  glass.texture = texture;
-  glass.overlayMat = overlayMat;
-  glass.overlay = overlay;
-  return true;
+/**
+ * Irregular mosaic covering the pane: a jittered vertex grid whose cells are split into
+ * triangles along a random diagonal, so no fragment is an axis-aligned rectangle.
+ */
+export function buildFragments(length: number, height: number): Point2[][] {
+  const cols = Math.max(1, Math.round(length / FRAGMENT_SIZE));
+  const rows = Math.max(1, Math.round(height / FRAGMENT_SIZE));
+  const cw = length / cols;
+  const ch = height / rows;
+  const grid: Point2[][] = [];
+  for (let r = 0; r <= rows; r++) {
+    const line: Point2[] = [];
+    for (let c = 0; c <= cols; c++) {
+      let x = -length / 2 + c * cw;
+      let y = -height / 2 + r * ch;
+      // the outline stays on the frame; inner vertices wander
+      if (c > 0 && c < cols) x += (Math.random() - 0.5) * cw * 0.7;
+      if (r > 0 && r < rows) y += (Math.random() - 0.5) * ch * 0.7;
+      line.push([x, y]);
+    }
+    grid.push(line);
+  }
+  const out: Point2[][] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = grid[r]![c]!;
+      const b = grid[r]![c + 1]!;
+      const d = grid[r + 1]![c + 1]!;
+      const e = grid[r + 1]![c]!;
+      if (Math.random() < 0.5) out.push([a, b, d], [a, d, e]);
+      else out.push([a, b, e], [b, d, e]);
+    }
+  }
+  return out;
 }
 
-function drawCrack(glass: GlassPane, crack: Crack): void {
-  if (!glass.canvas || !glass.texture) return;
-  const ctx = glass.canvas.getContext('2d');
-  if (!ctx) return;
-  const cx = crack.u * CRACK_SIZE;
-  const cy = crack.v * CRACK_SIZE;
-
-  ctx.lineCap = 'round';
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = 'rgba(236, 248, 255, 0.9)';
-  for (let i = 0; i < 9; i++) {
-    let angle = (i / 9) * Math.PI * 2 + Math.random() * 0.35;
-    let x = cx;
-    let y = cy;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    const segments = 3 + Math.floor(Math.random() * 3);
-    for (let s = 0; s < segments; s++) {
-      const length = (7 + Math.random() * 22) * (1 - s * 0.16);
-      x += Math.cos(angle) * length;
-      y += Math.sin(angle) * length;
-      angle += (Math.random() - 0.5) * 0.7;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 2.4, 0, Math.PI * 2);
-  ctx.fill();
-  glass.texture.needsUpdate = true;
+function rebuildPaneGeometry(glass: GlassPane): void {
+  const positions: number[] = [];
+  glass.alive.forEach((alive, index) => {
+    if (!alive) return;
+    for (const p of glass.fragments[index]!) positions.push(p[0], p[1], 0);
+  });
+  glass.pane.geometry.dispose();
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute(
+    'normal',
+    new THREE.Float32BufferAttribute(
+      Array.from({ length: positions.length }, (_, i) => (i % 3 === 2 ? 1 : 0)),
+      3,
+    ),
+  );
+  glass.pane.geometry = geometry;
 }
 
 function removePaneFromTargets(pane: THREE.Mesh): void {
@@ -168,108 +154,264 @@ function makeShardMaterial(): THREE.MeshStandardMaterial {
   });
 }
 
-function addShard(glass: GlassPane, vertices: THREE.Vector3[], hitU: number): void {
+const UP = new THREE.Vector3(0, 1, 0);
+const tmpA = new THREE.Vector3();
+const tmpB = new THREE.Vector3();
+const tmpQ = new THREE.Quaternion();
+
+type Point2 = [number, number];
+
+function polygonPoints(points: Point2[]): THREE.Vector3[] {
+  // fan triangulation
+  const out: THREE.Vector3[] = [];
+  for (let i = 1; i < points.length - 1; i++) {
+    for (const p of [points[0]!, points[i]!, points[i + 1]!])
+      out.push(new THREE.Vector3(p[0], p[1], 0));
+  }
+  return out;
+}
+
+function addShard(
+  glass: GlassPane,
+  cell: Point2[],
+  hit: THREE.Vector3,
+  dir: THREE.Vector3,
+  maxDist: number,
+): void {
+  const vertices = polygonPoints(cell);
+  const center = new THREE.Vector3();
+  for (const p of cell) {
+    center.x += p[0] / cell.length;
+    center.y += p[1] / cell.length;
+  }
+  let radius = 0;
+  for (const v of vertices) {
+    v.sub(center);
+    radius = Math.max(radius, Math.hypot(v.x, v.y));
+  }
   const geometry = new THREE.BufferGeometry().setFromPoints(vertices);
   geometry.computeVertexNormals();
-  const material = makeShardMaterial();
-  const mesh = new THREE.Mesh(geometry, material);
-  const center = new THREE.Vector3();
-  for (const v of vertices) center.add(v);
-  center.multiplyScalar(1 / vertices.length);
-  mesh.position.copy(center);
-  positionShardVertices(geometry, center);
-  const { length } = glass.def;
-  const shard: Shard = {
-    mesh,
-    velocity: new THREE.Vector3(
-      ((center.x / length - (hitU - 0.5)) * 1.8 + (Math.random() - 0.5) * 0.4) * 0.7,
-      0.15 + Math.random() * 0.7,
-      (Math.random() < 0.5 ? -1 : 1) * (0.2 + Math.random() * 0.45),
-    ),
-    spin: new THREE.Vector3(
-      (Math.random() - 0.5) * 5,
-      (Math.random() - 0.5) * 5,
-      (Math.random() - 0.5) * 5,
-    ),
-    life: SHARD_LIFE + Math.random() * 1.6,
-    groundY: -glass.def.y + 0.03,
-  };
-  glass.group.add(mesh);
-  glass.shards.push(shard);
-}
-
-function positionShardVertices(geometry: THREE.BufferGeometry, center: THREE.Vector3): void {
-  const position = geometry.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < position.count; i++)
-    position.setXYZ(
-      i,
-      position.getX(i) - center.x,
-      position.getY(i) - center.y,
-      position.getZ(i) - center.z,
-    );
-  position.needsUpdate = true;
   geometry.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geometry, makeShardMaterial());
+  mesh.position.copy(center);
+
+  glass.group.updateWorldMatrix(true, false);
+  const pos = glass.group.localToWorld(center.clone());
+  const groupQuat = glass.group.getWorldQuaternion(new THREE.Quaternion());
+  const hitLocal = new THREE.Vector3(hit.x, hit.y, 0);
+  const dist = Math.hypot(center.x - hitLocal.x, center.y - hitLocal.y);
+  const d = Math.min(1, dist / maxDist);
+
+  // away from the impact within the pane plane, in world space
+  const radial = tmpA.set(center.x - hitLocal.x, center.y - hitLocal.y, 0).normalize();
+  radial.applyQuaternion(groupQuat);
+  const speed = 0.4 + 6.5 * Math.pow(1 - d, 2);
+  const velocity = dir.clone().multiplyScalar(speed);
+  velocity.addScaledVector(radial, (0.15 + 0.6 * (1 - d)) * (0.5 + Math.random()));
+  velocity.x += (Math.random() - 0.5) * 0.3;
+  velocity.y += (Math.random() - 0.5) * 0.3;
+  velocity.z += (Math.random() - 0.5) * 0.3;
+
+  const spinMag = 1 + speed * 1.1;
+  const spin = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
+    .normalize()
+    .multiplyScalar(spinMag);
+
+  // outer shards stay in the frame a moment, so the pane collapses progressively
+  const delay = d > 0.4 ? Math.random() * 0.5 * d : 0;
+  glass.group.add(mesh);
+  glass.shards.push({
+    mesh,
+    pos,
+    velocity,
+    quat: groupQuat,
+    spin,
+    radius: Math.min(radius, 0.3),
+    delay,
+    life: SHARD_LIFE + Math.random() * 1.6,
+    grounded: false,
+    resting: false,
+  });
 }
 
-function shatter(glass: GlassPane, hitU: number): void {
-  glass.broken = true;
-  removePaneFromTargets(glass.pane);
-  glass.group.remove(glass.pane);
-  glass.pane.geometry.dispose();
-  // Clear the geometry so pellets from the same shot pass through the opening.
-  glass.pane.geometry = new THREE.BufferGeometry();
-  if (glass.overlay && glass.overlayMat) {
-    glass.group.remove(glass.overlay);
-    glass.overlay.geometry.dispose();
-    glass.overlayMat.dispose();
-    glass.texture?.dispose();
+function shatter(
+  glass: GlassPane,
+  hitLocal: THREE.Vector3,
+  dir: THREE.Vector3 | undefined,
+  radius: number,
+): void {
+  const { length, height } = glass.def;
+  const hx = Math.max(-length / 2, Math.min(length / 2, hitLocal.x));
+  const hy = Math.max(-height / 2, Math.min(height / 2, hitLocal.y));
+
+  const broken: number[] = [];
+  glass.alive.forEach((alive, index) => {
+    if (!alive) return;
+    const frag = glass.fragments[index]!;
+    const cx = (frag[0]![0] + frag[1]![0] + frag[2]![0]) / 3;
+    const cy = (frag[0]![1] + frag[1]![1] + frag[2]![1]) / 3;
+    const reach = Number.isFinite(radius) ? radius * (0.55 + Math.random() * 0.7) : radius;
+    if (Math.hypot(cx - hx, cy - hy) <= reach) broken.push(index);
+  });
+  if (broken.length === 0) return;
+  for (const index of broken) glass.alive[index] = false;
+
+  if (!glass.alive.some(Boolean)) {
+    glass.broken = true;
+    removePaneFromTargets(glass.pane);
+    glass.group.remove(glass.pane);
+    glass.pane.geometry.dispose();
+    // Clear the geometry so pellets from the same shot pass through the opening.
+    glass.pane.geometry = new THREE.BufferGeometry();
+  } else {
+    rebuildPaneGeometry(glass);
   }
 
-  // Crack the pane into a rough grid of triangles before it falls apart.
-  const cols = 4;
-  const rows = 3;
-  const { length, height } = glass.def;
-  const stepX = length / cols;
-  const stepY = height / rows;
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const x0 = -length / 2 + col * stepX;
-      const x1 = x0 + stepX;
-      const y0 = -height / 2 + row * stepY;
-      const y1 = y0 + stepY;
-      const j = () => (Math.random() - 0.5) * 0.22;
-      const a = new THREE.Vector3(x0 + j(), y0 + j(), j() * 0.05);
-      const b = new THREE.Vector3(x1 + j(), y0 + j(), j() * 0.05);
-      const c = new THREE.Vector3(x1 + j(), y1 + j(), j() * 0.05);
-      const d = new THREE.Vector3(x0 + j(), y1 + j(), j() * 0.05);
-      addShard(glass, [a, b, c], hitU);
-      addShard(glass, [a, c, d], hitU);
+  glass.group.updateWorldMatrix(true, false);
+  const groupQuat = glass.group.getWorldQuaternion(new THREE.Quaternion());
+  const paneNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(groupQuat);
+  // shards travel toward the side the bullet is heading to
+  const travel = dir
+    ? dir.clone().normalize()
+    : paneNormal.clone().multiplyScalar(Math.random() < 0.5 ? -1 : 1);
+  const side = Math.sign(travel.dot(paneNormal)) || 1;
+  if (Math.abs(travel.dot(paneNormal)) < 0.4)
+    travel.addScaledVector(paneNormal, side * 0.4).normalize();
+
+  const hit = new THREE.Vector3(hx, hy, 0);
+  const maxDist = Number.isFinite(radius)
+    ? Math.max(radius * 2, 0.5)
+    : Math.max(Math.hypot(length, height) * 0.5, 0.5);
+  const cells: Point2[][] = [];
+  for (const index of broken) {
+    const frag = glass.fragments[index]!;
+    const cx = (frag[0]![0] + frag[1]![0] + frag[2]![0]) / 3;
+    const cy = (frag[0]![1] + frag[1]![1] + frag[2]![1]) / 3;
+    if (Number.isFinite(radius) && Math.hypot(cx - hx, cy - hy) < radius * 0.5) {
+      // near the impact the glass pulverizes into smaller splinters
+      const m: Point2 = [cx, cy];
+      cells.push([frag[0]!, frag[1]!, m], [frag[1]!, frag[2]!, m], [frag[2]!, frag[0]!, m]);
+    } else cells.push(frag);
+  }
+  for (const cell of cells) addShard(glass, cell, hit, travel, maxDist);
+
+  const hitWorld = glass.group.localToWorld(hit.clone());
+  spawnImpact(hitWorld, paneNormal.clone().multiplyScalar(-side), { kind: 'glass', dir: travel });
+  spawnImpact(hitWorld, paneNormal.clone().multiplyScalar(-side), { kind: 'glass', dir: travel });
+}
+
+// Returns true when the shot hit a glass pane (and was consumed by it).
+export function damageGlass(
+  object: THREE.Object3D,
+  point: THREE.Vector3,
+  dir?: THREE.Vector3,
+): boolean {
+  const glass = object.userData.glassPane as GlassPane | undefined;
+  if (!glass || glass.broken) return false;
+  glass.group.updateWorldMatrix(true, false);
+  shatter(glass, glass.group.worldToLocal(point.clone()), dir, BREAK_RADIUS);
+  return true;
+}
+
+function stepShard(shard: Shard, dt: number): void {
+  if (shard.delay > 0) {
+    shard.delay -= dt;
+    return;
+  }
+  if (shard.resting) return;
+  const { pos, velocity, quat, spin } = shard;
+
+  if (!shard.grounded) {
+    velocity.y -= GLASS_GRAVITY * dt;
+    pos.addScaledVector(velocity, dt);
+    const w = spin.length();
+    if (w > 1e-4) {
+      tmpQ.setFromAxisAngle(tmpB.copy(spin).divideScalar(w), w * dt);
+      quat.premultiply(tmpQ).normalize();
+    }
+    spin.multiplyScalar(Math.exp(-0.3 * dt));
+  } else {
+    pos.addScaledVector(velocity, dt);
+  }
+
+  const normalY = tmpA.set(0, 0, 1).applyQuaternion(quat).y;
+  const offset = SHARD_REST_OFFSET + shard.radius * Math.sqrt(Math.max(0, 1 - normalY * normalY));
+  const ground = getGroundHeight(pos.x, pos.z, pos.y) + offset;
+  if (pos.y <= ground) {
+    pos.y = ground;
+    if (!shard.grounded && velocity.y < -0.8) {
+      velocity.y *= -RESTITUTION;
+      velocity.x *= 0.6;
+      velocity.z *= 0.6;
+      spin.multiplyScalar(0.6);
+      spin.x += (Math.random() - 0.5) * 2;
+      spin.z += (Math.random() - 0.5) * 2;
+    } else {
+      shard.grounded = true;
+      velocity.y = 0;
+    }
+  } else if (shard.grounded) {
+    // slid off an edge
+    shard.grounded = false;
+  }
+
+  if (shard.grounded) {
+    // friction slides it to a stop, then it lies flat
+    const speed = Math.hypot(velocity.x, velocity.z);
+    const slow = Math.min(speed, 7 * dt);
+    if (speed > 1e-4) {
+      velocity.x -= (velocity.x / speed) * slow;
+      velocity.z -= (velocity.z / speed) * slow;
+    }
+    spin.multiplyScalar(Math.exp(-8 * dt));
+    const n = tmpA.set(0, 0, 1).applyQuaternion(quat);
+    const target = UP.clone().multiplyScalar(n.y >= 0 ? 1 : -1);
+    tmpQ.setFromUnitVectors(n, target).multiply(quat);
+    quat.slerp(tmpQ, 1 - Math.exp(-10 * dt));
+    if (speed < 0.03 && Math.abs(1 - Math.abs(n.y)) < 1e-3) {
+      velocity.set(0, 0, 0);
+      shard.resting = true;
     }
   }
 }
 
-// Returns true when the shot hit a glass pane (and was consumed by it).
-export function damageGlass(object: THREE.Object3D, point: THREE.Vector3): boolean {
-  const glass = object.userData.glassPane as GlassPane | undefined;
-  if (!glass || glass.broken) return false;
-  glass.group.updateWorldMatrix(true, false);
-  const local = glass.group.worldToLocal(point.clone());
-  // Plane local +x maps to world -z when the facade runs along z.
-  const across = glass.def.axis === 'z' ? -local.x : local.x;
-  const u = Math.max(0, Math.min(1, across / glass.def.length + 0.5));
-  const v = Math.max(0, Math.min(1, 0.5 - local.y / glass.def.height));
-  glass.hits++;
-  if (glass.hits < MAX_HITS) {
-    if (ensureCrackOverlay(glass)) drawCrack(glass, { u, v });
+function syncShardMesh(glass: GlassPane, shard: Shard, parentInverse: THREE.Quaternion): void {
+  shard.mesh.position.copy(shard.pos);
+  glass.group.worldToLocal(shard.mesh.position);
+  shard.mesh.quaternion.copy(parentInverse).multiply(shard.quat);
+}
+
+/**
+ * Shatter the intact pane (if any) whose window opening contains the point,
+ * e.g. when a player climbs through it. `dir` is the travel direction used to
+ * push the shards. Returns true when a pane was shattered.
+ */
+export function shatterGlassAt(x: number, y: number, z: number, dir?: THREE.Vector3): boolean {
+  for (const glass of panes) {
+    if (glass.broken) continue;
+    glass.group.updateWorldMatrix(true, false);
+    const local = glass.group.worldToLocal(new THREE.Vector3(x, y, z));
+    if (
+      Math.abs(local.x) > glass.def.length / 2 ||
+      Math.abs(local.y) > glass.def.height / 2 ||
+      Math.abs(local.z) > 0.6
+    )
+      continue;
+    local.z = 0;
+    shatter(glass, local, dir, Infinity);
     return true;
   }
-  shatter(glass, u);
-  return true;
+  return false;
 }
 
 export function updateGlass(dt: number): void {
+  const inverse = new THREE.Quaternion();
   for (let i = panes.length - 1; i >= 0; i--) {
     const glass = panes[i]!;
+    if (glass.shards.length > 0) {
+      glass.group.updateWorldMatrix(true, false);
+      glass.group.getWorldQuaternion(inverse).invert();
+    }
     for (let s = glass.shards.length - 1; s >= 0; s--) {
       const shard = glass.shards[s]!;
       shard.life -= dt;
@@ -280,16 +422,8 @@ export function updateGlass(dt: number): void {
         glass.shards.splice(s, 1);
         continue;
       }
-      shard.velocity.y -= 9.8 * dt;
-      shard.mesh.position.addScaledVector(shard.velocity, dt);
-      if (shard.mesh.position.y <= shard.groundY) {
-        shard.mesh.position.y = shard.groundY;
-        shard.velocity.set(0, 0, 0);
-        shard.spin.set(0, 0, 0);
-      }
-      shard.mesh.rotation.x += shard.spin.x * dt;
-      shard.mesh.rotation.y += shard.spin.y * dt;
-      shard.mesh.rotation.z += shard.spin.z * dt;
+      stepShard(shard, dt);
+      syncShardMesh(glass, shard, inverse);
       shard.mesh.material.opacity = 0.8 * Math.max(0, Math.min(1, shard.life / SHARD_FADE));
     }
 
@@ -304,11 +438,6 @@ export function clearGlass(): void {
   for (const glass of panes) {
     glass.group.parent?.remove(glass.group);
     glass.pane.geometry.dispose();
-    if (glass.overlay && glass.overlayMat) {
-      glass.overlay.geometry.dispose();
-      glass.overlayMat.dispose();
-      glass.texture?.dispose();
-    }
     for (const shard of glass.shards) {
       shard.mesh.geometry.dispose();
       shard.mesh.material.dispose();
