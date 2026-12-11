@@ -64,7 +64,7 @@ const FEED_MAX = 5;
 const FEED_MS = 5000;
 
 const CAMERA_LABELS: Record<CameraMode, string> = {
-  free: 'FREE CAMERA · Z SWITCHES',
+  free: 'FREE CAMERA',
   tpp: 'THIRD PERSON',
   fpp: 'FIRST PERSON',
 };
