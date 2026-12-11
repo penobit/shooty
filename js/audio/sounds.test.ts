@@ -37,4 +37,15 @@ describe('sound bank', () => {
     expect(calls.tone).toHaveBeenCalled();
     expect(calls.noise).toHaveBeenCalled();
   });
+
+  it('cracks armor with high-passed noise and metallic tones', () => {
+    calls.noise.mockClear();
+    calls.tone.mockClear();
+    sounds.armorBreak();
+    expect(calls.noise.mock.calls.some((args) => args[5] === 'highpass')).toBe(true);
+    expect(calls.tone.mock.calls.some((args) => (args[0] as number) > 2000)).toBe(true);
+    calls.noise.mockClear();
+    sounds.armorHitSelf();
+    expect(calls.noise.mock.calls.some((args) => args[5] === 'highpass')).toBe(true);
+  });
 });

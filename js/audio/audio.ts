@@ -93,6 +93,7 @@ export function playNoise(
   position?: AudioPosition,
   /** Panner distance range; callers that scale volume themselves can widen it. */
   maxDistance: number = 60,
+  filterType: BiquadFilterType = 'lowpass',
 ): void {
   if (audioCtx.state === 'suspended') void audioCtx.resume();
   const bufferSize = audioCtx.sampleRate * duration;
@@ -102,7 +103,7 @@ export function playNoise(
   const source = audioCtx.createBufferSource();
   source.buffer = buffer;
   const filter = audioCtx.createBiquadFilter();
-  filter.type = 'lowpass';
+  filter.type = filterType;
   filter.frequency.value = filterFreq;
   const gain = audioCtx.createGain();
   gain.gain.value = volume;

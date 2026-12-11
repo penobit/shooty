@@ -25,6 +25,10 @@ export interface SoundBank {
   jump: SoundCue;
   land: SoundCue;
   empty: SoundCue;
+  /** Shooter cue: the target's armor just cracked. */
+  armorBreak: SoundCue;
+  /** The local player's own armor just broke. */
+  armorHitSelf: SoundCue;
 }
 
 export const sounds: SoundBank = {
@@ -142,5 +146,20 @@ export const sounds: SoundBank = {
   },
   empty: (position) => {
     playTone(200, 0.05, 'square', 0.08, true, position);
+  },
+  armorBreak: (position) => {
+    // ceramic plate cracking: bright noise burst plus short inharmonic metallic pings
+    playNoise(0.09, 0.32, 4200, position, 60, 'highpass');
+    playNoise(0.16, 0.12, 7000, position, 60, 'highpass');
+    playTone(2350, 0.07, 'triangle', 0.09, true, position);
+    playTone(3170, 0.05, 'square', 0.05, true, position);
+    playTone(1480, 0.12, 'sine', 0.08, true, position);
+  },
+  armorHitSelf: (position) => {
+    // duller crunch with a low thud: your own plates giving way
+    playNoise(0.14, 0.3, 2600, position, 60, 'highpass');
+    playNoise(0.2, 0.22, 600, position);
+    playTone(140, 0.18, 'sawtooth', 0.12, true, position);
+    playTone(1900, 0.06, 'triangle', 0.06, true, position);
   },
 };

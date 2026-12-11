@@ -16,6 +16,7 @@ export interface SpawnSpot {
 }
 
 export const enemies: THREE.Group[] = [];
+export const ENEMY_ARMOR = 50;
 let nextBot = 1;
 
 export function createEnemy(
@@ -30,6 +31,9 @@ export function createEnemy(
 
   group.userData.hp = 100;
   group.userData.maxHp = 100;
+  // armor points absorb damage first; breaking it gives the shooter a crack cue
+  group.userData.armor = ENEMY_ARMOR;
+  group.userData.maxArmor = ENEMY_ARMOR;
   group.userData.speed = 1.5 + Math.random() * 0.7;
   group.userData.shootTimer = 1 + Math.random() * 2;
   group.name = 'Bot ' + nextBot++;

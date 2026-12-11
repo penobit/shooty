@@ -8,12 +8,14 @@ import { graphicsMenuHtml } from '../settings/quality.ts';
 import { buildMapPicker } from './map-picker.ts';
 import { buildDialogPicker } from './dialog-picker.ts';
 import { getBuySeconds } from '../systems/weapon-actions.ts';
-import { getMultiplayerOpponents } from '../systems/mp-game.ts';
+import { getMpGameMode, getMultiplayerOpponents } from '../systems/mp-game.ts';
 import type { EnemyUserData } from '../systems/enemy-ai.ts';
+import { sounds } from '../audio/sounds.ts';
+import { setArmorMeter } from './armor-meter.ts';
+import { isLocalDownedVisual, resetVitalsEffects, updateVitalsEffects } from './vitals-overlay.ts';
 
 export const msgEl = document.getElementById('msg') as HTMLElement;
 export const dmgFlashEl = document.getElementById('dmgFlash') as HTMLElement;
-const hpEl = document.getElementById('hp') as HTMLElement;
 const scoreEl = document.getElementById('score') as HTMLElement;
 const enemyCountEl = document.getElementById('enemyCount') as HTMLElement;
 const ammoEl = document.getElementById('ammo') as HTMLElement;
@@ -21,8 +23,6 @@ const reserveEl = document.getElementById('reserve') as HTMLElement;
 const weaponNameEl = document.getElementById('weaponName') as HTMLElement;
 const crosshairEl = document.getElementById('crosshair') as HTMLElement;
 const hitMarkerEl = document.getElementById('hitMarker') as HTMLElement;
-const armorEl = document.getElementById('armor') as HTMLElement;
-const armorPillEl = document.getElementById('armorPill') as HTMLElement;
 const toastEl = document.getElementById('toast') as HTMLElement;
 const opponentRoster = document.getElementById('opponentRoster') as HTMLOListElement;
 const buyHint = document.getElementById('buyHint') as HTMLElement;
@@ -90,18 +90,18 @@ function updateDamageDirections(): void {
 
 export function updateHUD(): void {
   updateDamageDirections();
-  hpEl.textContent = String(Math.max(0, Math.floor(player.hp)));
+  updateVitalsHud();
   if (game.mode === 'mp') {
-    // repurposed pills: team scores and my kills
+    // repurposed pills: team scores (rounds won in bomb mode; ffa has no teams) and my kills
     scoreEl.textContent =
-      TEAM_NAMES[0] + ' ' + game.mpScores[0] + ' / ' + TEAM_NAMES[1] + ' ' + game.mpScores[1];
+      getMpGameMode() === 'ffa'
+        ? 'FREE FOR ALL'
+        : TEAM_NAMES[0] + ' ' + game.mpScores[0] + ' / ' + TEAM_NAMES[1] + ' ' + game.mpScores[1];
     enemyCountEl.textContent = String(game.score);
   } else {
     scoreEl.textContent = String(game.score);
     enemyCountEl.textContent = String(enemies.length);
   }
-  armorEl.textContent = String(game.armor);
-  armorPillEl.classList.toggle('empty', game.armor <= 0);
   const equipped = getEquippedWeapon();
   const hasAmmo = equipped !== null && equipped !== 'knife';
   ammoEl.textContent = hasAmmo ? String(game.weapon.ammo) : '–';
@@ -114,6 +114,15 @@ export function updateHUD(): void {
   const buyLabel = `[B] Buy weapons · ${buySeconds}s`;
   buyHint.hidden = buySeconds === 0;
   if (buySeconds && buyHint.textContent !== buyLabel) buyHint.textContent = buyLabel;
+}
+
+// hp is not shown as a number: armor bar + plate count, blood / greyscale for low health.
+function updateVitalsHud(): void {
+  if (setArmorMeter(player.armor, player.maxArmor, game.armor) && game.started && !game.gameOver)
+    sounds.armorHitSelf();
+  const alive = game.started && !game.gameOver && player.hp > 0;
+  if (alive) updateVitalsEffects(player.hp / player.maxHp, isLocalDownedVisual());
+  else resetVitalsEffects();
 }
 
 function renderOpponents(): void {
@@ -167,6 +176,7 @@ export function registerMenuHooks(override: () => boolean, extra: () => string):
 
 // Start / pause / game-over screen. The button is the only clickable element.
 export function showMenu(): void {
+  if (!game.started || game.gameOver) resetVitalsEffects();
   if (menuOverride?.()) return;
   let title: string, sub: string, label: string;
   if (game.gameOver) {
@@ -261,4 +271,23 @@ export function showHitMarker(kill: boolean, headshot = false): void {
     hitMarkerEl.classList.remove('headshot');
     crosshairEl.classList.remove('hit', 'kill');
   }, 150);
+}
+
+// Shooter feedback when a hit breaks the target's armor: a shattering shield marker around the
+// crosshair plus a ceramic crack sound.
+const ARMOR_BREAK_MS = 420;
+let armorBreakTimer: ReturnType<typeof setTimeout> | undefined;
+const armorBreakEl = document.createElement('div');
+armorBreakEl.id = 'armorBreakMarker';
+armorBreakEl.setAttribute('aria-hidden', 'true');
+armorBreakEl.innerHTML = '<i class="abShard abLeft"></i><i class="abShard abRight"></i>';
+document.getElementById('hud')?.appendChild(armorBreakEl);
+
+export function showArmorBreak(): void {
+  armorBreakEl.classList.remove('show');
+  void armorBreakEl.offsetWidth; // restart the pop animation
+  armorBreakEl.classList.add('show');
+  clearTimeout(armorBreakTimer);
+  armorBreakTimer = setTimeout(() => armorBreakEl.classList.remove('show'), ARMOR_BREAK_MS);
+  sounds.armorBreak();
 }

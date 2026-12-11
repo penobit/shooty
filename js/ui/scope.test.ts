@@ -11,7 +11,7 @@ const fixtures = vi.hoisted(() => ({
     weapon: { reloading: false, switching: false },
   },
   input: { keys: { shift: false }, adsHeld: true },
-  player: { hp: 50, maxHp: 100 },
+  player: { hp: 50, maxHp: 100, armor: 40, maxArmor: 100 },
 }));
 vi.mock('../state.ts', () => ({ game: fixtures.game }));
 vi.mock('../weapons/definitions.ts', () => ({

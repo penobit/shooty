@@ -196,7 +196,7 @@ document.addEventListener('pointerlockchange', (): void => {
 // Armor use cancels aiming, like reload and switch do (same condition as useArmor).
 document.addEventListener('keydown', (e: KeyboardEvent): void => {
   if (e.key !== '4') return;
-  if (game.armor > 0 && player.hp < player.maxHp) {
+  if (game.armor > 0 && player.armor < player.maxArmor) {
     input.adsHeld = false;
     forceScopeOff();
   }

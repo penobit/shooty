@@ -75,6 +75,9 @@ describe('audio synthesis', () => {
     expect(audio.ctx.createBuffer).toHaveBeenCalledWith(1, 5, 10);
     expect(audio.ctx.createBiquadFilter.mock.results[0]!.value.frequency.value).toBe(800);
     expect(audio.ctx.createBufferSource.mock.results[0]!.value.stop).toHaveBeenCalledWith(3.5);
+    expect(audio.ctx.createBiquadFilter.mock.results[0]!.value.type).toBe('lowpass');
+    playNoise(0.1, 0.2, 5000, undefined, 60, 'highpass');
+    expect(audio.ctx.createBiquadFilter.mock.results[1]!.value.type).toBe('highpass');
   });
 
   it('synthesizes gunshot layers and optional echo using a cached noise buffer', async () => {

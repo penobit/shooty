@@ -11,10 +11,11 @@ import { collidesWithWall, getGroundHeight } from '../world/collision.ts';
 import { getMapHalf, mapColliders } from '../world/map.ts';
 import { blocksCharacterMove, type CharacterBody } from '../world/character-collision.ts';
 import { endGame } from './game-flow.ts';
+import { damageLocalPlayer } from './player-vitals.ts';
 import { killEnemy } from './corpses.ts';
 import { solveArm, lookQuat } from './enemy-rig.ts';
 import { WEAPONS } from '../weapons/definitions.ts';
-import type { FirearmKey } from '../weapons/catalog.ts';
+import { FIREARM_CATALOG, type FirearmKey } from '../weapons/catalog.ts';
 import { selectWorldPistolMuzzle } from '../models/weapons/firearms.ts';
 import { getDualPistolHand } from '../weapons/inventory.ts';
 
@@ -30,6 +31,9 @@ export type EnemyEye = THREE.Mesh<
 export interface EnemyUserData {
   hp: number;
   maxHp: number;
+  /** Armor points soaked before hp (see systems/vitals.ts applyDamage); absent = none. */
+  armor?: number;
+  maxArmor?: number;
   speed: number;
   shootTimer: number;
   ammo: number;
@@ -61,6 +65,21 @@ export interface EnemyUserData {
   headYaw: number;
   headPitch: number;
   stepIdx?: number;
+  // Tactical movement / fire control (all optional: set lazily by the AI)
+  sprinting?: boolean;
+  slideT?: number;
+  slideCd?: number;
+  slideDx?: number;
+  slideDz?: number;
+  jumpCd?: number;
+  strafeDir?: number;
+  strafeT?: number;
+  steerT?: number;
+  steerAng?: number;
+  stuckT?: number;
+  trackT?: number;
+  burstLeft?: number;
+  burstIdx?: number;
   hips: THREE.Object3D;
   upper: THREE.Object3D;
   head: THREE.Object3D;
@@ -102,12 +121,20 @@ interface LegChain {
 const PLAYER_HIT_RADIUS = 0.5;
 
 // Combat / movement tuning
-const SHOOT_RANGE = 15; // shoots and aims inside this distance
+const SHOOT_RANGE = 18; // shoots and aims inside this distance
 const HOLD_RANGE = 10; // stops to shoot once inside this distance...
 const HOLD_RESET = 12; // ...and re-arms the stop only after backing out past this
 const ADVANCE_STOP = 4; // keeps closing in until this close
 const SHOOT_SOON = 0.6; // aims this long before a shot
 const SHOT_WINDOW = 1.5; // stays shouldered this long after a shot
+const RUN_MUL = 1.35; // chasing / closing in
+const SPRINT_MUL = 2.1; // far from the target
+const SLIDE_MUL = 2.6;
+const SLIDE_TIME = 0.7;
+const SPRINT_RANGE = 12; // sprints while the target is further than this
+const SLIDE_MAX = 16; // may slide into cover/combat while sprinting inside this
+const JUMP_SPEED = 6.5;
+const GRAVITY = 20;
 const AIM_BLEND_RATE = 8; // 1 - exp(-rate * dt): settles in ~0.25 s
 
 // Rifle poses
@@ -132,6 +159,30 @@ export interface UpperPoseOptions {
   /** Local aim pitch limits; third person needs to aim along the rotated body. */
   aimPitchMin?: number;
   aimPitchMax?: number;
+  /** Torso yaw override (radians). Defaults to the shooter's stance turn. */
+  torsoYaw?: number;
+  /** Extra torso pitch/lean (radians, positive leans forward). */
+  torsoPitch?: number;
+  /** Torso roll (radians). */
+  torsoRoll?: number;
+  /**
+   * Rotate the torso about its waist (at this height in the torso frame) instead of
+   * the rig origin on the ground, which otherwise slides a leaning torso off the hips.
+   */
+  torsoPivotY?: number;
+  /** Vertical torso offset applied together with torsoPivotY. */
+  torsoBaseY?: number;
+}
+
+export interface WalkOptions {
+  /** +1 forward, -1 backpedal (reverses the gait phase). */
+  direction?: number;
+  /** Stride length multiplier. */
+  stride?: number;
+  /** Foot clearance multiplier. */
+  lift?: number;
+  /** Pelvis lowering multiplier (longer strides need a lower pelvis to stay reachable). */
+  drop?: number;
 }
 
 // Pocket = where the butt of the stock sits (upper-frame coordinates)
@@ -186,7 +237,17 @@ function solveLeg(zt: number, yt: number, hipY: number): LegAngles {
 
 // Walk cycle for the legs, hips and footfall sounds. Standing shooters are
 // planted in a stance (left foot forward) that fades in with aimBlend.
-export function animateWalk(e: THREE.Group, dt: number, speed: number, dist: number): void {
+export function animateWalk(
+  e: THREE.Group,
+  dt: number,
+  speed: number,
+  dist: number,
+  options: WalkOptions = {},
+): void {
+  const direction = options.direction ?? 1;
+  const strideLen = WALK_STRIDE * (options.stride ?? 1);
+  const liftLen = WALK_LIFT * (options.lift ?? 1);
+  const dropLen = WALK_DROP * (options.drop ?? 1);
   const u = e.userData as EnemyUserData;
   const target = Math.min(1, speed / WALK_FULL_SPEED);
   u.walkW += (target - u.walkW) * Math.min(1, dt * 8);
@@ -194,11 +255,11 @@ export function animateWalk(e: THREE.Group, dt: number, speed: number, dist: num
   const stance = u.aimBlend * (1 - w);
 
   // One stance phase (pi) covers 2*STRIDE of ground, so phase rate = v*pi/(2*STRIDE).
-  u.walkPhase += (speed * dt * Math.PI) / (2 * WALK_STRIDE);
+  u.walkPhase += (direction * speed * dt * Math.PI) / (2 * strideLen);
   const p = u.walkPhase;
 
   // Pelvis lowers and bobs (lowest when the feet are furthest apart).
-  u.hips.position.y = w * (-WALK_DROP - 0.015 * Math.cos(2 * p));
+  u.hips.position.y = w * (-dropLen - 0.015 * Math.cos(2 * p));
   const hipY = LEG.hipY + u.hips.position.y;
 
   const legs: LegChain[] = [
@@ -211,8 +272,8 @@ export function animateWalk(e: THREE.Group, dt: number, speed: number, dist: num
     const c = Math.cos(q);
     // Stance (s > 0): foot slides back along the ground. Swing (s < 0): foot lifts and reaches forward.
     const swing = Math.max(0, -s);
-    const zt = w * WALK_STRIDE * c + stance * leg.stanceZ;
-    const sol = solveLeg(zt, LEG.ankleY + w * WALK_LIFT * swing, hipY);
+    const zt = w * strideLen * c + stance * leg.stanceZ;
+    const sol = solveLeg(zt, LEG.ankleY + w * liftLen * swing, hipY);
     leg.hip.rotation.x = sol.hip;
     leg.knee.rotation.x = sol.knee;
     leg.foot.rotation.x = sol.foot + w * 0.3 * swing; // toes dip while the foot is in the air
@@ -247,6 +308,9 @@ function armIK(
   hand.quaternion.copy(foreQ).invert().multiply(gunQ);
 }
 
+const _torsoPivot = new THREE.Vector3();
+const _torsoOffset = new THREE.Vector3();
+
 // Poses the torso, head, rifle and both arms in the torso frame, blending
 // between low ready (b = 0) and shouldered (b = 1).
 // camG is the player's head position in the enemy group frame.
@@ -267,7 +331,21 @@ export function poseUpper(
   const pitchMax = options.aimPitchMax ?? AIM_PITCH_UP_MAX;
 
   // Torso: slight walk lean; turns right into the shot.
-  u.upper.rotation.set(0.03 * w, TORSO_TURN * b + 0.05 * sway * (1 - 0.5 * b), 0);
+  u.upper.rotation.set(
+    0.03 * w + (options.torsoPitch ?? 0),
+    (options.torsoYaw ?? TORSO_TURN * b) + 0.05 * sway * (1 - 0.5 * b),
+    options.torsoRoll ?? 0,
+  );
+  if (options.torsoPivotY !== undefined) {
+    // position = pivot - R * pivot, so the waist stays put while the torso turns
+    _torsoPivot.set(0, options.torsoPivotY, 0);
+    _torsoOffset.copy(_torsoPivot).applyEuler(u.upper.rotation);
+    u.upper.position.set(
+      -_torsoOffset.x,
+      (options.torsoBaseY ?? 0) + _torsoPivot.y - _torsoOffset.y,
+      -_torsoOffset.z,
+    );
+  }
   u.upper.updateMatrix();
   const invUpper = u.upper.matrix.clone().invert();
 
@@ -343,7 +421,7 @@ export function poseUpper(
 function damagePlayer(amount: number, from: THREE.Vector3, killerName?: string): void {
   if (game.gameOver) return; // already dying: the kill cam is showing, not another hit
   showDamageDirection(from);
-  player.hp = Math.max(0, player.hp - amount);
+  damageLocalPlayer(amount);
   dmgFlashEl.style.opacity = '1';
   setTimeout(() => (dmgFlashEl.style.opacity = '0'), 120);
   sounds.damage();
@@ -374,7 +452,7 @@ export function hasClearShot(enemy: THREE.Group): boolean {
 
 // Hitscan: the shot resolves immediately. Walls block it; otherwise it hits
 // when the (slightly spread) line passes close enough to the player.
-export function enemyShoot(enemy: THREE.Group): void {
+export function enemyShoot(enemy: THREE.Group, spreadMul = 1): void {
   const u = enemy.userData as EnemyUserData;
   // Bots reload between their normal shots, so their combat cadence stays the same.
   const weapon = WEAPONS[u.weapon];
@@ -390,7 +468,7 @@ export function enemyShoot(enemy: THREE.Group): void {
   const dist = toEye.length();
 
   const dir = toEye.clone().normalize();
-  const spread = 0.055 + weapon.hipSpread * 0.35;
+  const spread = (0.055 + weapon.hipSpread * 0.35) * spreadMul;
   dir.x += (Math.random() - 0.5) * spread;
   dir.y += (Math.random() - 0.5) * spread;
   dir.z += (Math.random() - 0.5) * spread;
@@ -412,11 +490,22 @@ export function enemyShoot(enemy: THREE.Group): void {
   }
 }
 
+/** Rifles, SMGs, machine guns and the Glock 18 fire full-auto; the rest are semi-auto. */
+export function isAutomatic(key: FirearmKey): boolean {
+  const entry = FIREARM_CATALOG[key];
+  return (
+    entry.category === 'SMGs' ||
+    entry.category === 'Rifles' ||
+    entry.category === 'Machine guns' ||
+    key === 'glock'
+  );
+}
+
 // ---- perception ----
 const SIGHT_RANGE = 24; // how far an unalerted enemy can spot the player
 const FOV_COS = Math.cos(THREE.MathUtils.degToRad(55)); // 110 degree view cone
 const NOTICE_NEAR = 4.5; // closer than this they notice you from any angle
-const LOSE_TIME = 7; // alerted enemies give up searching after this long
+const LOSE_TIME = 12; // alerted enemies give up searching after this long
 const SEARCH_REACHED = 1.2;
 const IDLE_SPEED = 0.45; // wander speed relative to full speed
 
@@ -545,7 +634,22 @@ export function updateEnemies(dt: number): void {
     let holding = false;
     const engagedNow = u.alert && u.canSee;
 
+    const groundNow = getGroundHeight(e.position.x, e.position.z, e.position.y);
+    const grounded = (u.velY ?? 0) <= 0 && e.position.y <= groundNow + 0.05;
+    u.slideCd = (u.slideCd ?? 0) - dt;
+    u.jumpCd = (u.jumpCd ?? 0) - dt;
+    u.strafeT = (u.strafeT ?? 0) - dt;
+    u.steerT = (u.steerT ?? 0) - dt;
+    u.trackT = (u.trackT ?? 0) - dt;
+    let sprinting = false;
+    let sliding = false;
+
     if (u.alert) {
+      // Keep following the player: while the trail is warm, re-read their position.
+      if (!u.canSee && u.trackT <= 0 && dist < 45) {
+        u.lastSeen.copy(player.pos);
+        u.trackT = 1.2;
+      }
       // Face and approach the player, or the last place they were seen.
       const tgt = u.canSee ? player.pos : u.lastSeen;
       _dir.set(tgt.x - e.position.x, 0, tgt.z - e.position.z);
@@ -553,7 +657,16 @@ export function updateEnemies(dt: number): void {
       _dir.normalize();
       turnTo(e, Math.atan2(_dir.x, _dir.z), 6, dt);
 
-      if (engagedNow) {
+      let mx = _dir.x;
+      let mz = _dir.z;
+      let spd = 0;
+      if ((u.slideT ?? 0) > 0) {
+        u.slideT = (u.slideT ?? 0) - dt;
+        sliding = true;
+        mx = u.slideDx ?? mx;
+        mz = u.slideDz ?? mz;
+        spd = u.speed * SLIDE_MUL * (0.4 + 0.6 * Math.max(0, (u.slideT ?? 0) / SLIDE_TIME));
+      } else if (engagedNow) {
         // Stop and shoot for 0.6-1.2 s once inside HOLD_RANGE, then keep closing in.
         if (dist > HOLD_RESET) u.engaged = false;
         if (!u.engaged && dist < HOLD_RANGE) {
@@ -562,14 +675,73 @@ export function updateEnemies(dt: number): void {
         }
         holding = u.holdT > 0;
         if (holding) u.holdT -= dt;
-        if (!holding && dist > ADVANCE_STOP) {
-          moveEnemy(e, _dir.x * u.speed * dt, _dir.z * u.speed * dt, false);
+        if (holding || dist <= ADVANCE_STOP) {
+          // Circle-strafe instead of standing still.
+          if (u.strafeT <= 0) {
+            u.strafeDir = Math.random() < 0.5 ? -1 : 1;
+            u.strafeT = 0.8 + Math.random() * 1.4;
+          }
+          const side = u.strafeDir ?? 1;
+          mx = _dir.z * side;
+          mz = -_dir.x * side;
+          spd = u.speed * 0.6;
+        } else {
+          sprinting = dist > SPRINT_RANGE;
+          spd = u.speed * (sprinting ? SPRINT_MUL : RUN_MUL);
+          if (
+            sprinting &&
+            dist < SLIDE_MAX &&
+            u.slideCd <= 0 &&
+            grounded &&
+            Math.random() < dt * 1.5
+          ) {
+            u.slideT = SLIDE_TIME;
+            u.slideCd = 4 + Math.random() * 3;
+            u.slideDx = mx;
+            u.slideDz = mz;
+          }
+        }
+        // Dodge-hop in a fight.
+        if (grounded && u.jumpCd <= 0 && dist > 3 && Math.random() < dt * 0.6) {
+          u.velY = JUMP_SPEED;
+          u.jumpCd = 2.5 + Math.random() * 2.5;
         }
       } else {
         u.engaged = false;
         u.holdT = 0;
         if (tdist > SEARCH_REACHED) {
-          moveEnemy(e, _dir.x * u.speed * dt, _dir.z * u.speed * dt, false);
+          sprinting = tdist > 8;
+          spd = u.speed * (sprinting ? SPRINT_MUL : RUN_MUL);
+        }
+      }
+
+      // Get around obstacles: sidestep after being stuck, and hop low ones.
+      if (u.steerT > 0 && !sliding) {
+        const a = u.steerAng ?? 0;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        const rx = mx * c - mz * s;
+        mz = mx * s + mz * c;
+        mx = rx;
+      }
+      if (spd > 0) {
+        const sx = e.position.x;
+        const sz = e.position.z;
+        moveEnemy(e, mx * spd * dt, mz * spd * dt, false);
+        const got = Math.hypot(e.position.x - sx, e.position.z - sz);
+        if (got < spd * dt * 0.3) {
+          u.stuckT = (u.stuckT ?? 0) + dt;
+          if (u.stuckT > 0.2) {
+            u.stuckT = 0;
+            u.steerT = 0.6 + Math.random() * 0.6;
+            u.steerAng = (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 0.8);
+            if (grounded && u.jumpCd <= 0) {
+              u.velY = JUMP_SPEED;
+              u.jumpCd = 1;
+            }
+          }
+        } else {
+          u.stuckT = 0;
         }
       }
     } else {
@@ -602,8 +774,8 @@ export function updateEnemies(dt: number): void {
     // Gravity: fall when walking off an edge, snap up ramps.
     const groundY = getGroundHeight(e.position.x, e.position.z, e.position.y);
     let vy = u.velY ?? 0;
-    if (e.position.y > groundY + 0.05) {
-      vy -= 20 * dt;
+    if (vy > 0 || e.position.y > groundY + 0.05) {
+      vy -= GRAVITY * dt;
       e.position.y = Math.max(groundY, e.position.y + vy * dt);
       if (e.position.y === groundY) vy = 0;
     } else {
@@ -620,9 +792,27 @@ export function updateEnemies(dt: number): void {
     u.sinceShot += dt;
     u.recoilT -= dt;
     u.flashT -= dt;
-    if (engagedNow && dist < SHOOT_RANGE && u.shootTimer <= 0 && hasClearShot(e)) {
-      u.shootTimer = 1.2 + Math.random() * 1.5;
-      enemyShoot(e);
+    u.sprinting = sprinting;
+    if (!engagedNow) u.burstLeft = 0;
+    if (engagedNow && !sprinting && dist < SHOOT_RANGE && u.shootTimer <= 0 && hasClearShot(e)) {
+      const weapon = WEAPONS[u.weapon];
+      if (isAutomatic(u.weapon)) {
+        // Bursts of 3-8 rounds at the weapon's cyclic rate, with bloom as the burst climbs.
+        if ((u.burstLeft ?? 0) <= 0) {
+          u.burstLeft = 3 + Math.floor(Math.random() * 6);
+          u.burstIdx = 0;
+        }
+        enemyShoot(e, 1 + (u.burstIdx ?? 0) * 0.12);
+        u.burstIdx = (u.burstIdx ?? 0) + 1;
+        const left = (u.burstLeft ?? 1) - 1;
+        u.burstLeft = left;
+        u.shootTimer = left > 0 ? weapon.fireRate * 1.1 : 0.4 + Math.random() * 0.8;
+      } else {
+        // Semi-auto: one pull per shot, paced by the weapon and a human trigger finger.
+        enemyShoot(e);
+        u.shootTimer = Math.max(weapon.fireRate, 0.3 + Math.random() * 0.4);
+      }
+      if (u.ammo === 0) u.shootTimer = Math.max(u.shootTimer, weapon.reloadTime * 0.6);
       for (const eye of u.eyes) eye.material.color.setHex(0xff8800);
       setTimeout(() => {
         const eu = e.userData as EnemyUserData;
@@ -636,10 +826,17 @@ export function updateEnemies(dt: number): void {
     const aiming =
       engagedNow &&
       dist < SHOOT_RANGE &&
-      (holding || u.shootTimer < SHOOT_SOON || u.sinceShot < SHOT_WINDOW);
+      !sprinting &&
+      !sliding &&
+      (holding || u.shootTimer < SHOOT_SOON || u.sinceShot < SHOT_WINDOW || (u.burstLeft ?? 0) > 0);
     u.aimBlend += ((aiming ? 1 : 0) - u.aimBlend) * (1 - Math.exp(-dt * AIM_BLEND_RATE));
 
-    animateWalk(e, dt, dt > 0 ? covered / dt : 0, dist);
+    const gait: WalkOptions = sliding
+      ? { stride: 0.3, lift: 0.2, drop: 6 }
+      : sprinting
+        ? { stride: 1.6, lift: 1.5, drop: 1.4 }
+        : {};
+    animateWalk(e, dt, dt > 0 ? covered / dt : 0, dist, gait);
 
     // Target point in the enemy's own frame: the player (or last sighting) when alert.
     const camG = new THREE.Vector3();
@@ -652,13 +849,15 @@ export function updateEnemies(dt: number): void {
       u.lookPhase += dt * 0.7;
       camG.set(Math.sin(u.lookPhase) * 2.2, 1.4, 5);
     }
-    poseUpper(e, dt, camG);
+    poseUpper(e, dt, camG, undefined, {
+      torsoPitch: sliding ? -0.35 : sprinting ? 0.2 : 0,
+    });
 
     u.muzzleFlash.visible = u.flashT > 0;
     if (u.muzzleFlash.visible) u.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.4);
 
     if (!game.gameOver && u.alert && dist < 1.3) {
-      player.hp = Math.max(0, player.hp - 15 * dt * 4);
+      damageLocalPlayer(15 * dt * 4);
       showDamageDirection(e.position);
       dmgFlashEl.style.opacity = '0.7';
       setTimeout(() => (dmgFlashEl.style.opacity = '0'), 80);

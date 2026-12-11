@@ -1,16 +1,19 @@
+import '../armor-meter.ts';
+import '../vitals-overlay.ts';
+
 class GameHudElement extends HTMLElement {
   connectedCallback(): void {
     if (this.firstChild) return;
     this.innerHTML = `
       <div id="hud">
+        <vitals-overlay></vitals-overlay>
         <div id="crosshair"><i class="ch-t"></i><i class="ch-b"></i><i class="ch-l"></i><i class="ch-r"></i></div>
         <div id="hitMarker"></div>
         <div id="dmgFlash"></div>
         <div id="stats">
-          <div class="pill">❤ <span id="hp">100</span></div>
+          <armor-meter></armor-meter>
           <div class="pill">⭐ <span id="score">0</span></div>
           <div class="pill">👾 <span id="enemyCount">0</span></div>
-          <div class="pill" id="armorPill">🛡 <span id="armor">2</span> [4]</div>
         </div>
         <div id="toast"></div>
         <game-ping-feed aria-live="polite"></game-ping-feed>

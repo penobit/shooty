@@ -17,7 +17,14 @@ const deps = vi.hoisted(() => ({
 }));
 vi.mock('../core/scene.ts', () => ({ scene: { add: deps.add, remove: deps.remove } }));
 vi.mock('../entities/player.ts', () => ({
-  player: { hp: 50, maxHp: 100, pos: new Vector3(0, 1.6, 0), stanceHeight: 1.6 },
+  player: {
+    hp: 50,
+    maxHp: 100,
+    armor: 20,
+    maxArmor: 100,
+    pos: new Vector3(0, 1.6, 0),
+    stanceHeight: 1.6,
+  },
 }));
 vi.mock('../entities/armor-pickups.ts', () => ({ createArmorPickupMesh: deps.make }));
 vi.mock('../state.ts', () => ({ game: { started: true, gameOver: false, armor: 2 } }));
@@ -41,9 +48,11 @@ import {
   cancelArmorUse,
   getArmorLower,
   getArmorUseProgress,
+  canUseArmorPlate,
   isUsingArmor,
   registerKill,
   resetArmor,
+  setPlateAppliedHandler,
   updateArmor,
   useArmor,
 } from './armor.ts';
@@ -57,10 +66,12 @@ describe('armor system', () => {
     game.gameOver = false;
     game.armor = 2;
     player.hp = 50;
+    player.armor = 20;
+    setPlateAppliedHandler(null);
     player.pos.set(0, 1.6, 0);
   });
 
-  it('uses a plate only when injured and completes the timed action', () => {
+  it('uses a plate only when armor is missing and completes the timed action', () => {
     game.started = false;
     expect(useArmor()).toBe(false);
     game.started = true;
@@ -75,10 +86,26 @@ describe('armor system', () => {
     updateArmor(2);
     expect(isUsingArmor()).toBe(false);
     expect(game.armor).toBe(1);
-    expect(player.hp).toBe(100);
+    expect(player.armor).toBe(70);
+    expect(player.hp).toBe(50);
     expect(deps.reloadEnd).toHaveBeenCalled();
     expect(deps.flash).toHaveBeenCalledWith('ARMOR APPLIED');
     expect(getArmorUseProgress()).toBe(0);
+  });
+
+  it('caps restored armor, refuses at full armor or without plates, and notifies the hook', () => {
+    const applied = vi.fn();
+    setPlateAppliedHandler(applied);
+    player.armor = 80;
+    expect(useArmor()).toBe(true);
+    updateArmor(ARMOR_USE_TIME);
+    expect(player.armor).toBe(100);
+    expect(applied).toHaveBeenCalledTimes(1);
+    expect(canUseArmorPlate()).toBe(false);
+    expect(useArmor()).toBe(false);
+    player.armor = 0;
+    game.armor = 0;
+    expect(canUseArmorPlate()).toBe(false);
     expect(useArmor()).toBe(false);
   });
 

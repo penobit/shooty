@@ -40,6 +40,8 @@ vi.mock('../entities/player.ts', async () => {
       pos: new THREE.Vector3(),
       hp: 100,
       maxHp: 100,
+      armor: 0,
+      maxArmor: 100,
       yaw: 0,
       stance: 'standing',
       stanceHeight: 1.6,
@@ -68,9 +70,28 @@ vi.mock('./corpses.ts', () => ({ killEnemy: h.killEnemy }));
 vi.mock('./enemy-rig.ts', () => ({ solveArm: h.solveArm, lookQuat: h.lookQuat }));
 vi.mock('../weapons/definitions.ts', () => ({
   WEAPONS: {
-    ar: { magSize: 30, hipSpread: 0.1, damage: 20, pellets: 0, sound: h.weaponSound },
-    elites: { magSize: 12, hipSpread: 0.05, damage: 25, pellets: 7, sound: h.weaponSound },
+    ar: {
+      magSize: 30,
+      hipSpread: 0.1,
+      damage: 20,
+      pellets: 0,
+      fireRate: 0.1,
+      reloadTime: 2,
+      sound: h.weaponSound,
+    },
+    elites: {
+      magSize: 12,
+      hipSpread: 0.05,
+      damage: 25,
+      pellets: 7,
+      fireRate: 0.25,
+      reloadTime: 2,
+      sound: h.weaponSound,
+    },
   },
+}));
+vi.mock('../weapons/catalog.ts', () => ({
+  FIREARM_CATALOG: { ar: { category: 'Rifles' }, elites: { category: 'Pistols' } },
 }));
 vi.mock('../models/weapons/firearms.ts', () => ({ selectWorldPistolMuzzle: h.selectMuzzle }));
 vi.mock('../weapons/inventory.ts', () => ({ getDualPistolHand: h.dualHand }));
@@ -105,6 +126,8 @@ function makeEnemy(over: Record<string, unknown> = {}): THREE.Group {
   e.userData = {
     hp: 100,
     maxHp: 100,
+    armor: 0,
+    maxArmor: 50,
     speed: 2,
     shootTimer: 10,
     ammo: 10,
@@ -182,6 +205,7 @@ beforeEach(() => {
   player.pos.set(0, 1.6, 0);
   player.pos.set(0, 0, 0);
   player.hp = 100;
+  player.armor = 0;
   player.yaw = 0;
   player.stance = 'standing';
   player.stanceHeight = 1.6;
@@ -254,6 +278,26 @@ describe('poseUpper', () => {
     const e = makeEnemy({ aimBlend: 0.4, walkW: 0.5, walkPhase: 0.4 });
     poseUpper(e, 0.016, new THREE.Vector3(1, 1.6, 4), 0.5);
     expect(h.solveArm).toHaveBeenCalledTimes(2);
+  });
+
+  it('leans the torso about the waist instead of the ground when given a pivot', () => {
+    const e = makeEnemy({ aimBlend: 0, walkW: 0, walkPhase: 0 });
+    const upper = e.userData.upper as THREE.Group;
+    const waist = (): THREE.Vector3 => new THREE.Vector3(0, 0.92, 0).applyMatrix4(upper.matrix);
+
+    poseUpper(e, 0.016, new THREE.Vector3(0, 1.6, 5), undefined, { torsoPitch: 0.4 });
+    expect(waist().z).toBeGreaterThan(0.3); // pivoting at the feet slides the waist forward
+
+    poseUpper(e, 0.016, new THREE.Vector3(0, 1.6, 5), undefined, {
+      torsoPitch: 0.4,
+      torsoRoll: 0.1,
+      torsoPivotY: 0.92,
+      torsoBaseY: -0.05,
+    });
+    const w = waist();
+    expect(w.x).toBeCloseTo(0, 5);
+    expect(w.y).toBeCloseTo(0.87, 5);
+    expect(w.z).toBeCloseTo(0, 5);
   });
 });
 
@@ -399,7 +443,7 @@ describe('updateEnemies perception', () => {
   it('gives up searching after losing sight for long enough', () => {
     const e = addEnemy({ alert: true, canSee: false, losT: 99, lostT: 0, awareness: 0.4 });
     player.pos.set(0, 1.6, 8);
-    updateEnemies(8);
+    updateEnemies(13);
     expect(e.userData.alert).toBe(false);
     expect(e.userData.awareness).toBe(0);
     expect(e.userData.idleWalk).toBe(true);
@@ -497,6 +541,7 @@ describe('updateEnemies combat steering', () => {
       alert: true,
       canSee: false,
       losT: 99,
+      trackT: 99,
       lastSeen: new THREE.Vector3(0, 0, 0.5),
     });
     player.pos.set(0, 1.6, 5);
@@ -577,13 +622,51 @@ describe('updateEnemies shooting and contact', () => {
     h.intersect.mockReturnValue([]);
     updateEnemies(0.1);
     expect(h.weaponSound).toHaveBeenCalledOnce();
-    expect(e.userData.shootTimer).toBeCloseTo(1.95, 5);
+    // Full-auto rifle: mid-burst, the next round follows at the cyclic rate.
+    expect(e.userData.burstLeft).toBeGreaterThanOrEqual(2);
+    expect(e.userData.shootTimer).toBeCloseTo(0.11, 5);
     expect(e.userData.muzzleFlash.visible).toBe(true);
     expect(e.userData.muzzleFlash.scale.x).toBeGreaterThanOrEqual(0.8);
     const eye = e.userData.eyes[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
     expect(eye.material.color.getHex()).toBe(0xff8800);
     vi.advanceTimersByTime(150);
     expect(eye.material.color.getHex()).toBe(0xff2020);
+  });
+
+  it('fires semi-auto weapons one shot per pull', () => {
+    const e = addEnemy({
+      alert: true,
+      canSee: true,
+      losT: 99,
+      shootTimer: 0,
+      ammo: 5,
+      weapon: 'elites',
+    });
+    player.pos.set(0, 1.6, 8);
+    h.intersect.mockReturnValue([]);
+    updateEnemies(0.1);
+    expect(h.weaponSound).toHaveBeenCalledOnce();
+    expect(e.userData.burstLeft ?? 0).toBe(0);
+    expect(e.userData.shootTimer).toBeGreaterThanOrEqual(0.2);
+  });
+
+  it('sprints toward a distant target and does not fire while sprinting', () => {
+    const e = addEnemy({ alert: true, canSee: true, losT: 99, shootTimer: 0 });
+    player.pos.set(0, 1.6, 17);
+    h.intersect.mockReturnValue([]);
+    updateEnemies(0.1);
+    expect(e.userData.sprinting).toBe(true);
+    expect(h.weaponSound).not.toHaveBeenCalled();
+    expect(e.position.z).toBeGreaterThan(0);
+  });
+
+  it('jumps when stuck behind an obstacle', () => {
+    h.collides.mockReturnValue(true);
+    const e = addEnemy({ alert: true, canSee: true, losT: 99, stuckT: 1, jumpCd: 0 });
+    player.pos.set(0, 1.6, 17);
+    updateEnemies(0.1);
+    expect(e.userData.steerT).toBeGreaterThan(0);
+    expect(e.position.y).toBeGreaterThan(0);
   });
 
   it('damages the player on contact and can end the game', () => {
@@ -606,6 +689,16 @@ describe('updateEnemies shooting and contact', () => {
     updateEnemies(0.1);
     expect(player.hp).toBeCloseTo(94, 5);
     expect(h.endGame).not.toHaveBeenCalled();
+  });
+
+  it('lets the player armor soak contact damage before hp', () => {
+    addEnemy({ alert: true, canSee: true, losT: 99 });
+    player.pos.set(0, 1.6, 1);
+    player.hp = 100;
+    player.armor = 50;
+    updateEnemies(0.1);
+    expect(player.armor).toBeCloseTo(44, 5);
+    expect(player.hp).toBe(100);
   });
 
   it('leaves the eye glow alone when the enemy dies before it resets', () => {

@@ -8,6 +8,7 @@ import { updateHUD, flashMessage } from '../ui/hud.ts';
 import { updateArmorViewmodel, hideArmorViewmodel } from '../models/armor-viewmodel.ts';
 import { setArmorBar, hideArmorBar } from '../ui/armor-bar.ts';
 import { isThirdPerson } from './view-mode.ts';
+import { applyPlate } from './vitals.ts';
 
 export interface ArmorPickup {
   mesh: THREE.Object3D;
@@ -20,7 +21,7 @@ const PICKUP_RADIUS = 1.5; // horizontal pickup distance
 const PICKUP_FLOOR_TOL = 1.5; // max vertical difference between player's feet and pickup floor
 const PICKUP_HOVER = 0.5; // height above the floor
 
-// Armor use: a timed action. Armor is consumed and HP restored only on completion.
+// Armor use: a timed action. A plate is consumed and armor points restored only on completion.
 export const ARMOR_USE_TIME = 3.5;
 const LOWER_IN = 0.5; // gun (and its hands) leave the screen first, over this many seconds
 const LOWER_OUT = 0.45; // the gun comes back only after the armor is gone, over this many seconds
@@ -57,11 +58,22 @@ function spawnPickup(position: THREE.Vector3): void {
   pickups.push({ mesh, floorY, phase: Math.random() * Math.PI * 2 });
 }
 
+// Called after a plate is applied locally (multiplayer forwards it to the authoritative host).
+let plateAppliedHandler: (() => void) | null = null;
+export function setPlateAppliedHandler(fn: (() => void) | null): void {
+  plateAppliedHandler = fn;
+}
+
+// A plate helps only when one is carried and the armor is not already full.
+export function canUseArmorPlate(): boolean {
+  return game.armor > 0 && player.armor < player.maxArmor;
+}
+
 // Key 4: starts the armor-use action (ends in finishArmorUse). Ignored while one is running.
 export function useArmor(): boolean {
   if (!game.started || game.gameOver) return false;
   if (useActive) return false;
-  if (game.armor <= 0 || player.hp >= player.maxHp) return false;
+  if (!canUseArmorPlate()) return false;
 
   useActive = true;
   useElapsed = 0;
@@ -85,7 +97,7 @@ export function getArmorLower(): number {
   return lowerBlend;
 }
 
-// Stops the action without consuming armor or healing (used by weapon switching and death)
+// Stops the action without spending a plate (used by weapon switching and death)
 export function cancelArmorUse(): void {
   if (!useActive) return;
   useActive = false;
@@ -97,11 +109,13 @@ function finishArmorUse(): void {
   useActive = false;
   useElapsed = 0;
   game.armor -= 1;
-  player.hp = player.maxHp;
+  // local prediction; in multiplayer the host confirms with its own vitals
+  player.armor = Math.min(player.maxArmor, applyPlate(player.armor));
   hideArmorPresentation();
   sounds.reloadEnd();
   flashMessage('ARMOR APPLIED');
   updateHUD();
+  plateAppliedHandler?.();
 }
 
 function hideArmorPresentation(): void {
