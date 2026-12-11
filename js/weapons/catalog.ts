@@ -49,7 +49,7 @@ export const FIREARM_CATALOG = {
   pistol: {
     name: 'Desert Eagle',
     category: 'Pistols',
-    magazine: 12,
+    magazine: 7,
     interval: 0.25,
     damage: 20,
     spread: 0.05,

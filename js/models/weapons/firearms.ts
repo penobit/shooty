@@ -4,14 +4,21 @@ import { at, ball, cyl, rbox } from '../shared/shapes.ts';
 import { FIREARM_CATALOG, type FirearmKey } from '../../weapons/catalog.ts';
 import { WEAPONS } from '../../weapons/definitions.ts';
 import type { FiringHand } from '../../weapons/types.ts';
+import { buildAug } from './assault/aug.ts';
 import { buildAR } from './assault/m4a1.ts';
 import { buildPistol } from './pistols/deset-eagle.ts';
 import { buildMP5 } from './smg/mp5.ts';
-import { buildSniper } from './snipe/awp.ts';
-import { buildMag, triggerGuard } from './parts.ts';
+import { buildSniper, buildSniperScope } from './snipe/awp.ts';
+import { buildMag, buildRoundSight, triggerGuard } from './parts.ts';
 import { getWeaponMaterials } from './weapon-materials.ts';
 
-const existingModels = { ar: buildAR, pistol: buildPistol, mp5: buildMP5, sniper: buildSniper };
+const existingModels = {
+  ar: buildAR,
+  aug: buildAug,
+  pistol: buildPistol,
+  mp5: buildMP5,
+  sniper: buildSniper,
+};
 type NewFirearm = Exclude<FirearmKey, keyof typeof existingModels>;
 
 // Original silhouettes drawn with the same materials and scale as the existing viewmodels.
@@ -33,7 +40,6 @@ const shapes: Record<NewFirearm, [number, number, number, 'black' | 'olive' | 'w
     famas: [0.68, 0.98, 0.38, 'black'],
     ak47: [0.55, 1.11, 0.42, 'wood'],
     sg552: [0.56, 1.04, 0.38, 'olive'],
-    aug: [0.62, 1.04, 0.47, 'olive'],
     scout: [0.63, 1.5, 0.43, 'olive'],
     sg550: [0.68, 1.39, 0.43, 'olive'],
     g3sg1: [0.71, 1.43, 0.45, 'black'],
@@ -69,9 +75,9 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
   const { category } = FIREARM_CATALOG[key];
   const pistol = category === 'Pistols';
   const shotgun = category === 'Shotguns';
-  const sight = category === 'Sniper rifles' || key === 'aug' || key === 'sg552';
+  const sight = category === 'Sniper rifles' || key === 'sg552';
   const ironSightHeight = key === 'famas' ? 0.18 : key === 'p90' ? 0.15 : IRON_SIGHT_HEIGHT;
-  const bullpup = key === 'aug' || key === 'famas';
+  const bullpup = key === 'famas';
   const width = pistol ? 0.076 : key === 'm249' || key === 'p90' ? 0.14 : 0.102;
   const material = getWeaponMaterials();
   const furniture = finish === 'wood' ? wood : finish === 'olive' ? olive : material.polymer;
@@ -147,15 +153,30 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
       model.add(at(rbox(0.035, 0.072, 0.048, furniture, 0.01), 0, 0.111, z));
   }
   if (sight) {
-    const scopeZ = category === 'Sniper rifles' ? -0.23 : -0.155;
-    const length = category === 'Sniper rifles' ? 0.38 : 0.21;
-    model.add(barrel(0.035, length, SIGHT_HEIGHT, scopeZ, true));
-    model.add(at(rbox(0.047, 0.075, 0.16, material.blackSteel, 0.01), 0, 0.105, scopeZ));
-    model.add(barrel(0.041, 0.058, SIGHT_HEIGHT, scopeZ - length * 0.48, true));
-    const eyepiece = new THREE.Object3D();
-    eyepiece.position.set(0, SIGHT_HEIGHT, scopeZ + length * 0.5);
-    model.add(eyepiece);
-    if (viewmodel) model.userData.scopeEyepiece = eyepiece;
+    if (category === 'Sniper rifles') {
+      model.add(at(rbox(0.04, 0.012, 0.5, material.blackSteel, 0.004), 0, 0.09, -0.3));
+      const scope = buildSniperScope(model, material, SIGHT_HEIGHT, -0.3);
+      if (viewmodel) {
+        model.userData.scope = true;
+        model.userData.scopeEyepiece = scope.eyepiece;
+        model.userData.scopeFlare = scope.flare;
+      }
+    } else {
+      // Same round open-tube optic as the M4A1.
+      const rearZ = -0.05;
+      model.add(
+        buildRoundSight({
+          y: SIGHT_HEIGHT,
+          rearZ,
+          blackSteel: material.blackSteel,
+          reticle: viewmodel,
+        }),
+      );
+      const eyepiece = new THREE.Object3D();
+      eyepiece.position.set(0, SIGHT_HEIGHT, rearZ);
+      model.add(eyepiece);
+      if (viewmodel) model.userData.scopeEyepiece = eyepiece;
+    }
   }
 
   const magOptions = {

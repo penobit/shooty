@@ -37,22 +37,20 @@ export function buildMP5(viewmodel = true): THREE.Group {
   g.add(at(rbox(0.022, 0.012, 0.03, M.blackSteel, 0.003, 2), 0, 0.05, -0.56));
   g.add(at(rbox(0.006, 0.025, 0.012, M.blackSteel, 0.002, 2), 0, 0.066, -0.56));
 
-  // Ventilated polymer handguard, barrel and front sight tower.
-  g.add(at(rbox(0.082, 0.085, 0.31, M.polymer, 0.018), 0, -0.004, -0.57));
-  for (let i = 0; i < 6; i++) {
-    const z = -0.45 - i * 0.045;
-    for (const side of [-1, 1]) {
-      g.add(at(box(0.004, 0.035, 0.018, M.dark), side * 0.041, 0.0, z));
-    }
+  // Chunky tapered polymer handguard (HK SP5 style) with a short barrel and muzzle ring.
+  g.add(at(rbox(0.092, 0.1, 0.3, M.polymer, 0.02), 0, -0.012, -0.585));
+  g.add(at(rbox(0.07, 0.03, 0.28, M.polymer, 0.012), 0, 0.045, -0.585));
+  for (const side of [-1, 1]) {
+    g.add(at(box(0.004, 0.012, 0.18, M.dark), side * 0.047, -0.03, -0.585));
   }
-  const barrel = cyl(0.014, 0.31, M.blackSteel, 20);
+  const barrel = cyl(0.014, 0.1, M.blackSteel, 20);
   barrel.rotation.x = Math.PI / 2;
-  barrel.position.set(0, 0.005, -0.77);
+  barrel.position.set(0, 0.005, -0.78);
   g.add(barrel);
-  g.add(at(rbox(0.025, 0.04, 0.035, M.blackSteel, 0.006), 0, 0.04, -0.66));
-  g.add(at(rbox(0.008, 0.03, 0.014, M.blackSteel, 0.002, 2), 0, 0.073, -0.66));
-  const hider = flashHider(0.018, 0.07, M.blackSteel, M.dark, 6);
-  hider.position.set(0, 0.005, -0.94);
+  g.add(at(rbox(0.03, 0.045, 0.04, M.blackSteel, 0.006), 0, 0.058, -0.68)); // front sight drum
+  g.add(at(rbox(0.006, 0.03, 0.012, M.blackSteel, 0.002, 2), 0, 0.09, -0.68));
+  const hider = flashHider(0.02, 0.05, M.blackSteel, M.dark, 6);
+  hider.position.set(0, 0.005, -0.84);
   g.add(hider);
 
   // Trigger group, angled pistol grip, and the MP5's curved magazine.
@@ -64,10 +62,10 @@ export function buildMP5(viewmodel = true): THREE.Group {
   grip.rotation.x = -0.25;
   g.add(grip);
 
-  const magOptions = { w: 0.07, h: 0.25, d: 0.09, r: 0.018, mat: M.mag, baseMat: M.polymer };
+  const magOptions = { w: 0.07, h: 0.2, d: 0.09, r: 0.018, mat: M.mag, baseMat: M.polymer };
   const mag = buildMag(magOptions);
-  mag.position.set(0, -0.18, -0.31);
-  mag.rotation.x = -0.08;
+  mag.position.set(0, -0.2, -0.3);
+  mag.rotation.x = 0.12;
   g.add(mag);
   const newMag = buildMag(magOptions);
   newMag.position.copy(mag.position);
@@ -75,15 +73,13 @@ export function buildMP5(viewmodel = true): THREE.Group {
   newMag.visible = false;
   g.add(newMag);
 
-  // Retractable stock.
-  g.add(at(rbox(0.04, 0.04, 0.2, M.blackSteel, 0.01), 0, 0.01, 0.02));
-  g.add(at(rbox(0.055, 0.09, 0.23, M.polymer, 0.018), 0, -0.015, 0.22));
-  g.add(at(rbox(0.06, 0.11, 0.025, M.rubber, 0.009, 2), 0, -0.015, 0.34));
+  // SP5 pistol variant: no stock, just a rear buffer cap.
+  g.add(at(rbox(0.07, 0.085, 0.04, M.blackSteel, 0.012), 0, -0.01, -0.06));
 
   if (!viewmodel) return g;
 
   const muzzle = new THREE.Object3D();
-  muzzle.position.set(0, 0.005, -0.98);
+  muzzle.position.set(0, 0.005, -0.88);
   g.add(muzzle);
   const flash = ball(
     0.12,
@@ -98,7 +94,7 @@ export function buildMP5(viewmodel = true): THREE.Group {
     sleeveMat: M.sleeve,
     rightPos: new THREE.Vector3(0.01, -0.13, 0.02),
     rightRot: -0.3,
-    leftPos: new THREE.Vector3(-0.08, -0.005, -0.47),
+    leftPos: new THREE.Vector3(-0.075, -0.02, -0.55),
     leftRot: 0,
   });
 

@@ -3,7 +3,7 @@ import { WEAPONS } from '../../../weapons/definitions.ts';
 import { rbox, cyl, ball, at } from '../../shared/shapes.ts';
 import { addHands } from '../../hands.ts';
 import { getWeaponMaterials } from '../weapon-materials.ts';
-import { box, flashHider, buildMag, triggerGuard } from '../parts.ts';
+import { box, flashHider, buildMag, buildRoundSight, triggerGuard } from '../parts.ts';
 
 const REST = new THREE.Vector3(
   WEAPONS['ar'].presentation.restPosition.x,
@@ -22,19 +22,6 @@ export function buildAR(viewmodel = true): THREE.Group {
   const M = getWeaponMaterials();
   const g = new THREE.Group();
 
-  // glass: dark blue-green, physically tinted, transparent
-  const glass = new THREE.MeshPhysicalMaterial({
-    color: 0x9fd8d0,
-    transparent: true,
-    opacity: 0.07,
-    roughness: 0.05,
-    metalness: 0,
-    clearcoat: 1,
-    clearcoatRoughness: 0.03,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-
   // ---- receivers ----
   g.add(at(rbox(0.12, 0.09, 0.62, M.polymer, 0.03), 0, -0.035, -0.33)); // lower
   g.add(at(rbox(0.11, 0.075, 0.66, M.blackSteel, 0.025), 0, 0.055, -0.35)); // upper
@@ -49,28 +36,6 @@ export function buildAR(viewmodel = true): THREE.Group {
   for (let i = 0; i < 9; i++) {
     g.add(at(box(0.068, 0.003, 0.005, M.dark), 0, 0.1145, -0.1 - i * 0.05));
   }
-
-  // ---- optics: round sight tube ----
-  // Thin open tubes: the player looks straight through the circular opening.
-  const sightMat = M.blackSteel.clone();
-  sightMat.side = THREE.DoubleSide;
-  const openTube = (r: number, len: number, z: number): void => {
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 32, 1, true), sightMat);
-    t.rotation.x = Math.PI / 2;
-    t.position.set(0, SCOPE_Y, z);
-    g.add(t);
-    // thin rim at the rear edge
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.003, 8, 32), M.blackSteel);
-    rim.position.set(0, SCOPE_Y, z + len / 2);
-    g.add(rim);
-  };
-  openTube(0.034, 0.05, EYE_LENS_Z - 0.025); // sight
-  // glass in the sight
-  const eyeLens = new THREE.Mesh(new THREE.CircleGeometry(0.033, 32), glass);
-  eyeLens.position.set(0, SCOPE_Y, EYE_LENS_Z - 0.01);
-  g.add(eyeLens);
-  // mounts on the rail
-  g.add(at(rbox(0.05, 0.03, 0.07, M.blackSteel, 0.008, 2), 0, 0.125, EYE_LENS_Z - 0.03));
 
   // ---- lower: magwell flare, magazine, grip, trigger ----
   g.add(at(rbox(0.085, 0.04, 0.14, M.polymer, 0.015), 0, -0.085, -0.3));
@@ -122,6 +87,15 @@ export function buildAR(viewmodel = true): THREE.Group {
   hider.position.set(0, 0.01, -1.14);
   g.add(hider);
 
+  g.add(
+    buildRoundSight({
+      y: SCOPE_Y,
+      rearZ: EYE_LENS_Z,
+      blackSteel: M.blackSteel,
+      reticle: viewmodel,
+    }),
+  );
+
   if (!viewmodel) return g;
 
   // ---- muzzle ----
@@ -145,72 +119,6 @@ export function buildAR(viewmodel = true): THREE.Group {
     leftPos: new THREE.Vector3(-0.08, 0, -0.5),
     leftRot: 0,
   });
-
-  // reticle: thin crosshair with a gap, mil-dots and a glowing red centre dot, drawn on a
-  // plane inside the tube so it is seen through the eyepiece lens (correct size/alignment)
-  {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const x = c.getContext('2d') as CanvasRenderingContext2D;
-    x.clearRect(0, 0, 256, 256);
-    x.strokeStyle = 'rgba(8,8,8,0.95)';
-    x.lineWidth = 4;
-    x.beginPath();
-    x.moveTo(128, 6);
-    x.lineTo(128, 112);
-    x.moveTo(128, 144);
-    x.lineTo(128, 250);
-    x.moveTo(6, 128);
-    x.lineTo(112, 128);
-    x.moveTo(144, 128);
-    x.lineTo(250, 128);
-    x.stroke();
-    x.lineWidth = 8; // heavy outer posts
-    x.beginPath();
-    x.moveTo(128, 6);
-    x.lineTo(128, 44);
-    x.moveTo(128, 212);
-    x.lineTo(128, 250);
-    x.moveTo(6, 128);
-    x.lineTo(44, 128);
-    x.moveTo(212, 128);
-    x.lineTo(250, 128);
-    x.stroke();
-    x.fillStyle = 'rgba(8,8,8,0.95)';
-    for (let i = 1; i <= 3; i++) {
-      // mil-dots
-      for (const d of [-1, 1]) {
-        x.beginPath();
-        x.arc(128 + d * i * 22, 128, 2.6, 0, 7);
-        x.fill();
-        x.beginPath();
-        x.arc(128, 128 + d * i * 22, 2.6, 0, 7);
-        x.fill();
-      }
-    }
-    const glow = x.createRadialGradient(128, 128, 0, 128, 128, 16);
-    glow.addColorStop(0, 'rgba(255,60,40,1)');
-    glow.addColorStop(0.4, 'rgba(255,40,30,0.85)');
-    glow.addColorStop(1, 'rgba(255,40,30,0)');
-    x.fillStyle = glow;
-    x.beginPath();
-    x.arc(128, 128, 16, 0, 7);
-    x.fill();
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const reticle = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.036, 0.036),
-      new THREE.MeshBasicMaterial({
-        map: tex,
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    );
-    reticle.position.set(0, SCOPE_Y, EYE_LENS_Z - 0.02);
-    reticle.renderOrder = 5;
-    g.add(reticle);
-  }
 
   // eyepiece Object3D: the point the eye lines up with
   const eyepiece = new THREE.Object3D();

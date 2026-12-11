@@ -16,8 +16,81 @@ const REST = new THREE.Vector3(
 const SCOPE_Y = 0.15;
 const SCOPE_Z = -0.32;
 const SCOPE_HALF = 0.17;
-const EYE_LENS_Z = SCOPE_Z + SCOPE_HALF + 0.055;
-const OBJ_LENS_Z = SCOPE_Z - SCOPE_HALF - 0.055;
+
+export interface SniperScope {
+  eyepiece: THREE.Object3D;
+  flare: { obj: THREE.Object3D; axis: 'y' | 'z' }[];
+}
+
+// Large variable scope shared by the AWP and Scout: tube, bells, lenses, rings and turrets mounted
+// on `g`. The returned eyepiece sits at the rear lens; `flare` parts widen while aiming so the
+// eyepiece opening is the only aperture seen.
+export function buildSniperScope(
+  g: THREE.Group,
+  M: ReturnType<typeof getWeaponMaterials>,
+  SCOPE_Y: number,
+  SCOPE_Z: number,
+): SniperScope {
+  const EYE_LENS_Z = SCOPE_Z + SCOPE_HALF + 0.055;
+  const OBJ_LENS_Z = SCOPE_Z - SCOPE_HALF - 0.055;
+  const glass = new THREE.MeshPhysicalMaterial({
+    color: 0x9fd8d0,
+    transparent: true,
+    opacity: 0.07,
+    roughness: 0.05,
+    clearcoat: 1,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const scopeMat = M.blackSteel.clone();
+  scopeMat.side = THREE.DoubleSide;
+  const openTube = (rTop: number, rBottom: number, len: number): THREE.Mesh =>
+    new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, len, 32, 1, true), scopeMat);
+
+  const tube = openTube(0.024, 0.024, SCOPE_HALF * 2);
+  tube.rotation.x = Math.PI / 2;
+  tube.position.set(0, SCOPE_Y, SCOPE_Z);
+  g.add(tube);
+  const objBell = openTube(0.038, 0.026, 0.06);
+  objBell.rotation.x = -Math.PI / 2;
+  objBell.position.set(0, SCOPE_Y, SCOPE_Z - SCOPE_HALF - 0.03);
+  g.add(objBell);
+  const eyeBell = openTube(0.021, 0.025, 0.05);
+  eyeBell.rotation.x = Math.PI / 2;
+  eyeBell.position.set(0, SCOPE_Y, SCOPE_Z + SCOPE_HALF + 0.025);
+  g.add(eyeBell);
+  const objLens = new THREE.Mesh(new THREE.CircleGeometry(0.036, 32), glass);
+  objLens.rotation.y = Math.PI;
+  objLens.position.set(0, SCOPE_Y, OBJ_LENS_Z);
+  g.add(objLens);
+  const eyeLens = new THREE.Mesh(new THREE.CircleGeometry(0.021, 32), glass);
+  eyeLens.position.set(0, SCOPE_Y, EYE_LENS_Z);
+  g.add(eyeLens);
+  // parts that flare outwards while aiming so the eyepiece opening is the only aperture seen
+  const flare: { obj: THREE.Object3D; axis: 'y' | 'z' }[] = [
+    { obj: tube, axis: 'y' },
+    { obj: objBell, axis: 'y' },
+  ];
+  for (const rz of [SCOPE_Z - 0.1, SCOPE_Z + 0.1]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.006, 12, 32), M.blackSteel);
+    ring.position.set(0, SCOPE_Y, rz);
+    g.add(ring);
+    flare.push({ obj: ring, axis: 'z' });
+    g.add(at(rbox(0.04, 0.026, 0.05, M.blackSteel, 0.008, 2), 0, 0.108, rz));
+  }
+  const topTurret = cyl(0.01, 0.013, M.blackSteel, 16);
+  topTurret.position.set(0, SCOPE_Y + 0.03, SCOPE_Z + 0.02);
+  g.add(topTurret);
+  const sideTurret = cyl(0.01, 0.013, M.blackSteel, 16);
+  sideTurret.rotation.z = Math.PI / 2;
+  sideTurret.position.set(0.03, SCOPE_Y, SCOPE_Z + 0.02);
+  g.add(sideTurret);
+
+  const eyepiece = new THREE.Object3D();
+  eyepiece.position.set(0, SCOPE_Y, EYE_LENS_Z);
+  g.add(eyepiece);
+  return { eyepiece, flare };
+}
 
 // Bolt-action sniper rifle: olive polymer chassis with a thumbhole stock, long thin barrel with a
 // muzzle brake, box magazine, side bolt handle and a large variable scope.
@@ -35,20 +108,6 @@ export function buildSniper(viewmodel = true): THREE.Group {
     roughness: 0.85,
     metalness: 0.05,
   });
-
-  const glass = new THREE.MeshPhysicalMaterial({
-    color: 0x9fd8d0,
-    transparent: true,
-    opacity: 0.07,
-    roughness: 0.05,
-    clearcoat: 1,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const scopeMat = M.blackSteel.clone();
-  scopeMat.side = THREE.DoubleSide;
-  const openTube = (rTop: number, rBottom: number, len: number): THREE.Mesh =>
-    new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, len, 32, 1, true), scopeMat);
 
   // ---- action / chassis ----
   g.add(at(rbox(0.07, 0.1, 0.5, olive, 0.02), 0, -0.01, -0.28)); // receiver chassis
@@ -113,49 +172,7 @@ export function buildSniper(viewmodel = true): THREE.Group {
     g.add(leg);
   }
 
-  // ---- scope ----
-  const tube = openTube(0.024, 0.024, SCOPE_HALF * 2);
-  tube.rotation.x = Math.PI / 2;
-  tube.position.set(0, SCOPE_Y, SCOPE_Z);
-  g.add(tube);
-  const objBell = openTube(0.038, 0.026, 0.06);
-  objBell.rotation.x = -Math.PI / 2;
-  objBell.position.set(0, SCOPE_Y, SCOPE_Z - SCOPE_HALF - 0.03);
-  g.add(objBell);
-  const eyeBell = openTube(0.021, 0.025, 0.05);
-  eyeBell.rotation.x = Math.PI / 2;
-  eyeBell.position.set(0, SCOPE_Y, SCOPE_Z + SCOPE_HALF + 0.025);
-  g.add(eyeBell);
-  const objLens = new THREE.Mesh(new THREE.CircleGeometry(0.036, 32), glass);
-  objLens.rotation.y = Math.PI;
-  objLens.position.set(0, SCOPE_Y, OBJ_LENS_Z);
-  g.add(objLens);
-  const eyeLens = new THREE.Mesh(new THREE.CircleGeometry(0.021, 32), glass);
-  eyeLens.position.set(0, SCOPE_Y, EYE_LENS_Z);
-  g.add(eyeLens);
-  // parts that flare outwards while aiming so the eyepiece opening is the only aperture seen
-  const flare: { obj: THREE.Object3D; axis: 'y' | 'z' }[] = [
-    { obj: tube, axis: 'y' },
-    { obj: objBell, axis: 'y' },
-  ];
-  for (const rz of [SCOPE_Z - 0.1, SCOPE_Z + 0.1]) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.006, 12, 32), M.blackSteel);
-    ring.position.set(0, SCOPE_Y, rz);
-    g.add(ring);
-    flare.push({ obj: ring, axis: 'z' });
-    g.add(at(rbox(0.04, 0.026, 0.05, M.blackSteel, 0.008, 2), 0, 0.108, rz));
-  }
-  const topTurret = cyl(0.01, 0.013, M.blackSteel, 16);
-  topTurret.position.set(0, SCOPE_Y + 0.03, SCOPE_Z + 0.02);
-  g.add(topTurret);
-  const sideTurret = cyl(0.01, 0.013, M.blackSteel, 16);
-  sideTurret.rotation.z = Math.PI / 2;
-  sideTurret.position.set(0.03, SCOPE_Y, SCOPE_Z + 0.02);
-  g.add(sideTurret);
-
-  const eyepiece = new THREE.Object3D();
-  eyepiece.position.set(0, SCOPE_Y, EYE_LENS_Z);
-  g.add(eyepiece);
+  const { eyepiece, flare } = buildSniperScope(g, M, SCOPE_Y, SCOPE_Z);
 
   if (!viewmodel) return g;
 
