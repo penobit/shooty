@@ -62,8 +62,16 @@ it('registers, lists, and deletes sanitized rooms', async () => {
   expect(put.status).toBe(204);
   const rooms = (await (await fetch(url)).json()) as Array<Record<string, unknown>>;
   expect(rooms).toHaveLength(1);
-  expect(rooms[0]).toMatchObject({ code: 'AB12', name: 'L'.repeat(40), phase: 'lobby' });
+  expect(rooms[0]).toMatchObject({
+    code: 'AB12',
+    name: 'L'.repeat(40),
+    mode: 'tdm',
+    phase: 'lobby',
+  });
   expect(Number(rooms[0]?.players)).toBeLessThan(100);
+  await fetch(`${url}/AB12`, { method: 'PUT', body: JSON.stringify({ ...listing, mode: 'bomb' }) });
+  const updated = (await (await fetch(url)).json()) as Array<Record<string, unknown>>;
+  expect(updated[0]?.mode).toBe('bomb');
   expect((await fetch(`${url}/AB12`, { method: 'DELETE' })).status).toBe(204);
   expect(await (await fetch(url)).json()).toEqual([]);
 });

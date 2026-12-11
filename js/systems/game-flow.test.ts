@@ -41,6 +41,9 @@ vi.mock('../entities/player.ts', () => ({
     yaw: 0,
     pitch: 0,
     hp: 100,
+    maxHp: 100,
+    armor: 0,
+    maxArmor: 100,
   },
 }));
 vi.mock('../state.ts', () => ({
@@ -203,9 +206,11 @@ describe('solo game flow', () => {
     game.score = 12;
     game.armor = 0;
     player.hp = 5;
+    player.armor = 0;
     resetGame();
     expect(player.pos.toArray()).toEqual([0, 1.6, 0]);
     expect(player.hp).toBe(100);
+    expect(player.armor).toBe(100);
     expect(game.score).toBe(0);
     expect(game.armor).toBe(2);
     expect(f.applyMap).toHaveBeenCalledOnce();

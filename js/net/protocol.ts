@@ -7,6 +7,7 @@ import type { MapKey } from '../maps/definitions.ts';
 import type { DroppedWeapon, FirearmLoadout, WeaponSlots } from '../weapons/inventory.ts';
 import type { KitKey } from '../weapons/kits.ts';
 import type { FirearmKey, FiringHand, WeaponKey } from '../weapons/types.ts';
+import type { TraversalKind } from '../systems/traversal.ts';
 
 export type TeamId = 0 | 1; // 0 = RED, 1 = BLUE
 export const TEAM_NAMES = ['RED', 'BLUE'] as const;
@@ -28,9 +29,90 @@ export function isCameraMode(value: unknown): value is CameraMode {
   return value === 'free' || value === 'tpp' || value === 'fpp';
 }
 
+// ---------------------------------------------------------------------------------------
+// GAME MODES
+// ---------------------------------------------------------------------------------------
+// tdm  = team deathmatch (respawn, first team to maxScore kills)
+// ffa  = free for all (respawn, first PLAYER to maxScore kills; teams ignored)
+// bomb = search & destroy (2 teams, no respawn, best of BOMB_ROUNDS, knock-down + revive)
+export type GameMode = 'tdm' | 'ffa' | 'bomb';
+export const GAME_MODES: readonly GameMode[] = ['tdm', 'ffa', 'bomb'];
+export const GAME_MODE_NAMES: Record<GameMode, string> = {
+  tdm: 'Team Deathmatch',
+  ffa: 'Free For All',
+  bomb: 'Search & Destroy',
+};
+export const DEFAULT_GAME_MODE: GameMode = 'tdm';
+
+export function isGameMode(value: unknown): value is GameMode {
+  return value === 'tdm' || value === 'ffa' || value === 'bomb';
+}
+
+// ---------------------------------------------------------------------------------------
+// VITALS (all modes, solo included). Armor absorbs damage before health.
+// ---------------------------------------------------------------------------------------
+export const MAX_HP = 100;
+export const MAX_ARMOR_HP = 100; // armor points shown by the armor progress bar
+export const PLATE_ARMOR = 50; // armor points restored by one plate (key 4)
+export const START_PLATES = 2;
+export const REGEN_DELAY_MS = 3000; // no damage for this long -> health regenerates
+export const REGEN_PER_SEC = 12; // hp per second while regenerating
+export const LOW_HEALTH_FRACTION = 0.2; // at/below this hp fraction the screen turns black & white
+
+// ---------------------------------------------------------------------------------------
+// BOMB MODE (search & destroy)
+// ---------------------------------------------------------------------------------------
+export const BOMB_ROUNDS = 5; // best of 5
+export const BOMB_ROUNDS_TO_WIN = 3;
+export const ROUND_PRE_MS = 5000; // freeze/buy countdown before the round goes live
+export const ROUND_TIME_MS = 300_000; // 5 minutes to plant
+export const BOMB_FUSE_MS = 90_000; // after plant the clock is set to 90 s
+export const ROUND_POST_MS = 6000; // intermission after a round is decided
+export const PLANT_TIME_MS = 4000;
+export const DEFUSE_TIME_MS = 7000;
+export const BOMB_SITE_RADIUS = 4; // default plant zone radius (m)
+export const DEFUSE_RANGE = 2; // max distance from the planted bomb to defuse (m)
+// Knock-down / revive (bomb mode only)
+export const BLEED_OUT_MS = 30_000; // downed and not revived -> dies
+export const REVIVE_TIME_MS = 5000; // hold time for a teammate to revive
+export const REVIVE_RANGE = 2; // max reviver distance from the downed player (m)
+export const REVIVE_HP = 50; // hp after being revived (armor stays 0)
+export const DOWNED_HP = 100; // separate "bleed" pool; damage to a downed player drains it
+export const DOWNED_MAX_HIT = 30; // per-hit cap while downed, so finishing takes several shots
+export const DOWNED_SPEED_MUL = 0.18; // crawl speed multiplier relative to walk speed
+
+export type BombSiteId = 'A' | 'B';
+export interface BombSite {
+  id: BombSiteId;
+  x: number;
+  z: number;
+  radius: number;
+}
+
+export type RoundPhase = 'pre' | 'live' | 'planted' | 'post';
+export type RoundEndReason = 'eliminated' | 'time' | 'detonated' | 'defused';
+export type BombActionKind = 'plant' | 'defuse';
+
+export interface RoundState {
+  round: number; // 1-based
+  attackers: TeamId; // team that carries the bomb this round (alternates every round)
+  phase: RoundPhase;
+  /** Time left in the current phase at send time: pre countdown, round clock, bomb fuse, or intermission. */
+  remainingMs: number;
+  wins: [number, number]; // rounds won per team
+  sites: BombSite[];
+  bomb: { site: BombSiteId; x: number; y: number; z: number } | null; // set once planted
+  action: { kind: BombActionKind; player: string; remainingMs: number } | null; // plant/defuse in progress
+  winner: TeamId | null; // set in 'post'
+  reason: RoundEndReason | null; // set in 'post'
+}
+
+export type HoldActionKind = 'revive' | BombActionKind;
+
 export interface RoomConfig {
   name: string; // display name of the room
-  maxScore: number; // default DEFAULT_MAX_SCORE
+  mode: GameMode;
+  maxScore: number; // tdm: team kills to win; ffa: player kills to win; bomb: ignored (rounds)
   maxPlayers: number; // <= MAX_PLAYERS
   map: MapKey; // arena both teams play on
   camera: CameraMode; // camera rule chosen by the room creator
@@ -43,6 +125,7 @@ export interface PlayerInfo {
   kills: number;
   deaths: number;
   alive: boolean;
+  downed?: boolean; // bomb mode: knocked down (alive but crawling, can be revived)
 }
 
 // Pose of one player, sent client->host at STATE_HZ and relayed host->others.
@@ -58,7 +141,13 @@ export interface PoseState {
   crouched: boolean;
   prone: boolean;
   sliding: boolean;
+  /** Active vault/climb/window move and its progress 0..1. */
+  traversal?: { kind: TraversalKind; t: number };
   weapon: string; // WeaponKey
+  /** Knocked down (bomb mode). Host-authoritative; the client echoes it for animation. */
+  downed?: boolean;
+  /** Hold action being performed (revive animation / planting / defusing). */
+  action?: HoldActionKind;
 }
 
 export interface WeaponPose {
@@ -84,8 +173,9 @@ export type PingTarget =
 export interface LobbyState {
   config: RoomConfig;
   players: PlayerInfo[];
-  scores: [number, number]; // team kills
+  scores: [number, number]; // team kills (tdm) / rounds won (bomb) / unused (ffa)
   phase: 'lobby' | 'playing' | 'ended';
+  round?: RoundState | null; // bomb mode only
 }
 
 // client -> host
@@ -107,6 +197,9 @@ export type ClientMsg =
     } // cosmetic fire event
   | { t: 'hit'; target: string; damage: number; headshot?: boolean } // shooter-reported damage, host validates (alive, different team, sane damage, rate)
   | { t: 'ping'; target: PingTarget }
+  | { t: 'actionStart'; kind: HoldActionKind; target?: string } // revive needs target (downed teammate id)
+  | { t: 'actionCancel' }
+  | { t: 'plate' } // client finished applying an armor plate
   | { t: 'start' }; // host only (also callable locally)
 
 // host -> client(s)
@@ -130,7 +223,21 @@ export type HostMsg =
       dy: number;
       dz: number;
     }
-  | { t: 'damage'; target: string; attacker: string; hp: number; zoneKill: boolean } // hp = target's hp after hit
+  | {
+      t: 'damage';
+      target: string;
+      attacker: string;
+      hp: number; // target's hp after hit (bleed-out pool while downed)
+      zoneKill: boolean;
+      armor?: number; // target's armor after hit
+      armorBroke?: boolean; // this hit cracked the target's armor (armor went from >0 to 0)
+      downed?: boolean; // target is downed after this hit
+    }
+  | { t: 'vitals'; hp: number; armor: number; plates: number } // sent only to that player (regen, plates, revive)
+  | { t: 'downed'; victim: string; attacker: string; bleedMs: number }
+  | { t: 'revive'; target: string; reviver: string | null; remainingMs: number } // reviver null = cancelled
+  | { t: 'revived'; target: string; reviver: string; hp: number }
+  | { t: 'round'; round: RoundState }
   | {
       t: 'kill';
       victim: string;
@@ -150,7 +257,7 @@ export type HostMsg =
       yaw: number;
       weaponRevision: number;
     }
-  | { t: 'end'; winner: TeamId; scores: [number, number] };
+  | { t: 'end'; winner: TeamId; scores: [number, number]; winnerId?: string }; // ffa: winnerId = winning player
 
 // Spawn points per team (feet-level x,z,y). Opposite map ends; verify against world/map.ts walls.
 export const TEAM_SPAWNS: Record<TeamId, { x: number; y: number; z: number; yaw: number }[]> = {
@@ -177,6 +284,7 @@ export interface RoomListing {
   players: number;
   maxPlayers: number;
   maxScore: number;
+  mode: GameMode;
   map: MapKey;
   camera: CameraMode;
   phase: LobbyState['phase'];
@@ -193,6 +301,11 @@ export interface SessionEvents {
   kill: (m: Extract<HostMsg, { t: 'kill' }>) => void;
   ping: (m: Extract<HostMsg, { t: 'ping' }>) => void;
   respawn: (m: Extract<HostMsg, { t: 'respawn' }>) => void;
+  vitals: (m: Extract<HostMsg, { t: 'vitals' }>) => void;
+  downed: (m: Extract<HostMsg, { t: 'downed' }>) => void;
+  revive: (m: Extract<HostMsg, { t: 'revive' }>) => void;
+  revived: (m: Extract<HostMsg, { t: 'revived' }>) => void;
+  round: (m: Extract<HostMsg, { t: 'round' }>) => void;
   end: (m: Extract<HostMsg, { t: 'end' }>) => void;
   closed: (reason: string) => void; // host left / connection lost / rejected
 }
@@ -211,6 +324,9 @@ export interface Session {
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;
   sendHit(target: string, damage: number, headshot?: boolean): void; // damage already includes headshot multiplier
   sendPing(target: PingTarget): void;
+  sendActionStart(kind: HoldActionKind, target?: string): void; // hold F: revive / plant / defuse
+  sendActionCancel(): void;
+  sendPlate(): void; // armor plate applied locally; host validates plates/armor
   leave(): void; // close everything; host leaving ends the room
 }
 

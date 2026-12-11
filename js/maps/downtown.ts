@@ -1,4 +1,4 @@
-import { border, lowWall } from './geometry.ts';
+import { border, lowWall, pitRails, rail } from './geometry.ts';
 import type {
   MapDefinition,
   Wall,
@@ -7,6 +7,7 @@ import type {
   RampDef,
   PitDef,
   WindowDef,
+  RailDef,
   PropDef,
   GroundRect,
 } from './types.ts';
@@ -50,6 +51,7 @@ interface BuildingParts {
   ramps: RampDef[];
   pits: PitDef[];
   windows: WindowDef[];
+  rails: RailDef[];
 }
 
 interface Opening {
@@ -84,7 +86,14 @@ function windowRanges(len: number, w = 1.8, gap = 6): Opening[] {
 
 export function makeBuilding(spec: BuildingSpec): BuildingParts {
   const { x0, x1, z0, z1, storeys, floorHeight: H, thickness: t, doors, windows } = spec;
-  const parts: BuildingParts = { walls: [], slabs: [], ramps: [], pits: [], windows: [] };
+  const parts: BuildingParts = {
+    walls: [],
+    slabs: [],
+    ramps: [],
+    pits: [],
+    windows: [],
+    rails: [],
+  };
   const cx = (x0 + x1) / 2;
   const cz = (z0 + z1) / 2;
   const spanX = x1 - x0;
@@ -161,6 +170,33 @@ export function makeBuilding(spec: BuildingSpec): BuildingParts {
       top,
       ...(openings.length ? { openings } : {}),
     });
+  }
+
+  // Guardrails on the upper floor around each stair opening: the inner edge and
+  // the low end. The walk-on (top) end stays open.
+  if (stairwell) {
+    const openingRails = (
+      lane: SlabOpening,
+      y: number,
+      axis: 'x' | 'z',
+      reverse: boolean,
+    ): void => {
+      if (axis === 'z') {
+        const innerX = lane.minX <= x0 + t ? lane.maxX : lane.minX;
+        const lowZ = reverse ? lane.maxZ : lane.minZ;
+        parts.rails.push(rail(innerX, lane.minZ, innerX, lane.maxZ, y));
+        parts.rails.push(rail(lane.minX, lowZ, lane.maxX, lowZ, y));
+      } else {
+        const lowX = reverse ? lane.maxX : lane.minX;
+        parts.rails.push(rail(lane.minX, lane.maxZ, lane.maxX, lane.maxZ, y));
+        parts.rails.push(rail(lowX, lane.minZ, lowX, lane.maxZ, y));
+      }
+    };
+    for (let f = 0; f < storeys; f++) {
+      const y = (f + 1) * H;
+      if (f === 2 && northLane) openingRails(northLane, y, 'x', true);
+      else openingRails(f === 0 ? firstLane! : secondLane!, y, 'z', f % 2 === 1);
+    }
   }
 
   // The floor between the flights stays solid and walkable.
@@ -343,6 +379,8 @@ export function makeBuilding(spec: BuildingSpec): BuildingParts {
     }
     const st = spec.basement.stair;
     parts.ramps.push({ ...st, steps: true });
+    // Guardrails keep people from walking into the hole; the stair's top end stays open.
+    parts.rails.push(...pitRails(st, st.axis, !st.reverse));
     parts.pits.push({ minX: st.minX, maxX: st.maxX, minZ: st.minZ, maxZ: st.maxZ, floorY: -d });
   }
 
@@ -472,6 +510,12 @@ const DOWNTOWN_RAMPS: RampDef[] = [
   { minX: 7, maxX: 13.1, minZ: -24.5, maxZ: -19.5, axis: 'x', yMin: 0, yMax: 3.2, steps: true },
 ];
 const DOWNTOWN_PITS: PitDef[] = BUILDINGS.flatMap((b) => b.pits);
+// Guardrails along both sides of the exterior staircases and their landings.
+const DOWNTOWN_RAILS: RailDef[] = [
+  ...BUILDINGS.flatMap((b) => b.rails),
+  ...[-33.5, -28.5].flatMap((x) => [rail(x, -37, x, -31.3, 0, 3.2), rail(x, -31.3, x, -30.3, 3.2)]),
+  ...[-24.5, -19.5].flatMap((z) => [rail(7, z, 13.1, z, 0, 3.2), rail(13.1, z, 14, z, 3.2)]),
+];
 const DOWNTOWN_WINDOWS: WindowDef[] = BUILDINGS.flatMap((b) => b.windows);
 
 // Asphalt and pavement overlays for the open ground between the buildings.
@@ -628,11 +672,17 @@ export const DOWNTOWN: MapDefinition = {
       { x: 30, z: -37, yaw: Math.PI },
     ],
   ],
+  // Bomb sites: open ground halfway between both spawns (main street junction, west block).
+  bombSites: [
+    { id: 'A', x: 15, z: 13 },
+    { id: 'B', x: -15, z: -15 },
+  ],
   walls: DOWNTOWN_WALLS,
   slabs: DOWNTOWN_SLABS,
   ramps: DOWNTOWN_RAMPS,
   pits: DOWNTOWN_PITS,
   windows: DOWNTOWN_WINDOWS,
+  rails: DOWNTOWN_RAILS,
   props: DOWNTOWN_PROPS,
   roads: DOWNTOWN_ROADS,
   sidewalks: DOWNTOWN_SIDEWALKS,

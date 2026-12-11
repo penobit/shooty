@@ -5,7 +5,7 @@ import { game } from '../state.ts';
 import { getGroundHeight } from '../world/map.ts';
 import { castImpactRay, getImpactTargets } from '../core/raycaster.ts';
 import { getAvatar, getAvatarHitMeshes } from '../net/remote-players.ts';
-import { getMyTeam, sendMultiplayerPing } from './mp-game.ts';
+import { isFriendlyTeam, sendMultiplayerPing } from './mp-game.ts';
 import type { PingTarget } from '../net/protocol.ts';
 import { getSoloPingFeed } from '../ui/components/ping-feed.ts';
 
@@ -126,7 +126,7 @@ export function pingAtCrosshair(): void {
     const id = hit.object.userData.playerId;
     if (typeof id === 'string') {
       const avatar = getAvatar(id);
-      if (avatar && avatar.team !== getMyTeam()) {
+      if (avatar && !isFriendlyTeam(avatar.team)) {
         sendMultiplayerPing({ kind: 'enemy', id });
         return;
       }

@@ -6,6 +6,7 @@ import { createRoom, joinRoom } from './session.ts';
 
 vi.mock('../world/spawn.ts', () => ({
   findRandomSpawn: vi.fn(() => ({ x: 0, y: 0, z: 0, yaw: 0 })),
+  findTeamSpawn: vi.fn(() => null),
 }));
 vi.mock('../systems/weapon-drops.ts', () => ({
   getWeaponDropPositionAt: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock('./transport.ts', () => ({
 
 const config = {
   name: 'Arena',
+  mode: 'tdm' as const,
   maxScore: 5,
   maxPlayers: 4,
   map: 'foundry' as const,
@@ -115,5 +117,47 @@ it('joins a normalized room and sends actions only during a match', async () => 
   const count = fake.peer.connection.send.mock.calls.length;
   session.sendPose(pose, weapons);
   expect(fake.peer.connection.send).toHaveBeenCalledTimes(count);
+  session.leave();
+});
+
+it('routes hold actions and plates through the host and client sessions', async () => {
+  fake.peer = new FakePeer();
+  const host = await createRoom('internet', 'Host', { ...config, mode: 'bomb', map: 'downtown' });
+  expect(host.lobby.config.mode).toBe('bomb');
+  const vitals = vi.fn();
+  host.on('vitals', vitals);
+  host.sendPlate(); // lobby: ignored
+  host.sendActionStart('plant');
+  expect(vitals).not.toHaveBeenCalled();
+  host.startMatch();
+  expect(host.lobby.round?.sites.map((s) => s.id)).toEqual(['A', 'B']);
+  expect(host.lobby.round?.sites[0]).toMatchObject({ x: 15, z: 13 });
+  vitals.mockClear();
+  host.sendPlate();
+  expect(vitals).toHaveBeenCalledWith({ t: 'vitals', hp: 100, armor: 100, plates: 2 });
+  host.sendActionStart('revive', 'nobody');
+  host.sendActionCancel();
+  host.leave();
+
+  fake.peer = new FakePeer();
+  const pending = joinRoom('internet', 'Guest', 'ABCD');
+  await vi.waitFor(() => expect(fake.peer?.connection.send).toHaveBeenCalled());
+  const lobby: LobbyState = { config, players: [], scores: [0, 0], phase: 'lobby' };
+  fake.peer.connection.emit('data', { t: 'welcome', you: 'guest', lobby });
+  const session = await pending;
+  session.sendPlate();
+  expect(fake.peer.connection.send).toHaveBeenCalledTimes(1);
+  fake.peer.connection.emit('data', { t: 'start' });
+  session.sendActionStart('revive', 'mate');
+  session.sendActionStart('plant');
+  session.sendActionCancel();
+  session.sendPlate();
+  const sent = fake.peer.connection.send.mock.calls.map((call: unknown[]) => call[0]);
+  expect(sent.slice(1)).toEqual([
+    { t: 'actionStart', kind: 'revive', target: 'mate' },
+    { t: 'actionStart', kind: 'plant' },
+    { t: 'actionCancel' },
+    { t: 'plate' },
+  ]);
   session.leave();
 });

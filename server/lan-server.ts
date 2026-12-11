@@ -4,7 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
 import type { Server, ServerWebSocket } from 'bun';
-import { MAX_PLAYERS, isCameraMode, type RoomListing } from '../js/net/protocol.ts';
+import {
+  DEFAULT_GAME_MODE,
+  MAX_PLAYERS,
+  isCameraMode,
+  isGameMode,
+  type RoomListing,
+} from '../js/net/protocol.ts';
 import { DEFAULT_MAP, isMapKey } from '../js/maps/definitions.ts';
 
 const ROOM_TTL_MS = 8000;
@@ -54,6 +60,7 @@ function sanitizeListing(code: string, body: unknown): RoomListing | null {
     players: clamp(b.players as number, 0, MAX_PLAYERS),
     maxPlayers: clamp(b.maxPlayers as number, 1, MAX_PLAYERS),
     maxScore: clamp(b.maxScore as number, 1, 1000),
+    mode: isGameMode(b.mode) ? b.mode : DEFAULT_GAME_MODE,
     map: isMapKey(b.map) ? b.map : DEFAULT_MAP,
     camera: isCameraMode(b.camera) ? b.camera : 'free',
     phase: b.phase as RoomListing['phase'],

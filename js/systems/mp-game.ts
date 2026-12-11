@@ -17,27 +17,33 @@ import {
   clearDamageDirections,
   showHitMarker,
   showMenu,
+  showArmorBreak,
 } from '../ui/hud.ts';
 import { collidesWithWall, getGroundHeight } from '../world/collision.ts';
 import { applyMap, getActiveMap, getMapHalf } from '../world/map.ts';
 import { input } from './input.ts';
 import { startDeathCam, updateDeathCam, resetDeathCam, isDeathCamComplete } from './death-cam.ts';
-import { resetArmor, cancelArmorUse } from './armor.ts';
+import { resetArmor, cancelArmorUse, setPlateAppliedHandler } from './armor.ts';
 import {
   applyWeaponInventory,
   beginBuyWindow,
   getBuySeconds,
   resetWeaponLoadout,
 } from './weapon-actions.ts';
-import { clearDroppedWeapons, getNearbyWeaponDrop, syncDroppedWeapons } from './weapon-drops.ts';
+import { clearDroppedWeapons, syncDroppedWeapons } from './weapon-drops.ts';
 import {
   STATE_HZ,
+  DEFAULT_GAME_MODE,
   RESPAWN_SECONDS,
+  START_PLATES,
   TEAM_SPAWNS,
+  type GameMode,
   type PoseState,
+  type RoundState,
   type Session,
   type TeamId,
   type WeaponAction,
+  isGameMode,
 } from '../net/protocol.ts';
 import {
   syncRoster,
@@ -52,10 +58,32 @@ import {
   getAvatarWeapon,
   getAvatarTeam,
   setTeammateTagsVisible,
+  setFfaMode,
 } from '../net/remote-players.ts';
 import { acceptPing, clearPings } from './pings.ts';
 import type { PingTarget } from '../net/protocol.ts';
 import { resetViewModeForSolo, setMatchCameraMode } from './view-mode.ts';
+import { resetMovementState } from './movement-physics.ts';
+import { traversalProgress } from './traversal.ts';
+import { resetThirdPersonCamera } from './third-person-camera.ts';
+// Knock-down / revive (bomb mode): local downed state, revive hold-F, "+" markers.
+import { bindDowned, isLocalDowned, updateDowned } from './downed.ts';
+import { getActiveHoldAction } from './hold-action.ts';
+import type { HoldActionKind } from '../net/protocol.ts';
+// Game modes (ffa / bomb): vitals, round HUD, bomb sites + plant/defuse, spectating.
+import { noteLocalDamage, resetLocalVitals, setLocalVitals } from './player-vitals.ts';
+import { getRoundHud } from '../ui/round-hud.ts';
+import { getBombSites } from '../maps/bomb-sites.ts';
+import {
+  bindBombHold,
+  clearBomb,
+  expireStaleBombAction,
+  showBombSites,
+  syncBombHoldAction,
+  syncBombRound,
+  updateBombVisuals,
+} from './bomb.ts';
+import { isSpectating, startSpectating, stopSpectating, updateSpectate } from './spectate.ts';
 
 const EYE = 1.6;
 const SEND_INTERVAL = 1 / STATE_HZ;
@@ -75,7 +103,9 @@ let lastZ = 0;
 let overlay: HTMLElement | null = null;
 let weaponRevision = 0;
 let weaponRequestAt = -Infinity;
-let lastAutoTargetId: number | null = null;
+let matchMode: GameMode | null = null;
+let round: RoundState | null = null;
+let roundAt = 0; // performance.now() when `round` arrived
 const lastHitHeadshots = new Map<string, boolean>();
 const aimDirection = new THREE.Vector3();
 
@@ -89,14 +119,48 @@ export function getMyTeam(): TeamId {
   return myTeam;
 }
 
+/** Mode of the running match (null outside multiplayer). */
+export function getMpGameMode(): GameMode | null {
+  return session ? matchMode : null;
+}
+
+/** Latest bomb round snapshot (null outside bomb mode). */
+export function getMpRound(): RoundState | null {
+  return session && matchMode === 'bomb' ? round : null;
+}
+
+/** Remaining time of the current bomb phase, counted down locally. */
+export function getMpRoundRemainingMs(now: number = performance.now()): number {
+  return round ? Math.max(0, round.remainingMs - Math.max(0, now - roundAt)) : 0;
+}
+
+/** Bomb mode pre-round countdown: local movement and shooting are frozen. */
+export function isRoundFrozen(): boolean {
+  return game.mode === 'mp' && getMpRound()?.phase === 'pre';
+}
+
+/** Players of `team` are friendly to me (never in free for all). */
+export function isFriendlyTeam(team: TeamId): boolean {
+  return matchMode !== 'ffa' && team === myTeam;
+}
+
+/** Remote player `id` is a teammate (false in free for all and for unknown ids). */
+export function isFriendly(id: string): boolean {
+  const team = getAvatarTeam(id) ?? session?.lobby.players.find((p) => p.id === id)?.team;
+  return team !== undefined && isFriendlyTeam(team);
+}
+
 export function sendMultiplayerPing(target: PingTarget): void {
   if (session && !dead && !game.gameOver) session.sendPing(target);
 }
 
-export function getMultiplayerOpponents(): { name: string; weapon: WeaponKey | null }[] {
+export function getMultiplayerOpponents(): {
+  name: string;
+  weapon: WeaponKey | null;
+}[] {
   return (
     session?.lobby.players
-      .filter((entry) => entry.alive && entry.team !== myTeam)
+      .filter((entry) => entry.alive && entry.id !== session?.myId && !isFriendlyTeam(entry.team))
       .map(({ id, name }) => ({ name, weapon: getAvatarWeapon(id) })) ?? []
   );
 }
@@ -154,11 +218,12 @@ export function mpReportShot(
 }
 
 // A bullet struck avatar `playerId`. Teammates take nothing (no marker, no message): the host is
-// authoritative, so we only report the damage and wait for the 'damage' event.
+// authoritative, so we only report the damage and wait for the 'damage' event. In free for all
+// everyone is an opponent; during the bomb pre-round countdown nobody can be hurt.
 export function mpRegisterHit(playerId: string, damage: number, headshot = false): void {
-  if (!session) return;
+  if (!session || isRoundFrozen()) return;
   const team = getAvatarTeam(playerId);
-  if (team === undefined || team === myTeam) return;
+  if (team === undefined || isFriendlyTeam(team)) return;
   lastHitHeadshots.set(playerId, headshot);
   if (headshot) session.sendHit(playerId, damage, true);
   else session.sendHit(playerId, damage);
@@ -184,8 +249,21 @@ function getOverlay(): HTMLElement {
 
 function showDeathOverlay(): void {
   const el = getOverlay();
-  const left = Math.max(0, Math.ceil(RESPAWN_SECONDS - (performance.now() / 1000 - deathAt)));
-  el.textContent = 'RESPAWN IN ' + left;
+  if (matchMode === 'bomb') {
+    // no respawn: a slim banner near the top while spectating teammates
+    el.textContent = 'ELIMINATED — spectating';
+    el.style.alignItems = 'flex-start';
+    el.style.paddingTop = '17vh';
+    el.style.background = 'transparent';
+    el.style.fontSize = '26px';
+  } else {
+    const left = Math.max(0, Math.ceil(RESPAWN_SECONDS - (performance.now() / 1000 - deathAt)));
+    el.textContent = 'RESPAWN IN ' + left;
+    el.style.alignItems = 'center';
+    el.style.paddingTop = '0';
+    el.style.background = 'rgba(120,0,0,0.35)';
+    el.style.fontSize = '42px';
+  }
   el.style.display = 'flex';
 }
 
@@ -236,7 +314,12 @@ function placePlayer(x: number, y: number, z: number, yaw: number): void {
   player.slideTimer = 0;
   player.slideCooldown = 0;
   player.slideDirection.set(0, 0, -1);
+  player.velX = 0;
+  player.velZ = 0;
   player.velY = 0;
+  resetMovementState();
+  player.traversal = null;
+  resetThirdPersonCamera();
   player.onGround = true;
   player.yaw = yaw;
   player.pitch = 0;
@@ -244,6 +327,11 @@ function placePlayer(x: number, y: number, z: number, yaw: number): void {
   camera.rotation.set(0, yaw, 0, 'YXZ');
   lastX = x;
   lastZ = z;
+}
+
+// PoseState.action only while a hold action (revive / plant / defuse) runs.
+function withHoldAction(kind: HoldActionKind | undefined): { action?: HoldActionKind } {
+  return kind ? { action: kind } : {};
 }
 
 function sendLocalPose(s: Session, alignToCrosshair = false): void {
@@ -267,6 +355,12 @@ function sendLocalPose(s: Session, alignToCrosshair = false): void {
       prone: player.stance === 'prone',
       sliding: player.sliding,
       weapon: equipped ?? 'unarmed',
+      ...(player.traversal
+        ? { traversal: { kind: player.traversal.kind, t: traversalProgress(player.traversal) } }
+        : {}),
+      // downed/action are host-authoritative; echoed for animation (systems/downed.ts)
+      downed: isLocalDowned(),
+      ...withHoldAction(getActiveHoldAction()?.kind),
     },
     {
       revision: weaponRevision,
@@ -325,8 +419,45 @@ function freezeWorld(): void {
   document.exitPointerLock();
 }
 
+// Bomb mode: a new round snapshot from the host ('round' message or lobby.round).
+function applyRound(s: Session, next: RoundState, now: number = performance.now()): void {
+  const prev = round;
+  round = next;
+  roundAt = now;
+  getRoundHud()?.setRound(next, now);
+  syncBombRound(next, prev, now);
+  syncBombHoldAction(next, s.myId, now);
+  const newRound = next.phase === 'pre' && (prev === null || prev.round !== next.round);
+  if (newRound && prev !== null) {
+    // fresh round: the host respawns everyone right after this message
+    clearPings();
+    clearImpacts();
+    clearDamageDirections();
+  }
+  if (next.phase === 'pre') leaveSpectate();
+  if (prev?.phase !== next.phase || prev.round !== next.round)
+    emit('mp:round', { round: next, prevPhase: prev?.phase ?? null });
+}
+
+function leaveSpectate(): void {
+  if (!isSpectating()) return;
+  stopSpectating();
+  getRoundHud()?.setSpectating(null);
+}
+
+function beginSpectate(s: Session): void {
+  startSpectating({
+    myId: s.myId,
+    getMyTeam,
+    getPlayers: () => s.lobby.players,
+    onTargetChange: (name) => getRoundHud()?.setSpectating(name),
+  });
+}
+
 function bind(s: Session): void {
   unsubs.push(
+    // downed/revive wiring (systems/downed.ts); its unsubscribe resets the downed state
+    bindDowned(s, getMyTeam, () => s.lobby.config.mode === 'bomb'),
     s.on('lobby', () => syncAvatars(s)),
     s.on('poses', (poses) => {
       // unknown ids (late joiner) get an avatar from the roster before the pose is buffered
@@ -350,7 +481,9 @@ function bind(s: Session): void {
     }),
     s.on('damage', (m) => {
       if (m.target === s.myId) {
-        player.hp = m.hp;
+        // While downed `hp` is the bleed-out pool: systems/downed.ts owns that state.
+        if (!m.downed) setLocalVitals(m.hp, m.armor ?? player.armor);
+        noteLocalDamage();
         flashDamage();
         const from = getAvatarPosition(m.attacker);
         if (from) showDamageDirection(from);
@@ -358,8 +491,15 @@ function bind(s: Session): void {
         updateHUD();
       } else {
         avatarDamaged(m.target);
+        if (m.attacker === s.myId && m.armorBroke) showArmorBreak();
       }
     }),
+    s.on('vitals', (m) => {
+      setLocalVitals(m.hp, m.armor);
+      game.armor = m.plates;
+      updateHUD();
+    }),
+    s.on('round', (m) => applyRound(s, m.round)),
     s.on('kill', (m) => {
       game.mpScores = [m.scores[0], m.scores[1]];
       emit('mp:kill', m);
@@ -385,13 +525,15 @@ function bind(s: Session): void {
     s.on('respawn', (m) => {
       if (m.id === s.myId) {
         dead = false;
+        leaveSpectate();
         hideDeathOverlay();
         resetDeathCam();
         placePlayer(m.x, m.y, m.z, m.yaw);
-        player.hp = player.maxHp;
+        resetLocalVitals();
+        game.armor = START_PLATES;
+        beginBuyWindow();
         weaponRevision = m.weaponRevision;
         weaponRequestAt = -Infinity;
-        lastAutoTargetId = null;
         resetWeaponLoadout(m.loadout);
         sendLocalPose(s);
         updateHUD();
@@ -402,6 +544,7 @@ function bind(s: Session): void {
     }),
     s.on('end', (m) => {
       game.mpScores = [m.scores[0], m.scores[1]];
+      leaveSpectate();
       freezeWorld();
       updateHUD();
       emit('mp:end', m);
@@ -434,13 +577,13 @@ export function startMultiplayerMatch(s: Session): void {
   clearCorpses();
 
   // reset the local player
-  game.armor = 2;
+  game.armor = START_PLATES;
   game.score = 0; // my kills
   game.mpScores = [0, 0];
   resetWeaponLoadout();
   clearImpacts();
   resetArmor();
-  player.hp = player.maxHp;
+  resetLocalVitals();
   dead = false;
   hideDeathOverlay();
   resetDeathCam();
@@ -449,7 +592,6 @@ export function startMultiplayerMatch(s: Session): void {
   sprintSeen = false;
   weaponRevision = 0;
   weaponRequestAt = -Infinity;
-  lastAutoTargetId = null;
   lastHitHeadshots.clear();
 
   const me = s.lobby.players.find((p) => p.id === s.myId);
@@ -457,8 +599,32 @@ export function startMultiplayerMatch(s: Session): void {
   const spot = pickSpawn(myTeam, myIndexInTeam(s, myTeam));
   placePlayer(spot.x, spot.y, spot.z, spot.yaw);
 
+  // game mode: ffa renders everyone as an enemy; bomb shows sites and offers plant/defuse
+  matchMode = isGameMode(s.lobby.config.mode) ? s.lobby.config.mode : DEFAULT_GAME_MODE;
+  round = null;
+  roundAt = 0;
+  setFfaMode(matchMode === 'ffa');
+  setPlateAppliedHandler(() => session?.sendPlate());
+  getRoundHud()?.setMatch({
+    mode: matchMode,
+    myId: s.myId,
+    myTeam,
+    maxScore: s.lobby.config.maxScore,
+  });
+  if (matchMode === 'bomb') {
+    showBombSites(s.lobby.round?.sites ?? getBombSites(getActiveMap()));
+    bindBombHold({
+      myId: s.myId,
+      getRound: () => round,
+      getMyTeam,
+      canAct: () =>
+        session === s && !dead && !game.gameOver && !isLocalDowned() && !isRoundFrozen(),
+    });
+  }
+
   syncAvatars(s);
   bind(s);
+  if (matchMode === 'bomb' && s.lobby.round) applyRound(s, s.lobby.round);
   updateHUD();
 
   // The remote 'start' is not a user gesture, so the lock may be refused: fall back to the
@@ -483,10 +649,15 @@ export function stopMultiplayerMatch(): void {
   clearDroppedWeapons();
   hideDeathOverlay();
   resetDeathCam();
+  leaveSpectate();
+  clearBomb();
+  setPlateAppliedHandler(null);
   dead = false;
+  round = null;
   lastHitHeadshots.clear();
   if (game.mode === 'mp' && session) freezeWorld();
   session = null;
+  matchMode = null;
 }
 
 // Leave the match: back to the solo start menu.
@@ -519,6 +690,7 @@ export function updateMultiplayer(dt: number, localSprinting: boolean): void {
   if (!s) return;
 
   updateAvatars(dt);
+  updateDowned(); // downed HUD, revive prompt/progress, "+" markers
 
   // infer motion from travelled distance so ESC / dead states need no special casing
   if (dt > 0) {
@@ -531,15 +703,22 @@ export function updateMultiplayer(dt: number, localSprinting: boolean): void {
 
   if (dead) {
     updateDeathCam(dt);
-    if (isDeathCamComplete()) showDeathOverlay();
-  } else if (input.pointerLocked) {
-    const nearby = getNearbyWeaponDrop();
-    if (!nearby) lastAutoTargetId = null;
-    else if (nearby.id !== lastAutoTargetId) {
-      if (requestWeaponAction({ targetId: nearby.id, automatic: true }))
-        lastAutoTargetId = nearby.id;
+    if (isDeathCamComplete()) {
+      showDeathOverlay();
+      // bomb: no respawn — follow living teammates until the next round
+      if (matchMode === 'bomb' && !game.gameOver) {
+        if (!isSpectating()) beginSpectate(s);
+        updateSpectate(dt);
+      }
     }
   }
+
+  if (matchMode === 'bomb') {
+    const now = performance.now();
+    expireStaleBombAction(now);
+    updateBombVisuals(round, getMpRoundRemainingMs(now), now);
+  }
+  getRoundHud()?.tick();
 
   sendAcc += dt;
   if (sendAcc >= SEND_INTERVAL) {

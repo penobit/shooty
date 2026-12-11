@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_GAME_MODE,
   DEFAULT_MAX_SCORE,
+  GAME_MODE_NAMES,
+  GAME_MODES,
+  isGameMode,
   MAX_PLAYERS,
   RESPAWN_SECONDS,
   ROOM_PREFIX,
@@ -23,5 +27,15 @@ describe('shared network protocol constants', () => {
     for (const spawn of [...TEAM_SPAWNS[0], ...TEAM_SPAWNS[1]]) {
       expect([spawn.x, spawn.y, spawn.z, spawn.yaw].every(Number.isFinite)).toBe(true);
     }
+  });
+
+  it('recognizes every game mode', () => {
+    for (const mode of GAME_MODES) {
+      expect(isGameMode(mode)).toBe(true);
+      expect(GAME_MODE_NAMES[mode]).toBeTruthy();
+    }
+    expect(isGameMode('ctf')).toBe(false);
+    expect(isGameMode(undefined)).toBe(false);
+    expect(GAME_MODES).toContain(DEFAULT_GAME_MODE);
   });
 });

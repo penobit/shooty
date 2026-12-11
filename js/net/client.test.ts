@@ -39,7 +39,14 @@ vi.mock('./transport.ts', () => ({
 }));
 
 const lobby: LobbyState = {
-  config: { name: 'Arena', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
+  config: {
+    name: 'Arena',
+    mode: 'tdm',
+    maxScore: 5,
+    maxPlayers: 4,
+    map: 'foundry',
+    camera: 'free',
+  },
   players: [],
   scores: [0, 0],
   phase: 'lobby',
@@ -254,4 +261,55 @@ it('wraps non-error connection failures', async () => {
   const client = new Client('internet', 'ABCD');
   await expect(client.connect('Alice')).rejects.toThrow('Connection failed');
   expect(peer.destroy).toHaveBeenCalled();
+});
+
+it('forwards vitals, knock-down, revive, and round messages', async () => {
+  const peer = new FakePeer();
+  const client = await connectedClient(peer);
+  const events = {
+    vitals: vi.fn(),
+    downed: vi.fn(),
+    revive: vi.fn(),
+    revived: vi.fn(),
+    round: vi.fn(),
+  };
+  client.events.on('vitals', events.vitals);
+  client.events.on('downed', events.downed);
+  client.events.on('revive', events.revive);
+  client.events.on('revived', events.revived);
+  client.events.on('round', events.round);
+  const round = {
+    round: 2,
+    attackers: 1,
+    phase: 'live',
+    remainingMs: 1000,
+    wins: [1, 0],
+    sites: [{ id: 'A', x: 1, z: 2, radius: 4 }],
+    bomb: null,
+    action: null,
+    winner: null,
+    reason: null,
+  };
+  peer.connection.emit('data', { t: 'vitals', hp: 50, armor: 20, plates: 1 });
+  peer.connection.emit('data', { t: 'downed', victim: 'a', attacker: 'b', bleedMs: 30000 });
+  peer.connection.emit('data', { t: 'revive', target: 'a', reviver: null, remainingMs: 2000 });
+  peer.connection.emit('data', { t: 'revived', target: 'a', reviver: 'c', hp: 50 });
+  peer.connection.emit('data', { t: 'round', round });
+  expect(events.vitals).toHaveBeenCalledWith({ t: 'vitals', hp: 50, armor: 20, plates: 1 });
+  expect(events.downed).toHaveBeenCalledWith({
+    t: 'downed',
+    victim: 'a',
+    attacker: 'b',
+    bleedMs: 30000,
+  });
+  expect(events.revive).toHaveBeenCalledWith({
+    t: 'revive',
+    target: 'a',
+    reviver: null,
+    remainingMs: 2000,
+  });
+  expect(events.revived).toHaveBeenCalledWith({ t: 'revived', target: 'a', reviver: 'c', hp: 50 });
+  expect(events.round).toHaveBeenCalledWith({ t: 'round', round });
+  expect(client.lobby.round).toEqual(round);
+  client.leave();
 });

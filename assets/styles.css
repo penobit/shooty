@@ -9,6 +9,10 @@ body {
   font-family: 'Courier New', monospace;
   user-select: none;
 }
+/* WebGL canvas: js/ui/vitals-overlay.ts sets a greyscale filter at low health */
+body > canvas {
+  transition: filter 0.5s ease;
+}
 #hud {
   position: fixed;
   inset: 0;
@@ -401,12 +405,6 @@ body {
   color: #8a9ab8;
   margin-top: 14px;
   line-height: 1.8;
-}
-#armorPill.empty {
-  opacity: 0.4;
-}
-#armorPill {
-  color: #7fe7ff;
 }
 #toast {
   position: absolute;
@@ -1568,4 +1566,255 @@ select.mpInput {
 game-hud,
 game-scope {
   display: contents;
+}
+
+/* armor points bar + plate count (js/ui/armor-meter.ts) */
+armor-meter {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-width: 190px;
+  padding: 7px 14px 8px;
+  background: rgba(10, 15, 25, 0.75);
+  border: 1px solid #3c455e;
+  border-radius: 14px;
+  color: #7fe7ff;
+}
+armor-meter .armorMeterHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  letter-spacing: 3px;
+}
+armor-meter .armorMeterPlates {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+armor-meter .armorMeterPlateIcon {
+  display: inline-block;
+  width: 9px;
+  height: 12px;
+  background: linear-gradient(160deg, #bff4ff, #2aa8cf);
+  clip-path: polygon(50% 0, 100% 18%, 100% 62%, 50% 100%, 0 62%, 0 18%);
+}
+armor-meter.noPlates .armorMeterPlates {
+  opacity: 0.4;
+}
+armor-meter .armorMeterTrack {
+  display: flex;
+  gap: 4px;
+}
+armor-meter .armorMeterSeg {
+  flex: 1;
+  height: 9px;
+  background: rgba(127, 231, 255, 0.12);
+  border: 1px solid rgba(127, 231, 255, 0.35);
+  border-radius: 2px;
+  overflow: hidden;
+  transform: skewX(-18deg);
+}
+armor-meter .armorMeterFill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #1b9fd0, #a8f1ff);
+  box-shadow: 0 0 8px #00c8ff;
+  transition: width 0.18s ease-out;
+}
+armor-meter.empty .armorMeterLabel {
+  color: #6c7891;
+}
+armor-meter.broke {
+  animation: armorMeterBreak 0.55s ease-out;
+}
+armor-meter.broke .armorMeterSeg {
+  border-color: #fff;
+  background: rgba(255, 70, 70, 0.35);
+}
+@keyframes armorMeterBreak {
+  0% {
+    transform: translateX(0);
+    border-color: #fff;
+    box-shadow: 0 0 18px #7fe7ff;
+  }
+  15% {
+    transform: translateX(-6px) rotate(-1deg);
+  }
+  30% {
+    transform: translateX(5px) rotate(1deg);
+  }
+  45% {
+    transform: translateX(-4px);
+  }
+  60% {
+    transform: translateX(3px);
+  }
+  80% {
+    transform: translateX(-1px);
+  }
+  100% {
+    transform: translateX(0);
+    border-color: #3c455e;
+    box-shadow: none;
+  }
+}
+
+/* low-health blood on the screen edges (js/ui/vitals-overlay.ts sets --blood 0..1) */
+vitals-overlay {
+  --blood: 0;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+vitals-overlay .bloodLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.6s ease,
+    transform 0.6s ease;
+}
+vitals-overlay .bloodEdge {
+  background: radial-gradient(
+    ellipse 75% 70% at 50% 50%,
+    transparent 55%,
+    rgba(110, 0, 0, 0.35) 78%,
+    rgba(70, 0, 0, 0.9) 100%
+  );
+  opacity: calc(var(--blood) * 1.15);
+  transform: scale(calc(1.3 - var(--blood) * 0.3));
+}
+vitals-overlay .bloodSplatter {
+  background:
+    radial-gradient(
+      circle at 0% 0%,
+      rgba(120, 0, 0, 0.92) 0 9%,
+      rgba(95, 0, 0, 0.55) 15%,
+      transparent 27%
+    ),
+    radial-gradient(ellipse 22% 30% at 100% 6%, rgba(105, 0, 0, 0.85), transparent 70%),
+    radial-gradient(ellipse 13% 26% at 0% 58%, rgba(130, 6, 6, 0.8), transparent 72%),
+    radial-gradient(ellipse 11% 20% at 100% 66%, rgba(115, 0, 0, 0.75), transparent 70%),
+    radial-gradient(
+      circle at 100% 100%,
+      rgba(110, 0, 0, 0.92) 0 8%,
+      rgba(85, 0, 0, 0.5) 14%,
+      transparent 25%
+    ),
+    radial-gradient(circle at 3% 100%, rgba(120, 4, 4, 0.85) 0 6%, transparent 19%),
+    radial-gradient(ellipse 26% 12% at 64% 100%, rgba(100, 0, 0, 0.7), transparent 70%),
+    radial-gradient(ellipse 20% 9% at 30% 0%, rgba(100, 0, 0, 0.65), transparent 70%),
+    radial-gradient(circle at 13% 19%, rgba(125, 0, 0, 0.85) 0 0.7%, transparent 1%),
+    radial-gradient(circle at 9% 31%, rgba(125, 0, 0, 0.8) 0 0.45%, transparent 0.7%),
+    radial-gradient(circle at 88% 22%, rgba(125, 0, 0, 0.85) 0 0.6%, transparent 0.9%),
+    radial-gradient(circle at 93% 84%, rgba(125, 0, 0, 0.8) 0 0.8%, transparent 1.1%),
+    radial-gradient(circle at 17% 88%, rgba(125, 0, 0, 0.8) 0 0.5%, transparent 0.8%),
+    radial-gradient(circle at 81% 93%, rgba(125, 0, 0, 0.75) 0 0.4%, transparent 0.7%);
+  opacity: calc((var(--blood) - 0.3) * 1.6);
+  transform: scale(calc(1.25 - var(--blood) * 0.25));
+  filter: blur(1px);
+}
+vitals-overlay .bloodPulse {
+  background: radial-gradient(
+    ellipse 70% 65% at 50% 50%,
+    transparent 45%,
+    rgba(140, 0, 0, 0.45) 75%,
+    rgba(90, 0, 0, 0.85) 100%
+  );
+  opacity: 0;
+}
+vitals-overlay.critical .bloodPulse {
+  animation: bloodPulse 1.1s ease-in-out infinite;
+}
+@keyframes bloodPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  36% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+/* shooter feedback: the target's armor cracked (showArmorBreak in js/ui/hud.ts) */
+#armorBreakMarker {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+#armorBreakMarker .abShard {
+  position: absolute;
+  left: -17px;
+  top: -17px;
+  width: 34px;
+  height: 34px;
+  border: 2px solid #dff8ff;
+  border-radius: 3px;
+  box-shadow:
+    0 0 8px #46c8ff,
+    inset 0 0 6px rgba(70, 200, 255, 0.6);
+  transform: rotate(45deg);
+}
+/* the diamond is cut along a jagged crack into two halves that fly apart */
+#armorBreakMarker .abLeft {
+  clip-path: polygon(0 0, 52% 0, 40% 30%, 58% 48%, 42% 70%, 55% 100%, 0 100%);
+}
+#armorBreakMarker .abRight {
+  clip-path: polygon(52% 0, 100% 0, 100% 100%, 55% 100%, 42% 70%, 58% 48%, 40% 30%);
+}
+#armorBreakMarker.show {
+  animation: armorBreakPop 0.42s ease-out forwards;
+}
+#armorBreakMarker.show .abLeft {
+  animation: armorShardLeft 0.42s ease-out forwards;
+}
+#armorBreakMarker.show .abRight {
+  animation: armorShardRight 0.42s ease-out forwards;
+}
+@keyframes armorBreakPop {
+  0% {
+    opacity: 1;
+    transform: scale(1.45);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+@keyframes armorShardLeft {
+  0%,
+  30% {
+    transform: rotate(45deg) translate(0, 0);
+  }
+  100% {
+    transform: rotate(38deg) translate(-7px, 3px);
+  }
+}
+@keyframes armorShardRight {
+  0%,
+  30% {
+    transform: rotate(45deg) translate(0, 0);
+  }
+  100% {
+    transform: rotate(52deg) translate(7px, -3px);
+  }
 }

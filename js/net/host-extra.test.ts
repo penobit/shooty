@@ -25,6 +25,7 @@ function makeHost(
     id?: string;
     maxScore?: number;
     maxPlayers?: number;
+    mode?: RoomConfig['mode'];
     options?: ConstructorParameters<typeof Host>[3];
   } = {},
 ): Host {
@@ -33,6 +34,7 @@ function makeHost(
     'Host',
     {
       name: 'Room',
+      mode: opts.mode ?? 'tdm',
       maxScore: opts.maxScore ?? 5,
       maxPlayers: opts.maxPlayers ?? 8,
       map: 'foundry',
@@ -55,6 +57,15 @@ const pose: PoseState = {
   sliding: false,
   weapon: 'pistol',
 };
+
+/** Strips armor so legacy hp assertions stay simple. */
+function noArmor(h: Host, ...ids: string[]): void {
+  const players = (h as unknown as { players: Map<string, { armor: number }> }).players;
+  for (const id of ids) {
+    const p = players.get(id);
+    if (p) p.armor = 0;
+  }
+}
 
 function join(h: Host, c: ReturnType<typeof conn>, team?: 0 | 1): void {
   h.addConn(c);
@@ -134,6 +145,7 @@ it('normalizes room config, eye heights, direct joins, and single-player pose fl
     'Host',
     {
       name: '',
+      mode: 'nope' as RoomConfig['mode'],
       maxScore: 0,
       maxPlayers: 0,
       map: 'nope' as RoomConfig['map'],
@@ -143,6 +155,7 @@ it('normalizes room config, eye heights, direct joins, and single-player pose fl
   );
   expect(h.lobby.config).toEqual({
     name: 'Room',
+    mode: 'tdm',
     maxScore: 1,
     maxPlayers: MAX_PLAYERS,
     map: DEFAULT_MAP,
@@ -225,7 +238,7 @@ it('routes every player message type and ignores malformed or stopped input', ()
   const ticking = new Host(
     'tick',
     'Tick',
-    { name: 'Tick', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
+    { name: 'Tick', mode: 'tdm', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
     {},
   );
   vi.advanceTimersByTime(150);
@@ -335,6 +348,7 @@ it('validates shots, hits, knife range, kills, respawns, and pings', () => {
   h.flushPoses();
 
   h.startMatch();
+  noArmor(h, 'a', 'b');
   h.flushPoses();
   h.shot(hostId, { weapon: 'pistol', hand: 'left', ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: 1 });
   expect(a.log.some((m) => m.t === 'shot' && m.hand === 'left')).toBe(true);
@@ -400,6 +414,7 @@ it('reports the killing weapon and headshot state in kill messages', () => {
   const a = conn('a');
   join(h, a, 1);
   h.startMatch();
+  noArmor(h, 'a');
   h.pose('host', { ...pose, weapon: 'ar' }, { revision: 0, kit: 'assault', ammo: [12, 30] });
   h.pose('a', { ...pose, z: -1 });
   h.hit('host', 'a', 120, true);
@@ -420,6 +435,7 @@ it('rate limits hits per second', () => {
   const a = conn('a');
   join(h, a, 1);
   h.startMatch();
+  noArmor(h, 'a');
   h.pose('host', pose, { revision: 0, kit: 'assault', ammo: [10, 20] });
   h.pose('a', { ...pose, z: -1 });
   for (let i = 0; i < 20; i++) h.hit('host', 'a', 1);
@@ -437,6 +453,7 @@ it('ends the match at the score limit and emits every local event', () => {
   join(h, a, 1);
   h.startMatch();
   h.startMatch();
+  noArmor(h, 'a');
   h.pose(hostId, pose, { revision: 0, kit: 'assault', ammo: [10, 20] });
   h.pose('a', { ...pose, z: -1 }, { revision: 0, kit: 'engineer', ammo: [5, 10] });
 

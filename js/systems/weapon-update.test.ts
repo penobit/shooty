@@ -104,7 +104,21 @@ vi.mock('./ads.ts', () => ({
 }));
 vi.mock('./armor.ts', () => ({ getArmorLower: f.getArmorLower }));
 vi.mock('../entities/player.ts', () => ({ player: f.player }));
-vi.mock('../models/slide-legs.ts', () => ({ updateSlideLegs: f.updateSlideLegs }));
+vi.mock('../models/slide-legs.ts', () => ({
+  updateSlideLegs: f.updateSlideLegs,
+  hideSlideLegs: vi.fn(),
+}));
+const view = vi.hoisted(() => ({ third: false }));
+vi.mock('./view-mode.ts', () => ({ isThirdPerson: () => view.third }));
+vi.mock('../models/weapons/weapon-materials.ts', async () => {
+  const THREE = await import('three');
+  return {
+    getWeaponMaterials: () => ({
+      skin: new THREE.MeshBasicMaterial(),
+      sleeve: new THREE.MeshBasicMaterial(),
+    }),
+  };
+});
 vi.mock('../core/scene.ts', async () => {
   const THREE = await import('three');
   return { camera: new THREE.PerspectiveCamera(75, 1, 0.1, 400) };
@@ -125,6 +139,16 @@ import { camera } from '../core/scene.ts';
 import { mapColliders } from '../world/map.ts';
 import { KNIFE_SLASH } from '../weapons/melee.ts';
 import { updateWeapon } from './weapon-update.ts';
+import { areTraversalHandsVisible } from '../models/traversal-hands.ts';
+import { areReviveHandsVisible } from '../models/revive-hands.ts';
+import { setLocalDownedFlag } from './downed-state.ts';
+import {
+  beginHoldAction,
+  registerHoldActionProvider,
+  resetHoldActions,
+  setHoldActionSender,
+} from './hold-action.ts';
+import type { TraversalState } from './traversal.ts';
 
 type Flash = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
@@ -232,6 +256,8 @@ function resetGame(): void {
 
   player.sliding = false;
   player.stance = 'standing';
+  (player as { traversal: TraversalState | null }).traversal = null;
+  view.third = false;
 
   input.mouseDown = false;
   input.secondaryDown = false;
@@ -272,6 +298,38 @@ describe('weapon update', () => {
     expect(f.updateSlideLegs).toHaveBeenCalledWith(0.016);
     expect(f.cancelWeaponInspect).toHaveBeenCalled();
     expect(gunGroup.visible).toBe(false);
+  });
+
+  it('puts the gun away and never fires while downed', () => {
+    installWeapon('ar');
+    setLocalDownedFlag(true);
+    game.weapon.reloading = true;
+    input.mouseDown = true;
+    gunGroup.visible = true;
+    updateWeapon(0.05, false, false);
+    expect(gunGroup.visible).toBe(false);
+    expect(f.shoot).not.toHaveBeenCalled();
+    expect(game.weapon.reloading).toBe(false);
+    expect(areReviveHandsVisible()).toBe(false);
+    setLocalDownedFlag(false);
+    input.mouseDown = false;
+  });
+
+  it('shows the pumping revive hands instead of the gun during a hold action', () => {
+    installWeapon('ar');
+    resetHoldActions();
+    setHoldActionSender({ start: vi.fn(), cancel: vi.fn() });
+    registerHoldActionProvider(() => ({ kind: 'revive', target: 'a', label: 'REVIVE A' }));
+    beginHoldAction();
+    input.mouseDown = true;
+    updateWeapon(0.05, false, false);
+    expect(gunGroup.visible).toBe(false);
+    expect(areReviveHandsVisible()).toBe(true);
+    expect(f.shoot).not.toHaveBeenCalled();
+    resetHoldActions();
+    input.mouseDown = false;
+    for (let i = 0; i < 30; i++) updateWeapon(0.05, false, false);
+    expect(areReviveHandsVisible()).toBe(false);
   });
 
   it('ticks cooldowns but suspends reload, shooting and auto-reload while an mp action is pending', () => {
@@ -515,5 +573,59 @@ describe('weapon update', () => {
     game.weapon.ammo = 5;
     updateWeapon(0.1, false, false);
     expect(f.startReload).not.toHaveBeenCalled();
+  });
+
+  describe('traversal', () => {
+    function startTraversal(kind: 'vault' | 'climb' | 'window', elapsed: number): void {
+      (player as { traversal: TraversalState | null }).traversal = {
+        kind,
+        duration: 1,
+        elapsed,
+        glassBroken: false,
+        start: new THREE.Vector3(),
+        end: new THREE.Vector3(),
+        obstacleTopY: 1,
+        gripX: 0,
+        gripZ: 0,
+        dirX: 0,
+        dirZ: -1,
+        window: null,
+      };
+    }
+
+    it('lowers the gun and blocks shooting and auto-reload while traversing', () => {
+      installWeapon('pistol');
+      updateWeapon(0.1, false, false);
+      const restY = gunGroup.position.y;
+      input.mouseDown = true;
+      game.weapon.reloadOnRelease = true;
+      startTraversal('vault', 0.3);
+      for (let i = 0; i < 10; i++) updateWeapon(0.05, false, false);
+      expect(gunGroup.position.y).toBeLessThan(restY - 0.5);
+      expect(f.shoot).not.toHaveBeenCalled();
+      input.mouseDown = false;
+      updateWeapon(0.05, false, false);
+      expect(f.startReload).not.toHaveBeenCalled();
+
+      (player as { traversal: TraversalState | null }).traversal = null;
+      for (let i = 0; i < 30; i++) updateWeapon(0.05, false, false);
+      expect(gunGroup.position.y).toBeCloseTo(restY, 1);
+    });
+
+    it('shows hands only while traversing in first person', () => {
+      installWeapon('pistol');
+      updateWeapon(0.1, false, false);
+      expect(areTraversalHandsVisible()).toBe(false);
+      startTraversal('climb', 0.4);
+      updateWeapon(0.05, false, false);
+      expect(areTraversalHandsVisible()).toBe(true);
+      view.third = true;
+      updateWeapon(0.05, false, false);
+      expect(areTraversalHandsVisible()).toBe(false);
+      view.third = false;
+      (player as { traversal: TraversalState | null }).traversal = null;
+      updateWeapon(0.05, false, false);
+      expect(areTraversalHandsVisible()).toBe(false);
+    });
   });
 });

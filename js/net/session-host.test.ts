@@ -14,6 +14,7 @@ import {
 
 vi.mock('../world/spawn.ts', () => ({
   findRandomSpawn: vi.fn(() => ({ x: 1, y: 0, z: 2, yaw: 0 })),
+  findTeamSpawn: vi.fn(() => null),
 }));
 vi.mock('../systems/weapon-drops.ts', () => ({
   getWeaponDropPositionAt: vi.fn(() => ({ x: 0, y: 0, z: 0, yaw: 0 })),
@@ -65,6 +66,7 @@ vi.mock('./transport.ts', () => ({
 
 const config: RoomConfig = {
   name: 'Arena',
+  mode: 'tdm',
   maxScore: 5,
   maxPlayers: 4,
   map: 'foundry',

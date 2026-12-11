@@ -6,24 +6,45 @@ import { updateImpacts } from './projectiles.ts';
 import { updateGlass } from '../entities/glass.ts';
 import { updateCorpses } from './corpses.ts';
 import { updateEnemies } from './enemy-ai.ts';
+import { updateHitReactions } from './hit-reactions.ts';
 import { updateHUD } from '../ui/hud.ts';
 import { updateMinimap } from '../ui/minimap.ts';
 import { updateArmor } from './armor.ts';
+import { updateLocalRegen } from './player-vitals.ts';
 import { updateDeathSequence } from './game-flow.ts';
 import { isDeathCamComplete } from './death-cam.ts';
-import { updateMultiplayer, isLocalDead } from './mp-game.ts';
-import { updateSoloWeaponDrops, updateWeaponPickupPrompt } from './weapon-drops.ts';
+import { updateMultiplayer, isLocalDead, isRoundFrozen } from './mp-game.ts';
+import {
+  updateSoloWeaponDrops,
+  updateWeaponDropVisuals,
+  updateWeaponPickupPrompt,
+} from './weapon-drops.ts';
 import { cancelWeaponInspect } from './weapon-inspect.ts';
 import { buyMenu } from '../ui/buy-menu.ts';
 import { updatePings } from './pings.ts';
 import { hideThirdPersonAvatar, updateThirdPersonAvatar } from './third-person-avatar.ts';
+
+// Bomb pre-round countdown: the player may look around and switch weapons, but movement,
+// jumping, stance changes and firing are held back until the round goes live.
+function updateFrozenPlayer(dt: number): ReturnType<typeof updatePlayer> {
+  const keys = input.keys;
+  input.keys = {};
+  input.mouseDown = false;
+  input.crouchPressed = false;
+  input.pronePressed = false;
+  try {
+    return updatePlayer(dt);
+  } finally {
+    input.keys = keys;
+  }
+}
 
 function updateMp(dt: number): void {
   // network time never pauses: remote avatars and pose sending run even while ESC is held.
   // Only the local player's own input is frozen (mouse released, dead, or match over).
   let localSprinting = false;
   if (input.pointerLocked && !isLocalDead()) {
-    const { moving, sprinting } = updatePlayer(dt);
+    const { moving, sprinting } = isRoundFrozen() ? updateFrozenPlayer(dt) : updatePlayer(dt);
     localSprinting = sprinting;
     updateWeapon(dt, moving, sprinting);
     updateThirdPersonAvatar(dt, moving, sprinting);
@@ -47,6 +68,7 @@ export function update(dt: number): void {
   if (!game.started) return;
   if (game.mode === 'mp') {
     // after the match ended the world is frozen
+    updateWeaponDropVisuals(dt);
     if (!game.gameOver) updateMp(dt);
     return;
   }
@@ -60,7 +82,8 @@ export function update(dt: number): void {
     // reveal is over and the menu is up.
     if (!isDeathCamComplete()) {
       updateEnemies(dt);
-      updateSoloWeaponDrops();
+      updateHitReactions(dt);
+      updateSoloWeaponDrops(dt);
       updateHUD();
       updateMinimap();
     }
@@ -70,14 +93,16 @@ export function update(dt: number): void {
   if (!input.pointerLocked) return;
 
   const { moving, sprinting } = updatePlayer(dt);
-  updateSoloWeaponDrops();
+  updateSoloWeaponDrops(dt);
   updateWeapon(dt, moving, sprinting);
   updateThirdPersonAvatar(dt, moving, sprinting);
   updateImpacts(dt);
   updateGlass(dt);
   updateEnemies(dt);
+  updateHitReactions(dt);
   updateCorpses(dt);
   updateArmor(dt);
+  if (!game.gameOver) updateLocalRegen(dt); // solo only: the multiplayer host sends vitals
   updateWeaponPickupPrompt(!game.gameOver);
   updateHUD();
   updateMinimap();

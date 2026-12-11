@@ -26,6 +26,11 @@ import { isMultiplayerWeaponActionPending } from './mp-game.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import { getDualPistols } from '../models/weapons/firearms.ts';
 import { isThirdPerson } from './view-mode.ts';
+import { traversalProgress } from './traversal.ts';
+import { updateTraversalHands } from '../models/traversal-hands.ts';
+import { updateReviveHands } from '../models/revive-hands.ts';
+import { isLocalDowned } from './downed-state.ts';
+import { isHoldActionActive } from './hold-action.ts';
 
 type FlashMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
@@ -40,6 +45,7 @@ let sprintT = 0;
 let crouchT = 0;
 let sprintFireTimer = 0;
 let wallTuck = 0;
+let traversalT = 0;
 const SPRINT_FIRE_HOLD = 0.16;
 const wallRay = new THREE.Raycaster();
 const muzzlePosition = new THREE.Vector3();
@@ -62,6 +68,23 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
     slidePose = 0;
   } else {
     slidePose = updateSlideLegs(dt);
+  }
+  const traversal = player.traversal ?? null;
+  if (traversal && !thirdPerson) {
+    updateTraversalHands(traversal.kind, traversalProgress(traversal), traversal);
+  } else {
+    updateTraversalHands(null, 0);
+  }
+  // Knocked down / holding F (systems/downed.ts): gun put away, no fire or reload; a hold
+  // action shows the pumping revive hands instead.
+  const downed = isLocalDowned();
+  const holding = !downed && isHoldActionActive();
+  updateReviveHands(holding && !thirdPerson, dt);
+  if (downed || holding) {
+    cancelWeaponInspect();
+    game.weapon.reloading = false;
+    gunGroup.visible = false;
+    return;
   }
   if (getEquippedWeapon() === null) {
     cancelWeaponInspect();
@@ -289,6 +312,14 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
   gunGroup.position.y -= armorLow * 0.9;
   gunGroup.position.x += armorLow * 0.15;
   gunGroup.rotation.x -= armorLow * 0.6;
+  // traversal: the gun dips down-right out of view while the hands take over
+  const traversalTarget = traversal ? 1 : 0;
+  traversalT += (traversalTarget - traversalT) * (1 - Math.exp(-dt * (traversal ? 20 : 10)));
+  const trav = smooth(0, 1, traversalT);
+  gunGroup.position.y -= trav * 0.9;
+  gunGroup.position.x += trav * 0.2;
+  gunGroup.rotation.x -= trav * 0.5;
+  gunGroup.rotation.z -= trav * 0.3;
   applyWeaponInspect(dt, gunGroup.position, gunGroup.rotation);
 
   // The viewmodel is attached to the camera, so player collision does not stop
@@ -328,7 +359,7 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
 
   // ---- shoot ----
   const stabbing = getEquippedWeapon() === 'knife' && input.secondaryDown;
-  if ((input.mouseDown || stabbing) && !pendingWeaponAction) {
+  if ((input.mouseDown || stabbing) && !pendingWeaponAction && !traversal) {
     shoot(sprinting || player.sliding, stabbing);
   }
 
@@ -338,7 +369,8 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
     game.weapon.reloadOnRelease &&
     !input.mouseDown &&
     !game.weapon.reloading &&
-    !game.weapon.switching
+    !game.weapon.switching &&
+    !traversal
   ) {
     game.weapon.reloadOnRelease = false;
     if (game.weapon.ammo <= 0) startReload(game.weapon.reloadBolt);

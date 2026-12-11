@@ -178,7 +178,7 @@ describe('network validation', () => {
   });
 
   it('validates weapon drops, changes, and respawn loadouts', () => {
-    const drop = { id: 1, weapon: 'pistol', ammo: 10, x: 0, y: 0, z: 0, yaw: 0 };
+    const drop = { id: 1, weapon: 'pistol', ammo: 5, x: 0, y: 0, z: 0, yaw: 0 };
     expect(parseHostMsg({ t: 'weaponDrops', drops: [drop] })).toEqual({
       t: 'weaponDrops',
       drops: [drop],
@@ -192,7 +192,7 @@ describe('network validation', () => {
     const change = {
       slots: ['pistol', 'ar'],
       equipped: 'pistol',
-      pickedUp: { weapon: 'pistol', ammo: 10 },
+      pickedUp: { weapon: 'pistol', ammo: 5 },
     };
     expect(parseHostMsg({ t: 'weaponAction', revision: 2, change })).toEqual({
       t: 'weaponAction',
@@ -279,7 +279,14 @@ describe('network validation', () => {
     expect(parseHostMsg({ t: 'start' })).toEqual({ t: 'start' });
 
     const lobby = {
-      config: { name: 'Arena', maxScore: 30, maxPlayers: 8, map: 'foundry', camera: 'free' },
+      config: {
+        name: 'Arena',
+        mode: 'tdm',
+        maxScore: 30,
+        maxPlayers: 8,
+        map: 'foundry',
+        camera: 'free',
+      },
       players: [],
       scores: [0, 0] as [number, number],
       phase: 'lobby' as const,
@@ -386,7 +393,14 @@ describe('network validation', () => {
         phase: 'ended',
       }),
     ).toEqual({
-      config: { name: 'Room', maxScore: 30, maxPlayers: 8, map: 'downtown', camera: 'free' },
+      config: {
+        name: 'Room',
+        mode: 'tdm',
+        maxScore: 30,
+        maxPlayers: 8,
+        map: 'downtown',
+        camera: 'free',
+      },
       players: [],
       scores: [0, 0],
       phase: 'ended',
@@ -426,4 +440,26 @@ describe('network validation', () => {
       })?.players,
     ).toEqual([]);
   });
+});
+
+it('validates the optional traversal pose field', () => {
+  const base = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, weapon: 'rifle' };
+  expect(parsePose({ ...base, traversal: { kind: 'climb', t: 0.5 } })?.traversal).toEqual({
+    kind: 'climb',
+    t: 0.5,
+  });
+  expect(parsePose({ ...base, traversal: { kind: 'window', t: 9 } })?.traversal?.t).toBe(1);
+  expect(parsePose({ ...base, traversal: { kind: 'vault', t: -3 } })?.traversal?.t).toBe(0);
+  for (const bad of [
+    { kind: 'fly', t: 0.5 },
+    { kind: 'vault', t: NaN },
+    { kind: 'vault' },
+    'vault',
+    null,
+  ]) {
+    const parsed = parsePose({ ...base, traversal: bad });
+    expect(parsed).not.toBeNull();
+    expect(parsed).not.toHaveProperty('traversal');
+  }
+  expect(parsePose(base)).not.toHaveProperty('traversal');
 });

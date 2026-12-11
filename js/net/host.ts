@@ -2,7 +2,9 @@
 // rules can be tested without WebRTC.
 import { Emitter } from './emitter.ts';
 import { parseClientMsg, cleanName, isWeaponKey } from './validate.ts';
-import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
+import { DEFAULT_MAP, MAPS, isMapKey } from '../maps/definitions.ts';
+import { getBombSites } from '../maps/bomb-sites.ts';
+import { applyDamage, applyDownedDamage, applyPlate, regenerate } from '../systems/vitals.ts';
 import { KITS, canKitBuyWeapon, type KitKey } from '../weapons/kits.ts';
 import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
@@ -16,15 +18,45 @@ import {
   type FirearmLoadout,
   type WeaponSlots,
 } from '../weapons/inventory.ts';
-import { isCameraMode, MAX_PLAYERS, RESPAWN_SECONDS, STATE_HZ, TEAM_SPAWNS } from './protocol.ts';
+import {
+  BLEED_OUT_MS,
+  BOMB_FUSE_MS,
+  BOMB_ROUNDS,
+  BOMB_ROUNDS_TO_WIN,
+  DEFUSE_RANGE,
+  DEFUSE_TIME_MS,
+  DEFAULT_GAME_MODE,
+  DOWNED_HP,
+  isCameraMode,
+  isGameMode,
+  MAX_ARMOR_HP,
+  MAX_HP,
+  MAX_PLAYERS,
+  PLANT_TIME_MS,
+  RESPAWN_SECONDS,
+  REVIVE_HP,
+  REVIVE_RANGE,
+  REVIVE_TIME_MS,
+  ROUND_POST_MS,
+  ROUND_PRE_MS,
+  ROUND_TIME_MS,
+  START_PLATES,
+  STATE_HZ,
+  TEAM_SPAWNS,
+} from './protocol.ts';
 import type {
+  BombSite,
   ClientMsg,
+  HoldActionKind,
   HostMsg,
   LobbyState,
   PlayerInfo,
   PoseState,
   PingTarget,
   RoomConfig,
+  RoundEndReason,
+  RoundPhase,
+  RoundState,
   SessionEvents,
   TeamId,
   WeaponAction,
@@ -38,14 +70,29 @@ export interface HostConn {
   close(): void;
 }
 
+export interface SpawnSpot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
 export interface HostOptions {
   spawnLoadout?: (random: () => number) => FirearmLoadout;
   random?: () => number;
   now?: () => number; // ms
-  /** Disable the pose-relay interval (tests call flushPoses()). */
+  /** Disable the pose-relay/tick interval (tests call flushPoses() and tick()). */
   manualPoseFlush?: boolean;
   /** Returns a random wall-free spawn, or null if none was found (falls back to TEAM_SPAWNS). */
-  spawnFinder?: (rand: () => number) => { x: number; y: number; z: number; yaw: number } | null;
+  spawnFinder?: (rand: () => number) => SpawnSpot | null;
+  /**
+   * Returns a wall-free spawn from the map's spawns for `team`, or null when the map has none.
+   * `index` is the player's slot within the team so teammates spread over the spawn points.
+   * Used in tdm and bomb mode (ffa always spawns randomly).
+   */
+  teamSpawnFinder?: (team: TeamId, rand: () => number, index: number) => SpawnSpot | null;
+  /** Bomb mode plant zones. Defaults to getBombSites() of the room's map. */
+  bombSites?: BombSite[];
   placeWeaponDrop?: (
     pose: PoseState,
     forward: boolean,
@@ -54,9 +101,19 @@ export interface HostOptions {
   isWeaponDropTargeted?: (pose: PoseState, drop: DroppedWeapon) => boolean;
 }
 
+interface HoldAction {
+  kind: HoldActionKind;
+  target: string; // revive: downed teammate id; '' for plant/defuse
+  endsAt: number;
+}
+
 interface Player {
   info: PlayerInfo;
   hp: number;
+  armor: number;
+  plates: number;
+  lastDamageAt: number;
+  lastVitalsAt: number;
   pose: PoseState | null;
   poseDirty: boolean;
   conn: HostConn | null; // null = host's own local player
@@ -67,17 +124,42 @@ interface Player {
   inventory: { slots: WeaponSlots; ammo: [number, number]; equipped: WeaponKey | null } | null;
   loadout?: FirearmLoadout;
   kit?: KitKey;
+  // knock-down state (bomb mode)
+  bleedHp: number;
+  bleedUntil: number;
+  bleedPausedMs: number | null; // bleed-out time left while a revive is in progress
+  downedBy: string | null;
+  action: HoldAction | null;
 }
 
-const MAX_HP = 100;
+interface Round {
+  round: number;
+  attackers: TeamId;
+  phase: RoundPhase;
+  endsAt: number;
+  bomb: RoundState['bomb'];
+  winner: TeamId | null;
+  reason: RoundEndReason | null;
+}
+
 const MAX_HITS_PER_SEC = 20;
 const MAX_DAMAGE = 120;
 const JOIN_TIMEOUT_MS = 10000;
 const MAX_WEAPON_DROPS = 128;
 const MIN_INTERACT_DOT = 0.9;
+const VITALS_INTERVAL_MS = 200; // regen vitals updates are throttled to ~5 Hz
+const ACTION_RANGE_SLACK = 0.75; // tolerance while a hold action is in progress
 
 export function getPoseEyeY(pose: PoseState): number {
   return pose.y + (pose.eyeHeight ?? (pose.prone ? 0.52 : pose.crouched ? 1.05 : 1.6));
+}
+
+function otherTeam(team: TeamId): TeamId {
+  return team === 0 ? 1 : 0;
+}
+
+function poseDistance(a: PoseState, b: { x: number; y: number; z: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
 function isWalkingOverDrop(pose: PoseState, drop: DroppedWeapon): boolean {
@@ -128,6 +210,7 @@ export class Host {
   private stopped = false;
   private readonly rand: () => number;
   private readonly spawnFinder: HostOptions['spawnFinder'] | null;
+  private readonly teamSpawnFinder: HostOptions['teamSpawnFinder'] | null;
   private readonly now: () => number;
   private readonly spawnLoadout: HostOptions['spawnLoadout'];
   private buyUntil = 0;
@@ -137,6 +220,9 @@ export class Host {
   private readonly weaponDrops = new Map<number, DroppedWeapon>();
   private readonly weaponDropOwners = new Map<number, string>();
   private nextWeaponDropId = 1;
+  private readonly sites: BombSite[];
+  private round: Round | null = null;
+  private lastTickAt: number | null = null;
 
   constructor(
     readonly selfId: string,
@@ -146,6 +232,7 @@ export class Host {
   ) {
     this.rand = opts.random ?? Math.random;
     this.spawnFinder = opts.spawnFinder ?? null;
+    this.teamSpawnFinder = opts.teamSpawnFinder ?? null;
     this.now = opts.now ?? Date.now;
     this.spawnLoadout = opts.spawnLoadout;
     this.placeWeaponDrop = opts.placeWeaponDrop ?? defaultDropPosition;
@@ -153,28 +240,76 @@ export class Host {
     this.isWeaponDropTargeted = opts.isWeaponDropTargeted ?? canTargetDrop;
     this.config = {
       name: String(config.name).slice(0, 32) || 'Room',
+      mode: isGameMode(config.mode) ? config.mode : DEFAULT_GAME_MODE,
       maxScore: Math.max(1, Math.floor(config.maxScore) || 1),
       maxPlayers: Math.max(2, Math.min(MAX_PLAYERS, Math.floor(config.maxPlayers) || MAX_PLAYERS)),
       map: isMapKey(config.map) ? config.map : DEFAULT_MAP,
       camera: isCameraMode(config.camera) ? config.camera : 'free',
     };
+    this.sites = (opts.bombSites ?? getBombSites(MAPS[this.config.map])).map((s) => ({ ...s }));
     this.addPlayer(selfId, cleanName(selfName), 0, null);
     if (!opts.manualPoseFlush)
-      this.poseTimer = setInterval(() => this.flushPoses(), 1000 / STATE_HZ);
+      this.poseTimer = setInterval(() => {
+        this.tick();
+        this.flushPoses();
+      }, 1000 / STATE_HZ);
   }
 
   // ---------------------------------------------------------------- state access
   get lobby(): LobbyState {
-    return {
+    const lobby: LobbyState = {
       config: { ...this.config },
       players: [...this.players.values()].map((p) => ({ ...p.info })),
       scores: [this.scores[0], this.scores[1]],
       phase: this.phase,
     };
+    if (this.config.mode === 'bomb') lobby.round = this.roundState();
+    return lobby;
   }
 
   hpOf(id: string): number | undefined {
     return this.players.get(id)?.hp;
+  }
+
+  armorOf(id: string): number | undefined {
+    return this.players.get(id)?.armor;
+  }
+
+  platesOf(id: string): number | undefined {
+    return this.players.get(id)?.plates;
+  }
+
+  /** Bleed-out pool of a downed player (undefined when not downed). */
+  bleedOf(id: string): number | undefined {
+    const p = this.players.get(id);
+    return p?.info.downed ? p.bleedHp : undefined;
+  }
+
+  /** Bomb mode round snapshot (null in other modes or before the match starts). */
+  roundState(now: number = this.now()): RoundState | null {
+    const r = this.round;
+    if (!r) return null;
+    const actor = this.bombActor();
+    const action = actor?.action;
+    return {
+      round: r.round,
+      attackers: r.attackers,
+      phase: r.phase,
+      remainingMs: Math.max(0, r.endsAt - now),
+      wins: [this.scores[0], this.scores[1]],
+      sites: this.sites.map((s) => ({ ...s })),
+      bomb: r.bomb ? { ...r.bomb } : null,
+      action:
+        actor && action && action.kind !== 'revive'
+          ? {
+              kind: action.kind,
+              player: actor.info.id,
+              remainingMs: Math.max(0, action.endsAt - now),
+            }
+          : null,
+      winner: r.winner,
+      reason: r.reason,
+    };
   }
 
   // ---------------------------------------------------------------- connections
@@ -200,6 +335,7 @@ export class Host {
     if (p && p.conn) {
       this.dropPlayer(p);
       this.broadcastLobby();
+      this.checkElimination(this.now());
     }
   }
 
@@ -244,24 +380,34 @@ export class Host {
   }
 
   private handlePlayerMsg(p: Player, msg: ClientMsg): void {
+    const id = p.info.id;
     switch (msg.t) {
       case 'setTeam':
-        this.setTeam(p.info.id, msg.team);
+        this.setTeam(id, msg.team);
         break;
       case 'pose':
-        this.pose(p.info.id, msg.s, msg.weapons);
+        this.pose(id, msg.s, msg.weapons);
         break;
       case 'weaponAction':
-        this.weaponAction(p.info.id, msg.revision, msg);
+        this.weaponAction(id, msg.revision, msg);
         break;
       case 'shot':
-        this.shot(p.info.id, msg);
+        this.shot(id, msg);
         break;
       case 'hit':
-        this.hit(p.info.id, msg.target, msg.damage);
+        this.hit(id, msg.target, msg.damage, msg.headshot === true);
         break;
       case 'ping':
-        this.ping(p.info.id, msg.target);
+        this.ping(id, msg.target);
+        break;
+      case 'actionStart':
+        this.actionStart(id, msg.kind, msg.target);
+        break;
+      case 'actionCancel':
+        this.actionCancel(id);
+        break;
+      case 'plate':
+        this.plate(id);
         break;
       default:
         break; // join (dup) / start (host only) ignored
@@ -271,7 +417,7 @@ export class Host {
   // ---------------------------------------------------------------- local (host player) API
   setTeam(id: string, team: TeamId): void {
     const p = this.players.get(id);
-    if (!p || this.phase !== 'lobby' || p.info.team === team) return;
+    if (!p || this.phase !== 'lobby' || p.info.team === team || this.config.mode === 'ffa') return;
     const counts = this.teamCounts();
     counts[p.info.team]--;
     counts[team]++;
@@ -282,42 +428,42 @@ export class Host {
 
   startMatch(): void {
     if (this.phase !== 'lobby') return;
+    const now = this.now();
     this.phase = 'playing';
-    this.buyUntil = this.now() + BUY_WINDOW_MS;
+    this.buyUntil = now + BUY_WINDOW_MS;
     this.scores = [0, 0];
+    this.lastTickAt = now;
     this.weaponDrops.clear();
     this.weaponDropOwners.clear();
     for (const p of this.players.values()) {
       p.info.kills = 0;
       p.info.deaths = 0;
-      p.info.alive = true;
-      p.hp = MAX_HP;
+      this.resetVitals(p);
       p.pose = null;
       p.poseDirty = false;
       p.loadout = this.spawnLoadout?.(this.rand);
       this.resetInventory(p);
     }
     this.broadcast({ t: 'start' });
-    this.broadcastLobby();
-    // initial team spawn positions
-    for (const p of this.players.values()) {
-      const s = this.randomSpawn(p.info.team);
-      this.broadcast({
-        t: 'respawn',
-        id: p.info.id,
-        ...s,
-        weaponRevision: p.weaponRevision,
-        loadout: p.loadout,
-      });
+    if (this.config.mode === 'bomb') {
+      this.startRound(1, 0, now);
+      return;
     }
+    this.broadcastLobby();
+    this.spawnAll();
   }
 
   pose(id: string, s: PoseState, weapons?: WeaponPose): void {
     const p = this.players.get(id);
     if (!p || this.phase !== 'playing' || !p.info.alive) return;
+    // downed/action are host-authoritative: never trust the client's copy
+    const clean: PoseState = { ...s };
+    delete clean.downed;
+    delete clean.action;
     for (const [dropId, owner] of this.weaponDropOwners) {
       const drop = this.weaponDrops.get(dropId);
-      if (drop && owner === id && !isWalkingOverDrop(s, drop)) this.weaponDropOwners.delete(dropId);
+      if (drop && owner === id && !isWalkingOverDrop(clean, drop))
+        this.weaponDropOwners.delete(dropId);
     }
     if (weapons?.revision === p.weaponRevision) {
       p.kit ??= weapons.kit;
@@ -325,15 +471,15 @@ export class Host {
       p.inventory ??= { slots: [...p.loadout], ammo: [0, 0], equipped: null };
       const inventory = p.inventory;
       inventory.equipped =
-        s.weapon === 'knife'
+        clean.weapon === 'knife'
           ? 'knife'
-          : (inventory.slots.find((weapon) => weapon === s.weapon) ?? null);
+          : (inventory.slots.find((weapon) => weapon === clean.weapon) ?? null);
       for (const slot of [0, 1] as const) {
         const weapon = inventory.slots[slot];
         inventory.ammo[slot] = weapon ? Math.min(WEAPON_MAG_SIZE[weapon], weapons.ammo[slot]) : 0;
       }
     }
-    p.pose = p.inventory ? { ...s, weapon: p.inventory.equipped ?? 'unarmed' } : s;
+    p.pose = p.inventory ? { ...clean, weapon: p.inventory.equipped ?? 'unarmed' } : clean;
     p.poseDirty = true;
   }
 
@@ -341,7 +487,10 @@ export class Host {
     const player = this.players.get(id);
     if (!player) return;
     const change =
-      player.weaponRevision === revision && this.phase === 'playing' && player.info.alive
+      player.weaponRevision === revision &&
+      this.phase === 'playing' &&
+      player.info.alive &&
+      !player.info.downed
         ? this.applyWeaponAction(player, action)
         : null;
     if (change) {
@@ -446,7 +595,7 @@ export class Host {
 
   shot(id: string, m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void {
     const p = this.players.get(id);
-    if (!p || this.phase !== 'playing' || !p.info.alive) return;
+    if (!p || this.phase !== 'playing' || !p.info.alive || p.info.downed) return;
     const out: HostMsg = {
       t: 'shot',
       id,
@@ -466,8 +615,10 @@ export class Host {
     if (this.phase !== 'playing') return;
     const shooter = this.players.get(shooterId);
     const target = this.players.get(targetId);
-    if (!shooter || !target || !shooter.info.alive || !target.info.alive) return;
-    if (shooter.info.team === target.info.team) return; // no friendly fire (incl. self)
+    if (!shooter || !target || shooter === target) return; // no self damage
+    if (!shooter.info.alive || shooter.info.downed || !target.info.alive) return;
+    if (this.config.mode !== 'ffa' && shooter.info.team === target.info.team) return; // no FF
+    if (this.round?.phase === 'pre') return;
     if (!Number.isFinite(damage) || damage < 1) return;
     if (shooter.inventory?.equipped === 'knife') {
       const from = shooter.pose;
@@ -488,82 +639,384 @@ export class Host {
     if (shooter.hitTimes.length >= MAX_HITS_PER_SEC) return;
     shooter.hitTimes.push(t);
     target.lastHitHeadshot = headshot;
-    target.hp = Math.max(0, target.hp - Math.min(MAX_DAMAGE, damage));
+    const amount = Math.min(MAX_DAMAGE, damage);
+
+    if (target.info.downed) {
+      target.bleedHp = applyDownedDamage(target.bleedHp, amount);
+      this.broadcast({
+        t: 'damage',
+        target: targetId,
+        attacker: shooterId,
+        hp: target.bleedHp,
+        zoneKill: false,
+        armor: 0,
+        downed: true,
+      });
+      if (target.bleedHp > 0) return;
+      this.die(target, shooterId, t);
+      this.checkElimination(t);
+      return;
+    }
+
+    const result = applyDamage({ hp: target.hp, armor: target.armor }, amount);
+    target.hp = result.hp;
+    target.armor = result.armor;
+    target.lastDamageAt = t;
+    const knockDown = target.hp <= 0 && this.config.mode === 'bomb';
     this.broadcast({
       t: 'damage',
       target: targetId,
       attacker: shooterId,
-      hp: target.hp,
+      hp: knockDown ? DOWNED_HP : target.hp,
       zoneKill: false,
+      armor: target.armor,
+      ...(result.armorBroke ? { armorBroke: true } : {}),
+      ...(knockDown ? { downed: true } : {}),
     });
     if (target.hp > 0) return;
-
-    target.info.alive = false;
-    if (this.dropPlayerWeapon(target, target.inventory?.equipped ?? null, false))
-      this.broadcastWeaponDrops();
-    target.pose = null;
-    target.poseDirty = false;
-    target.info.deaths++;
-    shooter.info.kills++;
-    this.scores[shooter.info.team]++;
-    this.broadcast({
-      t: 'kill',
-      victim: targetId,
-      killer: shooterId,
-      scores: [this.scores[0], this.scores[1]],
-      weapon:
-        shooter.inventory?.equipped ??
-        (isWeaponKey(shooter.pose?.weapon) ? shooter.pose.weapon : null),
-      headshot: target.lastHitHeadshot,
-    });
-    if (this.scores[shooter.info.team] >= this.config.maxScore) {
-      this.phase = 'ended';
-      this.clearRespawns();
-      this.broadcast({
-        t: 'end',
-        winner: shooter.info.team,
-        scores: [this.scores[0], this.scores[1]],
-      });
-      this.broadcastLobby();
+    if (knockDown) {
+      this.knockDown(target, shooterId, t);
+      this.checkElimination(t);
       return;
     }
-    this.broadcastLobby();
-    target.respawnTimer = setTimeout(() => this.respawn(target), RESPAWN_SECONDS * 1000);
+    this.die(target, shooterId, t);
   }
 
   ping(id: string, target: PingTarget): void {
     const player = this.players.get(id);
     if (!player || this.phase !== 'playing' || !player.info.alive) return;
+    const ffa = this.config.mode === 'ffa';
     if (target.kind === 'enemy') {
       const enemy = this.players.get(target.id);
-      if (!enemy?.info.alive || enemy.info.team === player.info.team || !enemy.pose) return;
+      if (
+        !enemy?.info.alive ||
+        enemy === player ||
+        (!ffa && enemy.info.team === player.info.team) ||
+        !enemy.pose
+      )
+        return;
     } else {
       const pose = player.pose;
       if (!pose || Math.hypot(target.x - pose.x, target.y - pose.y, target.z - pose.z) > 150)
         return;
     }
-    for (const recipient of this.players.values()) {
-      if (recipient.info.team === player.info.team)
-        this.sendTo(recipient, { t: 'ping', player: id, target });
+    const msg: HostMsg = { t: 'ping', player: id, target };
+    if (ffa) {
+      this.sendTo(player, msg); // no teammates in free for all
+      return;
     }
+    for (const recipient of this.players.values()) {
+      if (recipient.info.team === player.info.team) this.sendTo(recipient, msg);
+    }
+  }
+
+  /** Armor plate applied by the player. Always answers with the authoritative vitals. */
+  plate(id: string): void {
+    const p = this.players.get(id);
+    if (!p || this.phase !== 'playing') return;
+    if (p.info.alive && !p.info.downed && p.plates > 0 && p.armor < MAX_ARMOR_HP) {
+      p.plates--;
+      p.armor = applyPlate(p.armor);
+    }
+    this.sendVitals(p, this.now());
+  }
+
+  /** Start holding a revive (needs `target`), plant or defuse action. Invalid requests are ignored. */
+  actionStart(id: string, kind: HoldActionKind, target?: string): void {
+    const p = this.players.get(id);
+    if (!p || p.action) return;
+    const targetId = kind === 'revive' ? (target ?? '') : '';
+    if (!this.actionValid(p, kind, targetId, 0)) return;
+    const now = this.now();
+    if (kind === 'revive') {
+      const downed = this.players.get(targetId);
+      if (!downed || this.reviverOf(downed)) return;
+      p.action = { kind, target: targetId, endsAt: now + REVIVE_TIME_MS };
+      p.poseDirty = true;
+      downed.bleedPausedMs = Math.max(0, downed.bleedUntil - now);
+      this.broadcast({ t: 'revive', target: targetId, reviver: id, remainingMs: REVIVE_TIME_MS });
+      return;
+    }
+    if (this.bombActor()) return; // only one plant/defuse at a time
+    p.action = {
+      kind,
+      target: '',
+      endsAt: now + (kind === 'plant' ? PLANT_TIME_MS : DEFUSE_TIME_MS),
+    };
+    p.poseDirty = true;
+    this.broadcastRound(now);
+  }
+
+  actionCancel(id: string): void {
+    const p = this.players.get(id);
+    if (p) this.cancelAction(p, this.now());
+  }
+
+  /**
+   * Advances regen, hold actions, bleed-out and the bomb round clock. Runs on the pose interval;
+   * tests call it directly (with `manualPoseFlush`) after moving the injected clock.
+   */
+  tick(now: number = this.now()): void {
+    if (this.stopped || this.phase !== 'playing') {
+      this.lastTickAt = now;
+      return;
+    }
+    const dt = this.lastTickAt === null ? 0 : Math.max(0, now - this.lastTickAt);
+    this.lastTickAt = now;
+    this.tickVitals(now, dt);
+    this.tickActions(now);
+    if (this.phase === 'playing') this.tickBleed(now);
+    if (this.phase === 'playing') this.tickRound(now);
+  }
+
+  private tickVitals(now: number, dt: number): void {
+    for (const p of this.players.values()) {
+      if (!p.info.alive || p.info.downed) continue;
+      const hp = regenerate(p.hp, MAX_HP, now - p.lastDamageAt, dt);
+      if (hp === p.hp) continue;
+      p.hp = hp;
+      if (hp >= MAX_HP || now - p.lastVitalsAt >= VITALS_INTERVAL_MS) this.sendVitals(p, now);
+    }
+  }
+
+  private tickActions(now: number): void {
+    for (const p of [...this.players.values()]) {
+      const a = p.action;
+      if (!a) continue;
+      if (!this.actionValid(p, a.kind, a.target, ACTION_RANGE_SLACK)) this.cancelAction(p, now);
+      else if (now >= a.endsAt) this.completeAction(p, a, now);
+      if (this.phase !== 'playing') return;
+    }
+  }
+
+  private tickBleed(now: number): void {
+    for (const p of [...this.players.values()]) {
+      if (!p.info.alive || !p.info.downed || p.bleedPausedMs !== null || now < p.bleedUntil)
+        continue;
+      p.lastHitHeadshot = false;
+      this.die(p, p.downedBy, now);
+      if (this.phase !== 'playing') return;
+    }
+  }
+
+  private tickRound(now: number): void {
+    const r = this.round;
+    if (!r || now < r.endsAt) return;
+    switch (r.phase) {
+      case 'pre':
+        r.phase = 'live';
+        r.endsAt = now + ROUND_TIME_MS;
+        this.broadcastRound(now);
+        this.broadcastLobby();
+        break;
+      case 'live':
+        this.endRound(otherTeam(r.attackers), 'time', now);
+        break;
+      case 'planted':
+        this.endRound(r.attackers, 'detonated', now);
+        break;
+      case 'post':
+        this.nextRound(now);
+        break;
+    }
+  }
+
+  // ---------------------------------------------------------------- hold actions
+  private actionValid(p: Player, kind: HoldActionKind, targetId: string, slack: number): boolean {
+    const pose = p.pose;
+    if (this.phase !== 'playing' || !p.info.alive || p.info.downed || !pose) return false;
+    if (kind === 'revive') {
+      const t = this.players.get(targetId);
+      if (!t || t === p || t.info.team !== p.info.team || !t.info.alive || !t.info.downed)
+        return false;
+      return !!t.pose && poseDistance(pose, t.pose) <= REVIVE_RANGE + slack;
+    }
+    const r = this.round;
+    if (this.config.mode !== 'bomb' || !r) return false;
+    if (kind === 'plant')
+      return r.phase === 'live' && p.info.team === r.attackers && !!this.siteAt(pose, slack);
+    return (
+      r.phase === 'planted' &&
+      p.info.team !== r.attackers &&
+      !!r.bomb &&
+      poseDistance(pose, r.bomb) <= DEFUSE_RANGE + slack
+    );
+  }
+
+  private completeAction(p: Player, a: HoldAction, now: number): void {
+    p.action = null;
+    p.poseDirty = true;
+    if (a.kind === 'revive') {
+      const t = this.players.get(a.target);
+      if (t) this.revive(t, p, now);
+      return;
+    }
+    const r = this.round;
+    if (!r || !p.pose) return;
+    if (a.kind === 'defuse') {
+      this.endRound(otherTeam(r.attackers), 'defused', now);
+      return;
+    }
+    const site = this.siteAt(p.pose, ACTION_RANGE_SLACK);
+    if (!site) return;
+    r.phase = 'planted';
+    r.endsAt = now + BOMB_FUSE_MS;
+    r.bomb = { site: site.id, x: p.pose.x, y: p.pose.y, z: p.pose.z };
+    this.broadcastRound(now);
+    this.broadcastLobby();
+  }
+
+  /** Stops `p`'s hold action. Revive cancels resume the target's bleed-out timer. */
+  private cancelAction(p: Player, now: number, announce = true): void {
+    const a = p.action;
+    if (!a) return;
+    p.action = null;
+    p.poseDirty = true;
+    if (a.kind !== 'revive') {
+      if (announce) this.broadcastRound(now);
+      return;
+    }
+    const t = this.players.get(a.target);
+    let remainingMs = 0;
+    if (t && t.bleedPausedMs !== null) {
+      remainingMs = t.bleedPausedMs;
+      t.bleedUntil = now + t.bleedPausedMs;
+      t.bleedPausedMs = null;
+    }
+    if (announce) this.broadcast({ t: 'revive', target: a.target, reviver: null, remainingMs });
+  }
+
+  /** Cancels `p`'s own action and any revive targeting `p`. */
+  private cancelActionsInvolving(p: Player, now: number): void {
+    this.cancelAction(p, now);
+    const reviver = this.reviverOf(p);
+    if (reviver) this.cancelAction(reviver, now);
+  }
+
+  private reviverOf(target: Player): Player | undefined {
+    for (const p of this.players.values())
+      if (p.action?.kind === 'revive' && p.action.target === target.info.id) return p;
+    return undefined;
+  }
+
+  private bombActor(): Player | undefined {
+    for (const p of this.players.values()) if (p.action && p.action.kind !== 'revive') return p;
+    return undefined;
+  }
+
+  private siteAt(pose: PoseState, slack: number): BombSite | null {
+    for (const s of this.sites)
+      if (Math.hypot(pose.x - s.x, pose.z - s.z) <= s.radius + slack) return s;
+    return null;
+  }
+
+  // ---------------------------------------------------------------- knock-down / death
+  private knockDown(t: Player, attackerId: string, now: number): void {
+    this.cancelAction(t, now);
+    t.info.downed = true;
+    t.hp = 0;
+    t.armor = 0;
+    t.bleedHp = DOWNED_HP;
+    t.bleedUntil = now + BLEED_OUT_MS;
+    t.bleedPausedMs = null;
+    t.downedBy = attackerId;
+    t.poseDirty = true;
+    this.broadcast({ t: 'downed', victim: t.info.id, attacker: attackerId, bleedMs: BLEED_OUT_MS });
+    this.broadcastLobby();
+  }
+
+  private revive(t: Player, reviver: Player, now: number): void {
+    if (!t.info.alive || !t.info.downed) return;
+    delete t.info.downed;
+    t.hp = REVIVE_HP;
+    t.armor = 0;
+    t.lastDamageAt = now;
+    t.bleedHp = 0;
+    t.bleedPausedMs = null;
+    t.downedBy = null;
+    t.poseDirty = true;
+    this.broadcast({ t: 'revived', target: t.info.id, reviver: reviver.info.id, hp: REVIVE_HP });
+    this.sendVitals(t, now);
+    this.broadcastLobby();
+  }
+
+  /** Kills `target`; `killerId` is credited (may have left the room). Handles mode scoring/end. */
+  private die(target: Player, killerId: string | null, now: number): void {
+    this.cancelActionsInvolving(target, now);
+    target.info.alive = false;
+    delete target.info.downed;
+    target.hp = 0;
+    target.armor = 0;
+    target.bleedHp = 0;
+    target.bleedPausedMs = null;
+    target.downedBy = null;
+    if (this.dropPlayerWeapon(target, target.inventory?.equipped ?? null, false))
+      this.broadcastWeaponDrops();
+    target.pose = null;
+    target.poseDirty = false;
+    target.info.deaths++;
+    const mode = this.config.mode;
+    const killer = killerId === null ? undefined : this.players.get(killerId);
+    const credited = killer && killer !== target ? killer : undefined;
+    if (credited) {
+      credited.info.kills++;
+      if (mode === 'tdm') this.scores[credited.info.team]++;
+    }
+    this.broadcast({
+      t: 'kill',
+      victim: target.info.id,
+      killer: killerId ?? target.info.id,
+      scores: mode === 'ffa' ? [0, 0] : [this.scores[0], this.scores[1]],
+      weapon: killer
+        ? (killer.inventory?.equipped ??
+          (isWeaponKey(killer.pose?.weapon) ? killer.pose.weapon : null))
+        : null,
+      headshot: target.lastHitHeadshot,
+    });
+    if (credited && mode === 'tdm' && this.scores[credited.info.team] >= this.config.maxScore) {
+      this.endMatch(credited.info.team);
+      return;
+    }
+    if (credited && mode === 'ffa' && credited.info.kills >= this.config.maxScore) {
+      this.endMatch(credited.info.team, credited.info.id);
+      return;
+    }
+    this.broadcastLobby();
+    if (mode !== 'bomb')
+      target.respawnTimer = setTimeout(() => this.respawn(target), RESPAWN_SECONDS * 1000);
   }
 
   private respawn(p: Player): void {
     p.respawnTimer = null;
     if (this.stopped || this.phase !== 'playing' || !this.players.has(p.info.id)) return;
-    p.hp = MAX_HP;
-    p.info.alive = true;
-    p.lastHitHeadshot = false;
+    if (this.config.mode === 'bomb') return; // dead players wait for the next round
+    this.resetVitals(p);
     this.resetInventory(p);
     p.weaponRevision++;
     this.broadcast({
       t: 'respawn',
       id: p.info.id,
-      ...this.randomSpawn(p.info.team),
+      ...this.spawnFor(p, Math.floor(this.rand() * 4) || 0),
       weaponRevision: p.weaponRevision,
       loadout: p.loadout,
     });
+    this.sendVitals(p, this.now());
     this.broadcastLobby();
+  }
+
+  private resetVitals(p: Player): void {
+    p.info.alive = true;
+    delete p.info.downed;
+    p.hp = MAX_HP;
+    p.armor = MAX_ARMOR_HP;
+    p.plates = START_PLATES;
+    p.lastDamageAt = -Infinity;
+    p.lastHitHeadshot = false;
+    p.bleedHp = 0;
+    p.bleedUntil = 0;
+    p.bleedPausedMs = null;
+    p.downedBy = null;
+    p.action = null;
   }
 
   private resetInventory(p: Player): void {
@@ -577,12 +1030,117 @@ export class Host {
       : null;
   }
 
+  private sendVitals(p: Player, now: number): void {
+    p.lastVitalsAt = now;
+    this.sendTo(p, { t: 'vitals', hp: p.hp, armor: p.armor, plates: p.plates });
+  }
+
+  // ---------------------------------------------------------------- bomb rounds
+  private startRound(round: number, attackers: TeamId, now: number): void {
+    this.clearRespawns();
+    this.round = {
+      round,
+      attackers,
+      phase: 'pre',
+      endsAt: now + ROUND_PRE_MS,
+      bomb: null,
+      winner: null,
+      reason: null,
+    };
+    this.buyUntil = now + BUY_WINDOW_MS;
+    const hadDrops = this.weaponDrops.size > 0;
+    this.weaponDrops.clear();
+    this.weaponDropOwners.clear();
+    if (round > 1) {
+      for (const p of this.players.values()) {
+        this.resetVitals(p);
+        this.resetInventory(p);
+        p.weaponRevision++;
+        p.pose = null;
+        p.poseDirty = false;
+      }
+    }
+    if (hadDrops) this.broadcastWeaponDrops();
+    this.broadcastRound(now);
+    this.broadcastLobby();
+    this.spawnAll();
+  }
+
+  private endRound(winner: TeamId, reason: RoundEndReason, now: number): void {
+    const r = this.round;
+    if (!r || (r.phase !== 'live' && r.phase !== 'planted')) return;
+    r.phase = 'post';
+    r.endsAt = now + ROUND_POST_MS;
+    r.winner = winner;
+    r.reason = reason;
+    this.scores[winner]++;
+    for (const p of this.players.values()) {
+      if (p.action) this.cancelAction(p, now, p.action.kind === 'revive');
+    }
+    this.broadcastRound(now);
+    this.broadcastLobby();
+  }
+
+  private nextRound(now: number): void {
+    const r = this.round;
+    if (!r) return;
+    const [a, b] = this.scores;
+    if (a >= BOMB_ROUNDS_TO_WIN || b >= BOMB_ROUNDS_TO_WIN || r.round >= BOMB_ROUNDS) {
+      this.endMatch(a > b ? 0 : b > a ? 1 : otherTeam(r.attackers));
+      return;
+    }
+    this.startRound(r.round + 1, otherTeam(r.attackers), now);
+  }
+
+  /**
+   * Bomb mode: a team is eliminated when none of its members is alive and standing. Its downed
+   * members then die, and the round is decided (attackers eliminated after the plant keep the
+   * round going until the bomb detonates or is defused).
+   */
+  private checkElimination(now: number): void {
+    const r = this.round;
+    if (this.config.mode !== 'bomb' || this.phase !== 'playing' || !r) return;
+    if (r.phase !== 'live' && r.phase !== 'planted') return;
+    const up: [boolean, boolean] = [false, false];
+    for (const p of this.players.values())
+      if (p.info.alive && !p.info.downed) up[p.info.team] = true;
+    for (const team of [0, 1] as const) {
+      if (up[team]) continue;
+      for (const p of [...this.players.values()]) {
+        if (p.info.team !== team || !p.info.alive || !p.info.downed) continue;
+        p.lastHitHeadshot = false;
+        this.die(p, p.downedBy, now);
+      }
+    }
+    const defenders = otherTeam(r.attackers);
+    if (!up[defenders]) this.endRound(r.attackers, 'eliminated', now);
+    else if (!up[r.attackers] && r.phase === 'live') this.endRound(defenders, 'eliminated', now);
+  }
+
+  private endMatch(winner: TeamId, winnerId?: string): void {
+    this.phase = 'ended';
+    this.clearRespawns();
+    for (const p of this.players.values()) p.action = null;
+    this.broadcast({
+      t: 'end',
+      winner,
+      scores: [this.scores[0], this.scores[1]],
+      ...(winnerId ? { winnerId } : {}),
+    });
+    this.broadcastLobby();
+  }
+
+  private broadcastRound(now: number): void {
+    const round = this.roundState(now);
+    if (round) this.broadcast({ t: 'round', round });
+  }
+
   // ---------------------------------------------------------------- pose relay
   flushPoses(): void {
     if (this.phase !== 'playing') return;
     const dirty: [string, PoseState][] = [];
     for (const p of this.players.values()) {
-      if (p.poseDirty && p.pose) dirty.push([p.info.id, p.pose]);
+      if (p.poseDirty && p.pose) dirty.push([p.info.id, this.relayPose(p, p.pose)]);
       p.poseDirty = false;
     }
     if (dirty.length === 0) return;
@@ -596,6 +1154,14 @@ export class Host {
       }
       if (any) this.sendTo(r, { t: 'poses', poses });
     }
+  }
+
+  private relayPose(p: Player, pose: PoseState): PoseState {
+    if (!p.info.downed && !p.action) return pose;
+    const out: PoseState = { ...pose };
+    if (p.info.downed) out.downed = true;
+    if (p.action) out.action = p.action.kind;
+    return out;
   }
 
   // ---------------------------------------------------------------- lifecycle
@@ -621,6 +1187,10 @@ export class Host {
     this.players.set(id, {
       info: { id, name, team, kills: 0, deaths: 0, alive: true },
       hp: MAX_HP,
+      armor: MAX_ARMOR_HP,
+      plates: START_PLATES,
+      lastDamageAt: -Infinity,
+      lastVitalsAt: -Infinity,
       pose: null,
       poseDirty: false,
       conn,
@@ -629,11 +1199,17 @@ export class Host {
       respawnTimer: null,
       weaponRevision: 0,
       inventory: null,
+      bleedHp: 0,
+      bleedUntil: 0,
+      bleedPausedMs: null,
+      downedBy: null,
+      action: null,
     });
   }
 
   private dropPlayer(p: Player): void {
     if (p.respawnTimer) clearTimeout(p.respawnTimer);
+    this.cancelActionsInvolving(p, this.now());
     for (const [id, owner] of this.weaponDropOwners) {
       if (owner === p.info.id) this.weaponDropOwners.delete(id);
     }
@@ -663,7 +1239,39 @@ export class Host {
     return c[1] < c[0] ? 1 : 0;
   }
 
-  private randomSpawn(team: TeamId): { x: number; y: number; z: number; yaw: number } {
+  /** Broadcasts a respawn for every player, spreading teammates over the team spawns. */
+  private spawnAll(): void {
+    const index: [number, number] = [0, 0];
+    for (const p of this.players.values()) {
+      const s = this.spawnFor(p, index[p.info.team]++);
+      this.broadcast({
+        t: 'respawn',
+        id: p.info.id,
+        ...s,
+        weaponRevision: p.weaponRevision,
+        loadout: p.loadout,
+      });
+      this.sendVitals(p, this.now());
+    }
+  }
+
+  private spawnFor(p: Player, index: number): SpawnSpot {
+    const mode = this.config.mode;
+    if (mode !== 'ffa') {
+      const found = this.teamSpawnFinder?.(p.info.team, this.rand, index);
+      if (found) return found;
+      if (mode === 'bomb') return this.listSpawn(p.info.team, index);
+    }
+    return this.randomSpawn(p.info.team);
+  }
+
+  private listSpawn(team: TeamId, index: number): SpawnSpot {
+    const list = TEAM_SPAWNS[team];
+    const s = list[index % list.length] ?? { x: 0, y: 0, z: 0, yaw: 0 };
+    return { x: s.x, y: s.y, z: s.z, yaw: s.yaw };
+  }
+
+  private randomSpawn(team: TeamId): SpawnSpot {
     const found = this.spawnFinder?.(this.rand);
     if (found) return found;
     const list = TEAM_SPAWNS[team];
@@ -728,6 +1336,21 @@ export class Host {
         break;
       case 'respawn':
         e.emit('respawn', m);
+        break;
+      case 'vitals':
+        e.emit('vitals', m);
+        break;
+      case 'downed':
+        e.emit('downed', m);
+        break;
+      case 'revive':
+        e.emit('revive', m);
+        break;
+      case 'revived':
+        e.emit('revived', m);
+        break;
+      case 'round':
+        e.emit('round', m);
         break;
       case 'end':
         e.emit('end', m);

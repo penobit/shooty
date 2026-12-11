@@ -23,6 +23,9 @@ import { gunGroup, toggleWeaponHand } from '../models/weapons/viewmodel.ts';
 import { buyMenu } from '../ui/buy-menu.ts';
 import { pingAtCrosshair } from './pings.ts';
 import { isThirdPerson, toggleViewMode } from './view-mode.ts';
+import { toggleThirdPersonShoulder } from './third-person-camera.ts';
+import { isLocalDowned } from './downed-state.ts';
+import { beginHoldAction, endHoldAction, isHoldActionActive } from './hold-action.ts';
 
 export interface InputState {
   keys: Record<string, boolean>;
@@ -62,6 +65,8 @@ document.addEventListener('keyup', (e: KeyboardEvent): void => {
   input.keys[e.key.toLowerCase()] = false;
   if (e.key === 'Shift') input.keys['shift'] = false;
   if (e.key === ' ') input.jumpBlockedUntilRelease = false;
+  // Releasing F cancels a revive / plant / defuse hold (systems/hold-action.ts).
+  if (e.code === 'KeyF') endHoldAction();
 });
 
 // The held state of both buttons is derived from the event's `buttons` bitmask on every
@@ -133,12 +138,18 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
     }
     return;
   }
+  if (e.code === 'KeyX') {
+    if (!e.repeat && isThirdPerson()) toggleThirdPersonShoulder();
+    return;
+  }
   if (e.code === 'KeyH') {
     if (!e.repeat) toggleWeaponHand();
     return;
   }
   if (e.code === 'KeyF') {
     if (!e.repeat) {
+      // Hold F: revive / plant / defuse take priority over a weapon pickup tap.
+      if (isLocalDowned() || beginHoldAction()) return;
       if (game.mode === 'mp') {
         const target = getTargetedWeaponDrop();
         if (target) mpInteractWithDroppedWeapon(target.id);
@@ -146,6 +157,8 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
     }
     return;
   }
+  // Downed or busy with a hold action: no pickups, drops, switching, reloads, plates or inspect.
+  if (isLocalDowned() || isHoldActionActive()) return;
   if (e.code === 'KeyG') {
     if (!e.repeat) {
       if (game.mode === 'mp') mpInteractWithDroppedWeapon(null);
@@ -183,6 +196,7 @@ document.addEventListener('pointerlockchange', (): void => {
     input.secondaryDown = false;
     cancelWeaponInspect();
     updateWeaponPickupPrompt(false);
+    endHoldAction();
     hideSlideLegs();
     if (!game.gameOver && !buyMenu?.open) showMenu();
   }

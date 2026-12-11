@@ -19,10 +19,14 @@ import {
 } from '../systems/enemy-ai.ts';
 import { sounds } from '../audio/sounds.ts';
 import { toListenerSpace } from '../audio/spatial.ts';
-import { TEAM_COLORS } from './protocol.ts';
+import { DOWNED_SPEED_MUL, TEAM_COLORS } from './protocol.ts';
 import type { PoseState, TeamId } from './protocol.ts';
 import { getWeaponSprintMultiplier, WEAPONS, type WeaponKey } from '../weapons/definitions.ts';
 import type { CharacterBody } from '../world/character-collision.ts';
+import { shatterGlassAt } from '../entities/glass.ts';
+import { applyTraversalPose } from '../systems/traversal-pose.ts';
+import type { TraversalKind } from '../systems/traversal.ts';
+import { applyDownedPose, applyRevivePose } from '../systems/downed-pose.ts';
 
 // One avatar per remote player. Poses arrive at ~20 Hz and are rendered INTERP_DELAY seconds
 // in the past so there are normally two snapshots to interpolate between.
@@ -35,6 +39,12 @@ const AIM_DISTANCE = 10;
 const HIT_FLASH_TIME = 0.1;
 const FLASH_TIME = 0.06;
 const RECOIL_TIME = 0.12;
+const TRAVERSAL_BLEND_RATE = 20;
+const TRAVERSAL_MAX_LEAD = 0.08; // local progress may run at most this far ahead of the snapshot
+const WINDOW_BREAK_T = 0.25;
+const WINDOW_BREAK_REACH = 0.6;
+const DOWNED_BLEND_RATE = 6;
+const ACTION_BLEND_RATE = 8;
 
 interface Snapshot {
   t: number; // arrival time, seconds (performance.now() / 1000)
@@ -62,6 +72,17 @@ export interface Avatar {
   proneBlend: number;
   slideBlend: number;
   lastWeapon: string;
+  traversalBlend: number;
+  traversalKind: TraversalKind | null; // last (or current) traversal kind, kept while fading out
+  traversalT: number; // locally advanced progress 0..1, never decreases within a move
+  traversalRate: number; // progress per second, estimated from consecutive snapshots
+  traversalShattered: boolean;
+  /** Knocked down (bomb mode): from the relayed pose or the host's downed/revived messages. */
+  downed: boolean;
+  downedBlend: number;
+  /** Hold action (revive / plant / defuse) animation weight and clock. */
+  actionBlend: number;
+  animTime: number;
 }
 
 export interface RosterEntry {
@@ -77,13 +98,28 @@ const avatars = new Map<string, Avatar>();
 const ALLY_COLOR = TEAM_COLORS[1];
 const ENEMY_COLOR = TEAM_COLORS[0];
 let viewerTeam: TeamId | undefined;
+// Free for all: every other player is an enemy whatever team id the host assigned.
+let ffaMode = false;
 
 const now = (): number => performance.now() / 1000;
 
 const isWeaponKey = (key: string): key is WeaponKey => Object.hasOwn(WEAPONS, key);
 
 function isFriendly(team: TeamId): boolean {
-  return viewerTeam !== undefined && team === viewerTeam;
+  return !ffaMode && viewerTeam !== undefined && team === viewerTeam;
+}
+
+/**
+ * FFA rooms render every other player as an ENEMY (red tint, depth-tested ENEMY tag). Call when
+ * the match starts (lobby.config.mode === 'ffa'); clearAvatars() turns it back off.
+ */
+export function setFfaMode(on: boolean): void {
+  ffaMode = on;
+  for (const avatar of avatars.values()) applyAvatarStyle(avatar, isFriendly(avatar.team));
+}
+
+export function isFfaMode(): boolean {
+  return ffaMode;
 }
 
 function makeTag(name: string, friendly: boolean): THREE.Sprite {
@@ -203,6 +239,15 @@ function createAvatar(info: RosterEntry): Avatar {
     proneBlend: 0,
     slideBlend: 0,
     lastWeapon: 'pistol',
+    traversalBlend: 0,
+    traversalKind: null,
+    traversalT: 0,
+    traversalRate: 0,
+    traversalShattered: false,
+    downed: false,
+    downedBlend: 0,
+    actionBlend: 0,
+    animTime: 0,
   };
   tag.userData.friendly = av.friendly;
   applyAvatarStyle(av, av.friendly);
@@ -246,6 +291,7 @@ export function removeAvatar(id: string): void {
 export function clearAvatars(): void {
   for (const id of [...avatars.keys()]) removeAvatar(id);
   viewerTeam = undefined;
+  ffaMode = false;
 }
 
 // Create avatars for new players, drop the ones that left (`myId` is never given an avatar).
@@ -269,6 +315,8 @@ export function pushPoses(poses: Record<string, PoseState>): void {
     if (!av || !s || av.dead) continue;
     av.buffer.push({ t, s });
     if (av.buffer.length > MAX_BUFFER) av.buffer.shift();
+    // The host strips the client's copy and only sets `downed` while knocked down.
+    av.downed = s.downed === true;
   }
 }
 
@@ -278,6 +326,9 @@ export function setAvatarDead(id: string, dead: boolean): void {
   av.dead = dead;
   av.group.visible = !dead && av.hasPose;
   if (dead) {
+    av.downed = false;
+    av.downedBlend = 0;
+    av.actionBlend = 0;
     av.buffer.length = 0;
     av.hitFlash = 0;
     setEnemyHitFlash(av.body, 0);
@@ -303,7 +354,29 @@ export function teleportAvatar(
   av.lastWeapon = weapon;
   av.knifeSwing = 0;
   av.firingHand = undefined;
+  av.traversalBlend = 0;
+  av.traversalKind = null;
+  av.traversalT = 0;
+  av.traversalRate = 0;
+  av.traversalShattered = false;
+  av.downed = false;
+  av.downedBlend = 0;
+  av.actionBlend = 0;
   av.group.visible = true;
+}
+
+/**
+ * Mirrors the host's downed / revived messages (the relayed pose also carries `downed`, this
+ * keeps the avatar right between pose snapshots). Downed avatars stay hittable.
+ */
+export function setAvatarDowned(id: string, downed: boolean): void {
+  const av = avatars.get(id);
+  if (!av || av.dead) return;
+  av.downed = downed;
+}
+
+export function isAvatarDowned(id: string): boolean {
+  return avatars.get(id)?.downed === true;
 }
 
 export function avatarShot(id: string, weapon: string, hand?: FiringHand): void {
@@ -350,12 +423,20 @@ export function getAvatarWeapon(id: string): WeaponKey | null {
   return weapon && isWeaponKey(weapon) ? weapon : null;
 }
 
-// Live avatars for the minimap (position group, team, alive/visible).
-export function getAvatarList(): { group: THREE.Group; team: TeamId; alive: boolean }[] {
+// Live avatars for the minimap (position group, team, alive/visible, knocked down).
+export function getAvatarList(): {
+  id: string;
+  group: THREE.Group;
+  team: TeamId;
+  alive: boolean;
+  downed: boolean;
+}[] {
   return [...avatars.values()].map((a) => ({
+    id: a.id,
     group: a.group,
     team: a.team,
     alive: !a.dead && a.group.visible,
+    downed: !a.dead && a.downed,
   }));
 }
 
@@ -369,7 +450,10 @@ export function getAvatarColliders(): CharacterBody[] {
       y: av.group.position.y,
       z: av.group.position.z + Math.cos(av.group.rotation.y) * proneOffset,
       radius: 0.5 + av.proneBlend * 0.35,
-      height: Math.max(0.65, 1.8 - av.crouchBlend * 0.55 - av.proneBlend * 1.15),
+      height: Math.max(
+        0.65,
+        (1.8 - av.crouchBlend * 0.55 - av.proneBlend * 1.15) * (1 - av.traversalBlend * 0.5),
+      ),
     });
   }
   return bodies;
@@ -380,6 +464,7 @@ export function getAvatarTeam(id: string): TeamId | undefined {
 }
 
 // Meshes of living, visible avatars (raycast targets; each carries userData.playerId + zone).
+// Downed avatars are included so enemies can finish them off.
 export function getAvatarHitMeshes(): THREE.Mesh[] {
   const out: THREE.Mesh[] = [];
   for (const av of avatars.values()) {
@@ -412,6 +497,12 @@ function sample(av: Avatar, rt: number): PoseState | null {
   const pa = a.s;
   const pb = b.s;
   const near = k < 0.5 ? pa : pb;
+  const ta = pa.traversal;
+  const tb = pb.traversal;
+  const traversal =
+    ta && tb && ta.kind === tb.kind
+      ? { kind: tb.kind, t: ta.t + (tb.t - ta.t) * k }
+      : near.traversal;
   return {
     x: pa.x + (pb.x - pa.x) * k,
     y: pa.y + (pb.y - pa.y) * k,
@@ -424,7 +515,53 @@ function sample(av: Avatar, rt: number): PoseState | null {
     prone: near.prone,
     sliding: near.sliding,
     weapon: near.weapon,
+    ...(traversal ? { traversal } : {}),
+    ...(near.downed ? { downed: true } : {}),
+    ...(near.action ? { action: near.action } : {}),
   };
+}
+
+// Progress rate (1/s) of the traversal between the two newest snapshots that bracket `rt`.
+function traversalRateOf(av: Avatar): number {
+  const [a, b] = av.buffer;
+  if (!a?.s.traversal || !b?.s.traversal || a.s.traversal.kind !== b.s.traversal.kind) return 0;
+  const dt = b.t - a.t;
+  return dt > 1e-3 ? Math.max(0, (b.s.traversal.t - a.s.traversal.t) / dt) : 0;
+}
+
+// Smoothly advance the locally played traversal progress between (and past) snapshots.
+function advanceTraversal(av: Avatar, pose: PoseState | null, dt: number): void {
+  const tr = pose?.traversal;
+  if (!tr) {
+    av.traversalRate = 0;
+    av.traversalShattered = false;
+    return;
+  }
+  const rate = traversalRateOf(av);
+  if (rate > 0) av.traversalRate = rate;
+  if (av.traversalKind !== tr.kind || av.traversalBlend < 0.001) {
+    av.traversalKind = tr.kind;
+    av.traversalT = tr.t;
+    av.traversalShattered = false;
+  } else {
+    const ahead = Math.min(av.traversalT + av.traversalRate * dt, tr.t + TRAVERSAL_MAX_LEAD);
+    av.traversalT = Math.max(av.traversalT, tr.t, ahead);
+  }
+  av.traversalT = Math.min(1, av.traversalT);
+}
+
+function breakWindowIfReached(av: Avatar, yaw: number): void {
+  if (av.traversalKind !== 'window' || av.traversalShattered || av.traversalT <= WINDOW_BREAK_T)
+    return;
+  av.traversalShattered = true;
+  const dir = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const p = av.group.position;
+  shatterGlassAt(
+    p.x + dir.x * WINDOW_BREAK_REACH,
+    p.y + 1.2,
+    p.z + dir.z * WINDOW_BREAK_REACH,
+    dir,
+  );
 }
 
 export function updateAvatars(dt: number): void {
@@ -448,46 +585,69 @@ export function updateAvatars(dt: number): void {
         SPRINT_SPEED *
         (isWeaponKey(pose.weapon) ? getWeaponSprintMultiplier(WEAPONS[pose.weapon].weight) : 1);
       av.speed =
-        !pose.moving || pose.sliding
+        !pose.moving || pose.sliding || pose.traversal
           ? 0
           : pose.sprinting
             ? sprintSpeed
-            : pose.prone
-              ? WALK_SPEED * 0.35
-              : pose.crouched
-                ? WALK_SPEED * 0.68
-                : WALK_SPEED;
+            : av.downed
+              ? WALK_SPEED * DOWNED_SPEED_MUL
+              : pose.prone
+                ? WALK_SPEED * 0.35
+                : pose.crouched
+                  ? WALK_SPEED * 0.68
+                  : WALK_SPEED;
       av.sprinting = pose.sprinting;
       av.lastWeapon = pose.weapon;
     }
     if (!g.visible) continue;
 
     const body = av.body;
+    av.animTime += dt;
+    const holdAction = !av.downed && pose?.action !== undefined;
+    av.downedBlend +=
+      ((av.downed ? 1 : 0) - av.downedBlend) * (1 - Math.exp(-dt * DOWNED_BLEND_RATE));
+    av.actionBlend +=
+      ((holdAction ? 1 : 0) - av.actionBlend) * (1 - Math.exp(-dt * ACTION_BLEND_RATE));
+    if (!av.downed && av.downedBlend < 0.001) av.downedBlend = 0;
+    if (!holdAction && av.actionBlend < 0.001) av.actionBlend = 0;
+    // Downed or busy with a hold action: the weapon is put away.
+    const handsBusy = av.downed || holdAction;
+    advanceTraversal(av, pose, dt);
+    const traversing = pose?.traversal !== undefined;
+    av.traversalBlend +=
+      ((traversing ? 1 : 0) - av.traversalBlend) * (1 - Math.exp(-dt * TRAVERSAL_BLEND_RATE));
+    if (!traversing && av.traversalBlend < 0.001) av.traversalBlend = 0;
     av.crouchBlend += ((pose?.crouched ? 1 : 0) - av.crouchBlend) * (1 - Math.exp(-dt * 9));
-    av.proneBlend += ((pose?.prone ? 1 : 0) - av.proneBlend) * (1 - Math.exp(-dt * 7));
+    av.proneBlend += ((pose?.prone || av.downed ? 1 : 0) - av.proneBlend) * (1 - Math.exp(-dt * 7));
     av.slideBlend += ((pose?.sliding ? 1 : 0) - av.slideBlend) * (1 - Math.exp(-dt * 14));
     const crouchPose = av.crouchBlend * (1 - av.slideBlend);
     const slidePose = av.slideBlend;
     body.scale.y = 1 - av.proneBlend * 0.04;
     body.rotation.x = av.proneBlend * PRONE_BODY_ANGLE;
     body.position.y = av.proneBlend * PRONE_BODY_LIFT;
-    av.tag.position.y = 2.25 - crouchPose * 0.55 - slidePose * 0.85 - av.proneBlend * 0.95;
+    av.tag.position.y =
+      2.25 -
+      crouchPose * 0.55 -
+      slidePose * 0.85 -
+      av.proneBlend * 0.95 -
+      av.actionBlend * (1 - av.proneBlend) * 0.6;
     const u = body.userData as EnemyUserData;
     const unarmed = av.lastWeapon === 'unarmed';
     const holdingKnife = av.lastWeapon === 'knife';
-    u.gun.visible = !unarmed && !holdingKnife;
+    u.gun.visible = !unarmed && !holdingKnife && !handsBusy;
     if (!holdingKnife && isWeaponKey(av.lastWeapon) && av.lastWeapon !== 'knife') {
       displayHeldFirearm(u.gun, av.lastWeapon);
       if (av.lastWeapon === 'elites' && u.flashT > 0 && av.firingHand) {
         selectWorldPistolMuzzle(u.gun, av.firingHand);
       }
     }
-    av.knife.visible = holdingKnife;
+    av.knife.visible = holdingKnife && !handsBusy;
     u.sinceShot += dt;
     u.recoilT -= dt;
     u.flashT -= dt;
     // shouldered rifle unless sprinting (low ready)
-    const aimTarget = unarmed || holdingKnife || av.sprinting || pose?.sliding ? 0 : 1;
+    const aimTarget =
+      unarmed || holdingKnife || av.sprinting || pose?.sliding || traversing || handsBusy ? 0 : 1;
     u.aimBlend += (aimTarget - u.aimBlend) * (1 - Math.exp(-dt * 8));
 
     const dist = g.position.distanceTo(camera.position);
@@ -526,6 +686,14 @@ export function updateAvatars(dt: number): void {
     u.kneeR.rotation.x = THREE.MathUtils.lerp(u.kneeR.rotation.x, 0.34, slidePose);
     u.footL.rotation.x = THREE.MathUtils.lerp(u.footL.rotation.x, 0.98, slidePose);
     u.footR.rotation.x = THREE.MathUtils.lerp(u.footR.rotation.x, 0.84, slidePose);
+
+    if (av.traversalKind && av.traversalBlend > 0) {
+      applyTraversalPose(u, av.traversalKind, av.traversalT, av.traversalBlend);
+    }
+    if (pose && traversing) breakWindowIfReached(av, pose.yaw);
+    // Knock-down / revive poses override the stance and aim posing above.
+    applyDownedPose(u, body, av.downedBlend, av.animTime, av.speed > 0 ? 1 : 0);
+    if (av.actionBlend > 0) applyRevivePose(u, body, av.actionBlend, av.animTime);
 
     u.muzzleFlash.visible = u.flashT > 0;
     if (u.muzzleFlash.visible) u.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.4);

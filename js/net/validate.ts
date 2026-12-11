@@ -1,16 +1,19 @@
 // Shape-checking of everything that arrives from the network. Never trust remote data.
 import type {
+  BombSite,
   ClientMsg,
+  HoldActionKind,
   HostMsg,
   LobbyState,
   PlayerInfo,
   PoseState,
   PingTarget,
+  RoundState,
   TeamId,
   WeaponChange,
   WeaponPose,
 } from './protocol.ts';
-import { isCameraMode } from './protocol.ts';
+import { DEFAULT_GAME_MODE, isCameraMode, isGameMode } from './protocol.ts';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
 import { KITS, type KitKey } from '../weapons/kits.ts';
 import { WEAPON_MAG_SIZE, type FirearmKey, type WeaponKey } from '../weapons/types.ts';
@@ -117,6 +120,18 @@ function parsePingTarget(v: unknown): PingTarget | null {
   return x === null || y === null || z === null ? null : { kind: 'place', x, y, z };
 }
 
+export function isHoldActionKind(v: unknown): v is HoldActionKind {
+  return v === 'revive' || v === 'plant' || v === 'defuse';
+}
+
+function parseTraversal(v: unknown): PoseState['traversal'] | null {
+  if (!isRecord(v)) return null;
+  const kind = v.kind;
+  if (kind !== 'vault' && kind !== 'climb' && kind !== 'window') return null;
+  const t = num(v.t, 1e6);
+  return t === null ? null : { kind, t: Math.max(0, Math.min(1, t)) };
+}
+
 export function parsePose(v: unknown): PoseState | null {
   if (!isRecord(v)) return null;
   const x = num(v.x),
@@ -126,6 +141,7 @@ export function parsePose(v: unknown): PoseState | null {
     pitch = num(v.pitch, 1e6);
   const eyeHeight = num(v.eyeHeight, 1.65);
   const weapon = str(v.weapon, 32);
+  const traversal = parseTraversal(v.traversal);
   if (x === null || y === null || z === null || yaw === null || pitch === null || weapon === null)
     return null;
   return {
@@ -141,6 +157,9 @@ export function parsePose(v: unknown): PoseState | null {
     prone: v.prone === true,
     sliding: v.sliding === true,
     weapon,
+    ...(traversal ? { traversal } : {}),
+    ...(v.downed === true ? { downed: true } : {}),
+    ...(isHoldActionKind(v.action) ? { action: v.action } : {}),
   };
 }
 
@@ -207,6 +226,16 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const target = parsePingTarget(raw.target);
       return target ? { t: 'ping', target } : null;
     }
+    case 'actionStart': {
+      if (!isHoldActionKind(raw.kind)) return null;
+      if (raw.kind !== 'revive') return { t: 'actionStart', kind: raw.kind };
+      const target = str(raw.target, 64);
+      return target === null ? null : { t: 'actionStart', kind: raw.kind, target };
+    }
+    case 'actionCancel':
+      return { t: 'actionCancel' };
+    case 'plate':
+      return { t: 'plate' };
     case 'start':
       return { t: 'start' };
     default:
@@ -228,7 +257,94 @@ function parsePlayer(v: unknown): PlayerInfo | null {
   const kills = num(v.kills, 1e6),
     deaths = num(v.deaths, 1e6);
   if (id === null || team === null || kills === null || deaths === null) return null;
-  return { id, name: cleanName(v.name), team, kills, deaths, alive: v.alive !== false };
+  return {
+    id,
+    name: cleanName(v.name),
+    team,
+    kills,
+    deaths,
+    alive: v.alive !== false,
+    ...(v.downed === true ? { downed: true } : {}),
+  };
+}
+
+function parseBombSite(v: unknown): BombSite | null {
+  if (!isRecord(v) || (v.id !== 'A' && v.id !== 'B')) return null;
+  const x = num(v.x),
+    z = num(v.z),
+    radius = num(v.radius, 1000);
+  if (x === null || z === null || radius === null || radius <= 0) return null;
+  return { id: v.id, x, z, radius };
+}
+
+const ROUND_PHASES: readonly RoundState['phase'][] = ['pre', 'live', 'planted', 'post'];
+const ROUND_END_REASONS: readonly NonNullable<RoundState['reason']>[] = [
+  'eliminated',
+  'time',
+  'detonated',
+  'defused',
+];
+
+function isRoundPhase(v: unknown): v is RoundState['phase'] {
+  return ROUND_PHASES.some((phase) => phase === v);
+}
+
+function isRoundEndReason(v: unknown): v is NonNullable<RoundState['reason']> {
+  return ROUND_END_REASONS.some((reason) => reason === v);
+}
+
+export function parseRoundState(v: unknown): RoundState | null {
+  if (!isRecord(v) || !Array.isArray(v.sites)) return null;
+  const round = num(v.round, 1000);
+  const attackers = parseTeam(v.attackers);
+  const remainingMs = num(v.remainingMs, 1e7);
+  const wins = parseScores(v.wins);
+  if (
+    round === null ||
+    attackers === null ||
+    remainingMs === null ||
+    wins === null ||
+    !isRoundPhase(v.phase)
+  )
+    return null;
+  const sites: BombSite[] = [];
+  for (const raw of v.sites.slice(0, 8)) {
+    const site = parseBombSite(raw);
+    if (!site) return null;
+    sites.push(site);
+  }
+  let bomb: RoundState['bomb'] = null;
+  if (v.bomb !== null && v.bomb !== undefined) {
+    if (!isRecord(v.bomb) || (v.bomb.site !== 'A' && v.bomb.site !== 'B')) return null;
+    const x = num(v.bomb.x),
+      y = num(v.bomb.y),
+      z = num(v.bomb.z);
+    if (x === null || y === null || z === null) return null;
+    bomb = { site: v.bomb.site, x, y, z };
+  }
+  let action: RoundState['action'] = null;
+  if (v.action !== null && v.action !== undefined) {
+    if (!isRecord(v.action) || (v.action.kind !== 'plant' && v.action.kind !== 'defuse'))
+      return null;
+    const player = str(v.action.player, 64);
+    const left = num(v.action.remainingMs, 1e7);
+    if (player === null || left === null) return null;
+    action = { kind: v.action.kind, player, remainingMs: Math.max(0, left) };
+  }
+  const winner = v.winner === null || v.winner === undefined ? null : parseTeam(v.winner);
+  if (winner === null && v.winner !== null && v.winner !== undefined) return null;
+  return {
+    round,
+    attackers,
+    phase: v.phase,
+    remainingMs: Math.max(0, remainingMs),
+    wins,
+    sites,
+    bomb,
+    action,
+    winner,
+    reason: isRoundEndReason(v.reason) ? v.reason : null,
+  };
 }
 
 export function parseLobby(v: unknown): LobbyState | null {
@@ -245,9 +361,11 @@ export function parseLobby(v: unknown): LobbyState | null {
     const pi = parsePlayer(p);
     if (pi) players.push(pi);
   }
+  const round = v.round === undefined || v.round === null ? null : parseRoundState(v.round);
   return {
     config: {
       name: typeof v.config.name === 'string' ? v.config.name.slice(0, 32) : 'Room',
+      mode: isGameMode(v.config.mode) ? v.config.mode : DEFAULT_GAME_MODE,
       maxScore,
       maxPlayers,
       map: isMapKey(v.config.map) ? v.config.map : DEFAULT_MAP,
@@ -256,6 +374,7 @@ export function parseLobby(v: unknown): LobbyState | null {
     players,
     scores,
     phase,
+    ...(round ? { round } : {}),
   };
 }
 
@@ -324,8 +443,56 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
       const target = str(raw.target, 64),
         attacker = str(raw.attacker, 64);
       const hp = num(raw.hp, 1e6);
+      const armor = num(raw.armor, 1e6);
       if (target === null || attacker === null || hp === null) return null;
-      return { t: 'damage', target, attacker, hp, zoneKill: raw.zoneKill === true };
+      return {
+        t: 'damage',
+        target,
+        attacker,
+        hp,
+        zoneKill: raw.zoneKill === true,
+        ...(armor === null ? {} : { armor: Math.max(0, armor) }),
+        ...(raw.armorBroke === true ? { armorBroke: true } : {}),
+        ...(raw.downed === true ? { downed: true } : {}),
+      };
+    }
+    case 'vitals': {
+      const hp = num(raw.hp, 1e6),
+        armor = num(raw.armor, 1e6),
+        plates = num(raw.plates, 1000);
+      if (hp === null || armor === null || plates === null) return null;
+      return {
+        t: 'vitals',
+        hp: Math.max(0, hp),
+        armor: Math.max(0, armor),
+        plates: Math.max(0, Math.floor(plates)),
+      };
+    }
+    case 'downed': {
+      const victim = str(raw.victim, 64),
+        attacker = str(raw.attacker, 64);
+      const bleedMs = num(raw.bleedMs, 1e7);
+      if (victim === null || attacker === null || bleedMs === null) return null;
+      return { t: 'downed', victim, attacker, bleedMs: Math.max(0, bleedMs) };
+    }
+    case 'revive': {
+      const target = str(raw.target, 64);
+      const reviver = raw.reviver === null ? null : str(raw.reviver, 64);
+      const remainingMs = num(raw.remainingMs, 1e7);
+      if (target === null || remainingMs === null || (reviver === null && raw.reviver !== null))
+        return null;
+      return { t: 'revive', target, reviver, remainingMs: Math.max(0, remainingMs) };
+    }
+    case 'revived': {
+      const target = str(raw.target, 64),
+        reviver = str(raw.reviver, 64);
+      const hp = num(raw.hp, 1e6);
+      if (target === null || reviver === null || hp === null) return null;
+      return { t: 'revived', target, reviver, hp: Math.max(0, hp) };
+    }
+    case 'round': {
+      const round = parseRoundState(raw.round);
+      return round ? { t: 'round', round } : null;
     }
     case 'kill': {
       const victim = str(raw.victim, 64),
@@ -364,7 +531,11 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
     case 'end': {
       const winner = parseTeam(raw.winner);
       const scores = parseScores(raw.scores);
-      return winner !== null && scores ? { t: 'end', winner, scores } : null;
+      const winnerId = str(raw.winnerId, 64);
+      if (winner === null || !scores) return null;
+      return winnerId === null
+        ? { t: 'end', winner, scores }
+        : { t: 'end', winner, scores, winnerId };
     }
     default:
       return null;

@@ -22,7 +22,10 @@ vi.mock('../state.ts', () => ({ game: { mode: 'solo' } }));
 vi.mock('../world/map.ts', () => ({ getGroundHeight: () => 0 }));
 vi.mock('../core/raycaster.ts', () => ({ castImpactRay: f.ray, getImpactTargets: f.targets }));
 vi.mock('../net/remote-players.ts', () => ({ getAvatar: f.avatar, getAvatarHitMeshes: () => [] }));
-vi.mock('./mp-game.ts', () => ({ getMyTeam: () => 0, sendMultiplayerPing: f.send }));
+vi.mock('./mp-game.ts', () => ({
+  isFriendlyTeam: (team: number) => team === 0,
+  sendMultiplayerPing: f.send,
+}));
 vi.mock('../ui/components/ping-feed.ts', () => ({
   getSoloPingFeed: () => ({ show: f.feedShow, clear: f.feedClear }),
 }));

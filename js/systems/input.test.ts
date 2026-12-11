@@ -72,6 +72,14 @@ import { game } from '../state.ts';
 import { buyMenu } from '../ui/buy-menu.ts';
 import { msgEl } from '../ui/hud.ts';
 import { input } from './input.ts';
+import { setLocalDownedFlag } from './downed-state.ts';
+import {
+  getActiveHoldAction,
+  registerHoldActionProvider,
+  resetHoldActions,
+  setHoldActionSender,
+  type HoldActionCandidate,
+} from './hold-action.ts';
 
 const menuState = buyMenu as unknown as { open: boolean };
 
@@ -309,5 +317,71 @@ describe('input handlers', () => {
     expect(f.buy).toHaveBeenCalledOnce();
     document.dispatchEvent(new MouseEvent('mousedown', { button: 1, buttons: 4 }));
     expect(f.ping).toHaveBeenCalledOnce();
+  });
+
+  describe('hold F actions', () => {
+    const start = vi.fn();
+    const cancel = vi.fn();
+    let offer: HoldActionCandidate | null = null;
+    const press = (type: 'keydown' | 'keyup', repeat = false): void => {
+      document.dispatchEvent(new KeyboardEvent(type, { key: 'f', code: 'KeyF', repeat }));
+    };
+
+    beforeEach(() => {
+      start.mockClear();
+      cancel.mockClear();
+      resetHoldActions();
+      setLocalDownedFlag(false);
+      setHoldActionSender({ start, cancel });
+      offer = null;
+      registerHoldActionProvider(() => offer);
+    });
+
+    it('starts the offered revive on keydown and cancels it on keyup', () => {
+      offer = { kind: 'revive', target: 'mate', label: 'REVIVE MATE' };
+      press('keydown');
+      press('keydown', true);
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(start).toHaveBeenCalledWith('revive', 'mate');
+      expect(getActiveHoldAction()?.kind).toBe('revive');
+      expect(f.interact).not.toHaveBeenCalled();
+      press('keyup');
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(getActiveHoldAction()).toBeNull();
+    });
+
+    it('keeps F as the weapon pickup without a hold target', () => {
+      press('keydown');
+      expect(start).not.toHaveBeenCalled();
+      expect(f.interact).toHaveBeenCalledOnce();
+      press('keyup');
+      expect(cancel).not.toHaveBeenCalled();
+    });
+
+    it('blocks pickups, switching, reloads and plates while downed', () => {
+      setLocalDownedFlag(true);
+      offer = { kind: 'revive', target: 'mate', label: 'REVIVE MATE' };
+      press('keydown');
+      for (const key of ['q', '1', '2', '3', '4', 'r']) {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      }
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', code: 'KeyG' }));
+      expect(start).not.toHaveBeenCalled();
+      expect(f.interact).not.toHaveBeenCalled();
+      expect(f.switchWeapon).not.toHaveBeenCalled();
+      expect(f.slot).not.toHaveBeenCalled();
+      expect(f.useArmor).not.toHaveBeenCalled();
+      expect(f.reload).not.toHaveBeenCalled();
+      expect(f.drop).not.toHaveBeenCalled();
+      setLocalDownedFlag(false);
+    });
+
+    it('cancels a running hold when the pointer lock is lost', () => {
+      offer = { kind: 'revive', target: 'mate', label: 'REVIVE MATE' };
+      press('keydown');
+      document.dispatchEvent(new Event('pointerlockchange'));
+      expect(cancel).toHaveBeenCalledOnce();
+      input.pointerLocked = true;
+    });
   });
 });

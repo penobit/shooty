@@ -61,6 +61,16 @@ export interface PitDef {
   floorY: number;
 }
 
+// A guardrail line. `y1`/`y2` are the surface heights at (x1,z1) and (x2,z2).
+export interface RailDef {
+  x1: number;
+  z1: number;
+  x2: number;
+  z2: number;
+  y1: number;
+  y2: number;
+}
+
 export type PropKind =
   | 'tree'
   | 'rock'
@@ -104,6 +114,14 @@ export interface SpawnPointDef {
   yaw: number;
 }
 
+// A bomb mode plant zone (radius defaults to BOMB_SITE_RADIUS).
+export interface BombSiteDef {
+  id: 'A' | 'B';
+  x: number;
+  z: number;
+  radius?: number;
+}
+
 export interface MapDefinition {
   id: MapKey;
   name: string;
@@ -111,11 +129,13 @@ export interface MapDefinition {
   style: MapStyle;
   size: number; // arena is size x size metres
   teamSpawns?: [SpawnPointDef[], SpawnPointDef[]];
+  bombSites?: [BombSiteDef, BombSiteDef];
   walls: Wall[]; // includes the outer border
   slabs: SlabDef[];
   ramps: RampDef[];
   pits: PitDef[];
   windows: WindowDef[];
+  rails?: RailDef[];
   props: PropDef[];
   // Optional ground overlays painted on top of the arena floor.
   roads?: GroundRect[];

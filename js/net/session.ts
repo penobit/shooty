@@ -5,9 +5,10 @@ import { Client } from './client.ts';
 import { getPoseEyeY, Host } from './host.ts';
 import type { HostConn } from './host.ts';
 import { createPeer, describePeerError, NetError, waitPeerOpen } from './transport.ts';
-import { isCameraMode, ROOM_PREFIX } from './protocol.ts';
-import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
-import { findRandomSpawn } from '../world/spawn.ts';
+import { DEFAULT_GAME_MODE, isCameraMode, isGameMode, ROOM_PREFIX } from './protocol.ts';
+import { DEFAULT_MAP, MAPS, isMapKey } from '../maps/definitions.ts';
+import { getBombSites } from '../maps/bomb-sites.ts';
+import { findRandomSpawn, findTeamSpawn } from '../world/spawn.ts';
 import {
   getWeaponDropPositionAt,
   hasWeaponDropLineOfSight,
@@ -16,6 +17,7 @@ import {
 import { WEAPON_INTERACT_RANGE } from '../weapons/inventory.ts';
 import type {
   ClientMsg,
+  HoldActionKind,
   HostMsg,
   LobbyState,
   NetMode,
@@ -108,6 +110,15 @@ class HostSession implements Session {
   sendPing(target: PingTarget): void {
     if (this.playing) this.host.ping(this.myId, target);
   }
+  sendActionStart(kind: HoldActionKind, target?: string): void {
+    if (this.playing) this.host.actionStart(this.myId, kind, target);
+  }
+  sendActionCancel(): void {
+    if (this.playing) this.host.actionCancel(this.myId);
+  }
+  sendPlate(): void {
+    if (this.playing) this.host.plate(this.myId);
+  }
 
   leave(): void {
     if (this.left) return;
@@ -170,6 +181,7 @@ class HostSession implements Session {
       players: l.players.length,
       maxPlayers: l.config.maxPlayers,
       maxScore: l.config.maxScore,
+      mode: l.config.mode,
       map: l.config.map,
       camera: l.config.camera,
       phase: l.phase,
@@ -238,6 +250,16 @@ class ClientSession implements Session {
   sendPing(target: PingTarget): void {
     if (this.playing) this.client.send({ t: 'ping', target });
   }
+  sendActionStart(kind: HoldActionKind, target?: string): void {
+    if (this.playing)
+      this.client.send({ t: 'actionStart', kind, ...(target === undefined ? {} : { target }) });
+  }
+  sendActionCancel(): void {
+    if (this.playing) this.client.send({ t: 'actionCancel' });
+  }
+  sendPlate(): void {
+    if (this.playing) this.client.send({ t: 'plate' });
+  }
   leave(): void {
     this.client.leave();
   }
@@ -266,8 +288,13 @@ export async function createRoom(
       throw lastErr;
     }
     if (!peer) throw lastErr;
+    const map = MAPS[isMapKey(config.map) ? config.map : DEFAULT_MAP];
+    const bomb = config.mode === 'bomb';
     const host = new Host(peer.id, playerName, config, {
       spawnFinder: findRandomSpawn,
+      // map team spawns in tdm/bomb; bomb falls back to the protocol spawns (never random)
+      teamSpawnFinder: (team, rand, index) => findTeamSpawn(team, rand, index, bomb),
+      bombSites: getBombSites(map),
       placeWeaponDrop: (pose, forward) =>
         getWeaponDropPositionAt(pose.x, pose.y, pose.z, pose.yaw, forward),
       isWeaponDropVisible: (pose, drop) =>
@@ -322,6 +349,7 @@ export async function listRooms(mode: NetMode): Promise<RoomListing[]> {
         players: Number(o.players) || 0,
         maxPlayers: Number(o.maxPlayers) || 0,
         maxScore: Number(o.maxScore) || 0,
+        mode: isGameMode(o.mode) ? o.mode : DEFAULT_GAME_MODE,
         map: isMapKey(o.map) ? o.map : DEFAULT_MAP,
         camera: isCameraMode(o.camera) ? o.camera : 'free',
         phase,

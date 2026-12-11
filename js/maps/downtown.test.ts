@@ -144,3 +144,20 @@ it('omits zero-width walls in a degenerate footprint', () => {
   });
   expect(building.walls).toHaveLength(0);
 });
+
+it('puts guardrails around basement holes and unwalled stairs', () => {
+  const rails = DOWNTOWN.rails ?? [];
+  const hole = DOWNTOWN.pits[0]!;
+  const onHoleEdge = rails.filter(
+    (r) =>
+      r.y1 === 0 &&
+      r.x1 >= hole.minX &&
+      r.x2 <= hole.maxX &&
+      r.z1 >= hole.minZ &&
+      r.z2 <= hole.maxZ,
+  );
+  // three closed sides; the walk-in side stays open
+  expect(onHoleEdge).toHaveLength(3);
+  // exterior staircases are railed on both sides and rise with the steps
+  expect(rails.filter((r) => r.y1 === 0 && r.y2 === 3.2)).toHaveLength(4);
+});

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlayerInfo, PoseState, Session } from '../net/protocol.ts';
+import type { GameMode, PlayerInfo, PoseState, RoundState, Session } from '../net/protocol.ts';
 
 // ------------------------------------------------------------------ module mocks
 
@@ -58,7 +58,6 @@ const f = vi.hoisted(() => {
     getBuySeconds: vi.fn(),
     resetLoadout: vi.fn(),
     clearDrops: vi.fn(),
-    nearbyDrop: vi.fn(),
     syncDrops: vi.fn(),
     syncRoster: vi.fn(),
     pushPoses: vi.fn(),
@@ -86,6 +85,32 @@ const f = vi.hoisted(() => {
     sendPing: vi.fn(),
     leave: vi.fn(),
     enemies: [] as { name: string }[],
+    unbindDowned: vi.fn(),
+    showArmorBreak: vi.fn(),
+    setPlateHandler: vi.fn(),
+    sendPlate: vi.fn(),
+    sendActionStart: vi.fn(),
+    sendActionCancel: vi.fn(),
+    setFfaMode: vi.fn(),
+    setLocalVitals: vi.fn(),
+    resetLocalVitals: vi.fn(),
+    noteLocalDamage: vi.fn(),
+    getBombSites: vi.fn(() => [] as unknown[]),
+    bomb: {
+      bindBombHold: vi.fn(),
+      clearBomb: vi.fn(),
+      expireStaleBombAction: vi.fn(),
+      showBombSites: vi.fn(),
+      syncBombHoldAction: vi.fn(),
+      syncBombRound: vi.fn(),
+      updateBombVisuals: vi.fn(),
+    },
+    spectating: { on: false },
+    startSpectating: vi.fn(),
+    stopSpectating: vi.fn(),
+    updateSpectate: vi.fn(),
+    bindDowned: vi.fn((..._args: unknown[]) => f.unbindDowned),
+    updateDowned: vi.fn(),
   };
 });
 
@@ -102,6 +127,7 @@ vi.mock('../entities/player.ts', () => ({
     pos: f.playerPos,
     stance: 'standing',
     stanceHeight: 1.6,
+    traversal: null,
     sliding: false,
     slideTimer: 0,
     slideCooldown: 0,
@@ -143,6 +169,7 @@ vi.mock('../ui/hud.ts', () => ({
   clearDamageDirections: f.clearDamageDirs,
   showHitMarker: f.showHitMarker,
   showMenu: f.showMenu,
+  showArmorBreak: f.showArmorBreak,
 }));
 vi.mock('../world/collision.ts', () => ({
   collidesWithWall: f.collides,
@@ -162,7 +189,11 @@ vi.mock('./death-cam.ts', () => ({
   resetDeathCam: f.resetDeathCam,
   isDeathCamComplete: f.deathCamComplete,
 }));
-vi.mock('./armor.ts', () => ({ resetArmor: f.resetArmor, cancelArmorUse: f.cancelArmor }));
+vi.mock('./armor.ts', () => ({
+  resetArmor: f.resetArmor,
+  cancelArmorUse: f.cancelArmor,
+  setPlateAppliedHandler: f.setPlateHandler,
+}));
 vi.mock('./weapon-actions.ts', () => ({
   applyWeaponInventory: f.applyInventory,
   beginBuyWindow: f.beginBuy,
@@ -171,7 +202,6 @@ vi.mock('./weapon-actions.ts', () => ({
 }));
 vi.mock('./weapon-drops.ts', () => ({
   clearDroppedWeapons: f.clearDrops,
-  getNearbyWeaponDrop: f.nearbyDrop,
   syncDroppedWeapons: f.syncDrops,
 }));
 vi.mock('../net/remote-players.ts', () => ({
@@ -187,8 +217,33 @@ vi.mock('../net/remote-players.ts', () => ({
   getAvatarWeapon: f.getAvatarWeapon,
   getAvatarTeam: f.getAvatarTeam,
   setTeammateTagsVisible: f.setTags,
+  setFfaMode: f.setFfaMode,
 }));
 vi.mock('./pings.ts', () => ({ acceptPing: f.acceptPing, clearPings: f.clearPings }));
+vi.mock('./downed.ts', () => ({
+  bindDowned: f.bindDowned,
+  isLocalDowned: () => false,
+  updateDowned: f.updateDowned,
+}));
+vi.mock('./player-vitals.ts', () => ({
+  setLocalVitals: f.setLocalVitals,
+  resetLocalVitals: f.resetLocalVitals,
+  noteLocalDamage: f.noteLocalDamage,
+}));
+vi.mock('../maps/bomb-sites.ts', () => ({ getBombSites: f.getBombSites }));
+vi.mock('./bomb.ts', () => f.bomb);
+vi.mock('./spectate.ts', () => ({
+  isSpectating: () => f.spectating.on,
+  startSpectating: vi.fn((...args: unknown[]) => {
+    f.spectating.on = true;
+    f.startSpectating(...args);
+  }),
+  stopSpectating: vi.fn(() => {
+    f.spectating.on = false;
+    f.stopSpectating();
+  }),
+  updateSpectate: f.updateSpectate,
+}));
 
 // ------------------------------------------------------------------ imports
 
@@ -196,7 +251,14 @@ import { player } from '../entities/player.ts';
 import { game } from '../state.ts';
 import { dmgFlashEl } from '../ui/hud.ts';
 import { input } from './input.ts';
+import { getRoundHud, mountRoundHud, removeRoundHud } from '../ui/round-hud.ts';
 import {
+  getMpGameMode,
+  getMpRound,
+  getMpRoundRemainingMs,
+  isFriendly,
+  isFriendlyTeam,
+  isRoundFrozen,
   getMultiplayerOpponents,
   getMyTeam,
   isLocalDead,
@@ -222,6 +284,8 @@ const foe: PlayerInfo = { id: 'foe', name: 'Foe', team: 1, kills: 0, deaths: 0, 
 interface SessionOptions {
   myId?: string;
   players?: PlayerInfo[];
+  mode?: GameMode;
+  round?: RoundState | null;
   leave?: () => void;
 }
 
@@ -233,10 +297,17 @@ function makeSession(opts: SessionOptions = {}) {
     myId: opts.myId ?? 'me',
     code: 'ABCD',
     lobby: {
-      config: { name: 'Arena', maxScore: 30, maxPlayers: 8, map: 'foundry' },
+      config: {
+        name: 'Arena',
+        maxScore: 30,
+        maxPlayers: 8,
+        map: 'foundry',
+        ...(opts.mode ? { mode: opts.mode } : {}),
+      },
       players: opts.players ?? [me, foe],
       scores: [0, 0] as [number, number],
       phase: 'playing' as const,
+      ...(opts.round !== undefined ? { round: opts.round } : {}),
     },
     on(ev: string, fn: Handler) {
       const list = handlers.get(ev) ?? [];
@@ -256,6 +327,9 @@ function makeSession(opts: SessionOptions = {}) {
     sendShot: f.sendShot,
     sendHit: f.sendHit,
     sendPing: f.sendPing,
+    sendPlate: f.sendPlate,
+    sendActionStart: f.sendActionStart,
+    sendActionCancel: f.sendActionCancel,
     leave: opts.leave ?? f.leave,
   };
   return {
@@ -297,6 +371,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   f.deathCamComplete.mockReturnValue(false);
+  f.spectating.on = false;
+  f.setLocalVitals.mockImplementation((hp: number, armor: number) => {
+    player.hp = hp;
+    (player as unknown as { armor: number }).armor = armor;
+  });
+  f.resetLocalVitals.mockImplementation(() => {
+    player.hp = player.maxHp;
+  });
 
   f.getEquipped.mockReturnValue('ar');
   f.getActiveMap.mockReturnValue({});
@@ -305,7 +387,6 @@ beforeEach(() => {
   f.ground.mockReturnValue(0);
   f.getBuySeconds.mockReturnValue(0);
   f.canKitBuy.mockReturnValue(false);
-  f.nearbyDrop.mockReturnValue(null);
   f.getAvatarTeam.mockReturnValue(1);
   f.getAvatarPosition.mockReturnValue(null);
   f.getAvatarWeapon.mockReturnValue('pistol');
@@ -1009,6 +1090,18 @@ describe('per-frame update', () => {
     const sent = f.sendPose.mock.calls[0]![0] as { moving: boolean; sprinting: boolean };
     expect(sent.moving).toBe(true);
     expect(sent.sprinting).toBe(true);
+    expect(sent).not.toHaveProperty('traversal');
+
+    player.traversal = {
+      kind: 'climb',
+      elapsed: 0.5,
+      duration: 1,
+      glassBroken: false,
+    } as unknown as typeof player.traversal;
+    f.sendPose.mockClear();
+    updateMultiplayer(1, true);
+    expect(f.sendPose.mock.calls[0]![0]).toMatchObject({ traversal: { kind: 'climb', t: 0.5 } });
+    player.traversal = null;
 
     player.sliding = true;
     player.pos.set(-15, 1.6, 18);
@@ -1049,39 +1142,10 @@ describe('per-frame update', () => {
     expect(f.updateAvatars).toHaveBeenCalledOnce();
   });
 
-  it('auto-requests nearby weapon drops once each', () => {
+  it('never auto-requests nearby weapon drops', () => {
     begin();
     input.pointerLocked = true;
-    f.nearbyDrop.mockReturnValue({ id: 5 });
-
-    updateMultiplayer(0, false);
-    expect(f.sendWeaponAction).toHaveBeenLastCalledWith(0, { targetId: 5, automatic: true });
-
     f.sendWeaponAction.mockClear();
-    updateMultiplayer(0, false);
-    expect(f.sendWeaponAction).not.toHaveBeenCalled();
-
-    // pending request blocks a different drop until the timeout
-    f.nearbyDrop.mockReturnValue({ id: 6 });
-    updateMultiplayer(0, false);
-    expect(f.sendWeaponAction).not.toHaveBeenCalled();
-
-    vi.spyOn(performance, 'now').mockReturnValue(2000);
-    updateMultiplayer(0, false);
-    expect(f.sendWeaponAction).toHaveBeenLastCalledWith(0, { targetId: 6, automatic: true });
-  });
-
-  it('clears the auto target when no drop is nearby and ignores drops while unlocked', () => {
-    begin();
-    f.nearbyDrop.mockReturnValue({ id: 5 });
-    updateMultiplayer(0, false);
-    f.nearbyDrop.mockReturnValue(null);
-    f.sendWeaponAction.mockClear();
-    updateMultiplayer(0, false);
-    expect(f.sendWeaponAction).not.toHaveBeenCalled();
-
-    input.pointerLocked = false;
-    f.nearbyDrop.mockReturnValue({ id: 9 });
     updateMultiplayer(0, false);
     expect(f.sendWeaponAction).not.toHaveBeenCalled();
   });
@@ -1145,5 +1209,263 @@ describe('stopping and leaving', () => {
     begin({ leave });
     leaveMultiplayer();
     expect(leave).toHaveBeenCalledOnce();
+  });
+});
+
+describe('downed / revive wiring', () => {
+  it('binds the downed module for the match and unbinds it on stop', () => {
+    const fake = begin();
+    expect(f.bindDowned).toHaveBeenCalledWith(fake.session, getMyTeam, expect.any(Function));
+    const isBomb = f.bindDowned.mock.calls[0]![2] as () => boolean;
+    expect(isBomb()).toBe(false);
+    updateMultiplayer(0.016, false);
+    expect(f.updateDowned).toHaveBeenCalled();
+    stopMultiplayerMatch();
+    expect(f.unbindDowned).toHaveBeenCalledOnce();
+  });
+
+  it('echoes the downed flag in the sent pose', () => {
+    begin();
+    updateMultiplayer(0.2, false);
+    const sent = f.sendPose.mock.calls.at(-1)![0] as { downed?: boolean; action?: string };
+    expect(sent.downed).toBe(false);
+    expect(sent.action).toBeUndefined();
+  });
+});
+
+// ------------------------------------------------------------------ game modes
+
+const roundState = (patch: Partial<RoundState> = {}): RoundState => ({
+  round: 1,
+  attackers: 0,
+  phase: 'live',
+  remainingMs: 60_000,
+  wins: [0, 0],
+  sites: [
+    { id: 'A', x: 10, z: 0, radius: 4 },
+    { id: 'B', x: -10, z: 0, radius: 4 },
+  ],
+  bomb: null,
+  action: null,
+  winner: null,
+  reason: null,
+  ...patch,
+});
+
+describe('game modes', () => {
+  afterEach(() => removeRoundHud());
+
+  it('stores the mode, defaults to tdm and exposes it only during a match', () => {
+    expect(getMpGameMode()).toBeNull();
+    begin();
+    expect(getMpGameMode()).toBe('tdm');
+    expect(f.setFfaMode).toHaveBeenCalledWith(false);
+    begin({ mode: 'ffa' });
+    expect(getMpGameMode()).toBe('ffa');
+    expect(f.setFfaMode).toHaveBeenLastCalledWith(true);
+    stopMultiplayerMatch();
+    expect(getMpGameMode()).toBeNull();
+  });
+
+  it('does not skip same-team hits in free for all', () => {
+    begin({ mode: 'ffa' });
+    f.getAvatarTeam.mockReturnValue(0);
+    mpRegisterHit('mate', 20);
+    expect(f.sendHit).toHaveBeenCalledWith('mate', 20);
+    expect(isFriendlyTeam(0)).toBe(false);
+    expect(isFriendly('mate')).toBe(false);
+  });
+
+  it('treats same-team players as friendly in team modes', () => {
+    begin();
+    f.getAvatarTeam.mockReturnValue(0);
+    expect(isFriendly('mate')).toBe(true);
+    f.getAvatarTeam.mockReturnValue(undefined);
+    expect(isFriendly('foe')).toBe(false); // falls back to the roster: foe is team 1
+  });
+
+  it('lists every other living player as an opponent in free for all', () => {
+    begin({ mode: 'ffa', players: [me, { ...foe, id: 'mate', name: 'Mate', team: 0 }, foe] });
+    expect(getMultiplayerOpponents().map((o) => o.name)).toEqual(['Mate', 'Foe']);
+  });
+
+  it('wires vitals, plates and fresh-life resets', () => {
+    const fake = begin();
+    expect(f.resetLocalVitals).toHaveBeenCalled();
+    expect(game.armor).toBe(2);
+    const handler = f.setPlateHandler.mock.calls.at(-1)![0] as () => void;
+    handler();
+    expect(f.sendPlate).toHaveBeenCalledOnce();
+
+    fake.emit('vitals', { hp: 70, armor: 50, plates: 1 });
+    expect(f.setLocalVitals).toHaveBeenLastCalledWith(70, 50);
+    expect(game.armor).toBe(1);
+
+    fake.emit('damage', { target: 'me', attacker: 'foe', hp: 40, zoneKill: false, armor: 10 });
+    expect(f.setLocalVitals).toHaveBeenLastCalledWith(40, 10);
+    expect(f.noteLocalDamage).toHaveBeenCalledOnce();
+
+    // knocked down: hp is the bleed pool, the downed module owns it
+    f.setLocalVitals.mockClear();
+    fake.emit('damage', {
+      target: 'me',
+      attacker: 'foe',
+      hp: 100,
+      zoneKill: false,
+      armor: 0,
+      downed: true,
+    });
+    expect(f.setLocalVitals).not.toHaveBeenCalled();
+    expect(f.noteLocalDamage).toHaveBeenCalledTimes(2);
+
+    f.resetLocalVitals.mockClear();
+    fake.emit('respawn', { id: 'me', x: 0, y: 0, z: 0, yaw: 0, weaponRevision: 1 });
+    expect(f.resetLocalVitals).toHaveBeenCalledOnce();
+    expect(game.armor).toBe(2);
+
+    stopMultiplayerMatch();
+    expect(f.setPlateHandler).toHaveBeenLastCalledWith(null);
+  });
+
+  it('keeps the current armor when the damage message has none', () => {
+    const fake = begin();
+    (player as unknown as { armor: number }).armor = 33;
+    fake.emit('damage', { target: 'me', attacker: 'foe', hp: 50, zoneKill: false });
+    expect(f.setLocalVitals).toHaveBeenLastCalledWith(50, 33);
+  });
+
+  it('plays the armor break cue only for my own hits', () => {
+    const fake = begin();
+    fake.emit('damage', {
+      target: 'foe',
+      attacker: 'mate',
+      hp: 90,
+      zoneKill: false,
+      armorBroke: true,
+    });
+    expect(f.showArmorBreak).not.toHaveBeenCalled();
+    fake.emit('damage', { target: 'foe', attacker: 'me', hp: 90, zoneKill: false, armor: 20 });
+    expect(f.showArmorBreak).not.toHaveBeenCalled();
+    fake.emit('damage', {
+      target: 'foe',
+      attacker: 'me',
+      hp: 90,
+      zoneKill: false,
+      armorBroke: true,
+    });
+    expect(f.showArmorBreak).toHaveBeenCalledOnce();
+  });
+});
+
+describe('bomb mode', () => {
+  afterEach(() => removeRoundHud());
+
+  it('shows the sites, binds plant/defuse and applies the lobby round', () => {
+    mountRoundHud();
+    const r = roundState({ phase: 'pre', remainingMs: 5000 });
+    begin({ mode: 'bomb', round: r });
+    expect(f.bomb.showBombSites).toHaveBeenCalledWith(r.sites);
+    expect(f.bomb.bindBombHold).toHaveBeenCalledOnce();
+    expect(f.bomb.syncBombRound).toHaveBeenCalledWith(r, null, 0);
+    expect(getMpRound()).toBe(r);
+    expect(isRoundFrozen()).toBe(true);
+    expect(getRoundHud()?.text).toContain('ROUND STARTS IN 5');
+  });
+
+  it('falls back to the map sites without a round snapshot', () => {
+    begin({ mode: 'bomb' });
+    expect(f.getBombSites).toHaveBeenCalled();
+    expect(getMpRound()).toBeNull();
+    expect(isRoundFrozen()).toBe(false);
+  });
+
+  it('updates round state, HUD and hold action from round messages', () => {
+    mountRoundHud();
+    const fake = begin({ mode: 'bomb' });
+    const seen = vi.fn();
+    window.addEventListener('mp:round', seen);
+    const live = roundState({ round: 2, remainingMs: 90_000, wins: [1, 0] });
+    fake.emit('round', { round: live });
+    expect(getMpRound()).toBe(live);
+    expect(isRoundFrozen()).toBe(false);
+    expect(f.bomb.syncBombHoldAction).toHaveBeenCalledWith(live, 'me', 0);
+    expect(seen).toHaveBeenCalledOnce();
+    const text = getRoundHud()?.text ?? '';
+    expect(text).toContain('ROUND 2/5');
+    expect(text).toContain('ATTACK');
+    expect(text).toContain('1:30');
+
+    vi.spyOn(performance, 'now').mockReturnValue(30_000);
+    expect(getMpRoundRemainingMs()).toBe(60_000);
+
+    const post = roundState({
+      round: 2,
+      phase: 'post',
+      remainingMs: 6000,
+      winner: 1,
+      reason: 'defused',
+    });
+    fake.emit('round', { round: post });
+    expect(f.bomb.syncBombRound).toHaveBeenLastCalledWith(post, live, 30_000);
+    expect(getRoundHud()?.text).toContain('BLUE WINS THE ROUND');
+    expect(getRoundHud()?.text).toContain('Bomb defused');
+    window.removeEventListener('mp:round', seen);
+  });
+
+  it('does not report hits during the pre-round freeze', () => {
+    const fake = begin({ mode: 'bomb' });
+    fake.emit('round', { round: roundState({ phase: 'pre' }) });
+    mpRegisterHit('foe', 30);
+    expect(f.sendHit).not.toHaveBeenCalled();
+  });
+
+  it('spectates after the death cam instead of counting down a respawn', () => {
+    mountRoundHud();
+    const fake = begin({ mode: 'bomb' });
+    fake.emit('round', { round: roundState() });
+    fake.emit('kill', { victim: 'me', killer: 'foe', scores: [0, 0] });
+    updateMultiplayer(0.1, false);
+    expect(f.startSpectating).not.toHaveBeenCalled();
+
+    f.deathCamComplete.mockReturnValue(true);
+    updateMultiplayer(0.1, false);
+    expect(f.startSpectating).toHaveBeenCalledOnce();
+    expect(f.updateSpectate).toHaveBeenCalledWith(0.1);
+    expect(document.getElementById('deathOverlay')?.textContent).toBe('ELIMINATED — spectating');
+    const binding = f.startSpectating.mock.calls[0]![0] as {
+      onTargetChange: (name: string | null) => void;
+    };
+    binding.onTargetChange('Mate');
+    expect(getRoundHud()?.text).toContain('SPECTATING Mate');
+
+    updateMultiplayer(0.1, false);
+    expect(f.startSpectating).toHaveBeenCalledOnce();
+
+    // the next round stops spectating; the host's respawn revives me
+    fake.emit('round', { round: roundState({ round: 2, phase: 'pre' }) });
+    expect(f.stopSpectating).toHaveBeenCalled();
+    expect(f.clearPings).toHaveBeenCalled();
+    fake.emit('respawn', { id: 'me', x: 1, y: 0, z: 1, yaw: 0, weaponRevision: 2 });
+    expect(isLocalDead()).toBe(false);
+  });
+
+  it('keeps the respawn countdown in team deathmatch', () => {
+    const fake = begin();
+    fake.emit('kill', { victim: 'me', killer: 'foe', scores: [0, 1] });
+    f.deathCamComplete.mockReturnValue(true);
+    updateMultiplayer(0.1, false);
+    expect(f.startSpectating).not.toHaveBeenCalled();
+    expect(document.getElementById('deathOverlay')?.textContent).toBe('RESPAWN IN 3');
+  });
+
+  it('runs bomb visuals per frame and clears them on stop', () => {
+    const fake = begin({ mode: 'bomb' });
+    fake.emit('round', { round: roundState({ phase: 'planted', remainingMs: 40_000 }) });
+    updateMultiplayer(0.1, false);
+    expect(f.bomb.expireStaleBombAction).toHaveBeenCalledWith(0);
+    expect(f.bomb.updateBombVisuals).toHaveBeenCalledWith(getMpRound(), 40_000, 0);
+    stopMultiplayerMatch();
+    expect(f.bomb.clearBomb).toHaveBeenCalled();
+    expect(getMpRound()).toBeNull();
   });
 });

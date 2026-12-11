@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createRoom, joinRoom, listRooms } from '../net/session.ts';
 import { Emitter } from '../net/emitter.ts';
 import type { Session, SessionEvents } from '../net/protocol.ts';
+import type { RoundHudElement } from './round-hud.ts';
 import { leaveMultiplayer, startMultiplayerMatch } from '../systems/mp-game.ts';
 
 const hud = vi.hoisted(() => ({
@@ -44,7 +45,7 @@ vi.mock('../systems/mp-game.ts', () => ({
 
 document.body.innerHTML = '<div id="msg"></div><div id="hud"></div>';
 localStorage.setItem('fps.mpName', 'Stored Player');
-await import('./multiplayer.ts');
+const { canStart } = await import('./multiplayer.ts');
 
 it('adds multiplayer choices to the main menu and opens the online room screen', () => {
   expect(hooks.override?.()).toBe(false);
@@ -103,7 +104,14 @@ it('renders a host lobby, starts the match, and shows its scoreboard', async () 
     code: 'ABCD',
     myId: 'tfps-ABCD',
     lobby: {
-      config: { name: 'Test Room', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
+      config: {
+        name: 'Test Room',
+        mode: 'tdm',
+        maxScore: 5,
+        maxPlayers: 4,
+        map: 'foundry',
+        camera: 'free',
+      },
       players: [
         { id: 'tfps-ABCD', name: 'Host', team: 0, kills: 1, deaths: 0, alive: true },
         { id: 'guest', name: 'Guest', team: 1, kills: 0, deaths: 1, alive: true },
@@ -119,6 +127,9 @@ it('renders a host lobby, starts the match, and shows its scoreboard', async () 
     sendShot: vi.fn(),
     sendHit: vi.fn(),
     sendPing: vi.fn(),
+    sendActionStart: vi.fn(),
+    sendActionCancel: vi.fn(),
+    sendPlate: vi.fn(),
     leave,
   };
   vi.mocked(createRoom).mockResolvedValueOnce(session);
@@ -137,7 +148,7 @@ it('renders a host lobby, starts the match, and shows its scoreboard', async () 
   expect(setTeam).toHaveBeenCalled();
   menu.querySelector<HTMLButtonElement>('.mpActions .primary')?.click();
   expect(startMultiplayerMatch).toHaveBeenCalledWith(session);
-  expect(document.querySelector('.mpScoreBar')?.textContent).toContain('RED 1');
+  expect(document.querySelector<RoundHudElement>('round-hud')?.text).toContain('RED 1');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
   expect(document.querySelector<HTMLElement>('.mpScoreboard')?.hidden).toBe(false);
   document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }));
@@ -160,6 +171,7 @@ it('lists LAN rooms and disables joining a full room', async () => {
       players: 1,
       maxPlayers: 4,
       maxScore: 5,
+      mode: 'tdm',
       map: 'foundry',
       camera: 'free',
       phase: 'lobby',
@@ -170,6 +182,7 @@ it('lists LAN rooms and disables joining a full room', async () => {
       players: 4,
       maxPlayers: 4,
       maxScore: 5,
+      mode: 'tdm',
       map: 'foundry',
       camera: 'free',
       phase: 'playing',
@@ -194,7 +207,14 @@ function makeSession(overrides: Partial<Session> = {}): {
     code: 'WXYZ',
     myId: 'tfps-WXYZ',
     lobby: {
-      config: { name: 'Host Room', maxScore: 6, maxPlayers: 4, map: 'foundry', camera: 'free' },
+      config: {
+        name: 'Host Room',
+        mode: 'tdm',
+        maxScore: 6,
+        maxPlayers: 4,
+        map: 'foundry',
+        camera: 'free',
+      },
       players: [
         { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
         { id: 'blue-1', name: 'Blue', team: 1, kills: 0, deaths: 0, alive: true },
@@ -210,6 +230,9 @@ function makeSession(overrides: Partial<Session> = {}): {
     sendShot: vi.fn(),
     sendHit: vi.fn(),
     sendPing: vi.fn(),
+    sendActionStart: vi.fn(),
+    sendActionCancel: vi.fn(),
+    sendPlate: vi.fn(),
     leave: vi.fn(),
     ...overrides,
   };
@@ -337,7 +360,14 @@ it('renders a non-host lobby with an empty team and the waiting hint', async () 
     code: 'JOIN',
     myId: 'guest',
     lobby: {
-      config: { name: 'Join Room', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
+      config: {
+        name: 'Join Room',
+        mode: 'tdm',
+        maxScore: 5,
+        maxPlayers: 4,
+        map: 'foundry',
+        camera: 'free',
+      },
       players: [{ id: 'host', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true }],
       scores: [0, 0],
       phase: 'lobby',
@@ -360,7 +390,14 @@ it('renders a non-host lobby with an empty team and the waiting hint', async () 
 it('shows the host start hint and drives in-match overlays, feeds and match end', async () => {
   const { session, events } = makeSession({
     lobby: {
-      config: { name: 'Match Room', maxScore: 6, maxPlayers: 4, map: 'foundry', camera: 'free' },
+      config: {
+        name: 'Match Room',
+        mode: 'tdm',
+        maxScore: 6,
+        maxPlayers: 4,
+        map: 'foundry',
+        camera: 'free',
+      },
       players: [{ id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true }],
       scores: [0, 0],
       phase: 'lobby',
@@ -406,7 +443,7 @@ it('shows the host start hint and drives in-match overlays, feeds and match end'
   start?.click();
   events.emit('start');
   expect(menu.classList.contains('hidden')).toBe(true);
-  expect(document.querySelector('.mpScoreBar')?.textContent).toContain('RED 0');
+  expect(document.querySelector<RoundHudElement>('round-hud')?.text).toContain('RED 0');
 
   expect(hooks.override?.()).toBe(true);
   expect(menu.textContent).toContain('PAUSED');
@@ -562,6 +599,7 @@ it('joins an open LAN room from the list', async () => {
       players: 1,
       maxPlayers: 4,
       maxScore: 5,
+      mode: 'tdm',
       map: 'foundry',
       camera: 'free',
       phase: 'lobby',
@@ -572,7 +610,14 @@ it('joins an open LAN room from the list', async () => {
     code: 'LANR',
     isHost: false,
     lobby: {
-      config: { name: 'LAN Room', maxScore: 5, maxPlayers: 4, map: 'foundry', camera: 'free' },
+      config: {
+        name: 'LAN Room',
+        mode: 'tdm',
+        maxScore: 5,
+        maxPlayers: 4,
+        map: 'foundry',
+        camera: 'free',
+      },
       players: [
         { id: 'host', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
         { id: 'blue-1', name: 'Blue', team: 1, kills: 0, deaths: 0, alive: true },
@@ -701,6 +746,272 @@ it('ignores status updates from a stale form once inside the lobby', async () =>
   await Promise.resolve();
   clickButton(menu, 'LEAVE');
   expect(menu.textContent).toContain('CREATE ROOM');
+});
+
+function pickGameMode(menu: HTMLElement, name: string): void {
+  const dialogProto = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
+  dialogProto['showModal'] ??= () => undefined;
+  dialogProto['close'] ??= () => undefined;
+  const picker = Array.from(menu.querySelectorAll('choice-picker')).find(
+    (p) => p.querySelector('dialog')?.getAttribute('aria-label') === 'GAME MODE',
+  )!;
+  Array.from(picker.querySelectorAll<HTMLButtonElement>('.choiceOption'))
+    .find((b) => b.querySelector('.choiceName')?.textContent === name)
+    ?.click();
+}
+
+it('picks a game mode, adapts the score field and sends the mode in the room config', async () => {
+  const menu = resetMenu();
+  menu.querySelector<HTMLButtonElement>('[data-mp="internet"]')?.click();
+  expect(menu.textContent).toContain('Team Deathmatch');
+  const scoreField = menu.querySelector<HTMLElement>('.mpScoreField')!;
+  const scoreIn = scoreField.querySelector<HTMLInputElement>('input')!;
+  const roundsHint = menu.querySelector<HTMLElement>('.mpRoundsHint')!;
+  expect(scoreField.querySelector('.mpLabel')?.textContent).toBe('TEAM KILLS');
+  expect(scoreIn.value).toBe('30');
+  expect(roundsHint.hidden).toBe(true);
+
+  pickGameMode(menu, 'Free For All');
+  expect(scoreField.querySelector('.mpLabel')?.textContent).toBe('KILLS TO WIN');
+  expect(scoreIn.value).toBe('20');
+  const form = menu.querySelector<HTMLFormElement>('form.mpCard')!;
+  vi.mocked(createRoom).mockRejectedValueOnce(new Error('Unavailable'));
+  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(menu.querySelector('.mpStatus')?.textContent).toBe('Unavailable'));
+  expect(createRoom).toHaveBeenLastCalledWith(
+    'internet',
+    expect.any(String),
+    expect.objectContaining({ mode: 'ffa', maxScore: 20 }),
+  );
+
+  pickGameMode(menu, 'Search & Destroy');
+  expect(scoreField.hidden).toBe(true);
+  expect(roundsHint.hidden).toBe(false);
+  expect(roundsHint.textContent).toBe('Best of 5 rounds');
+  vi.mocked(createRoom).mockRejectedValueOnce(new Error('Unavailable again'));
+  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await vi.waitFor(() =>
+    expect(menu.querySelector('.mpStatus')?.textContent).toBe('Unavailable again'),
+  );
+  expect(createRoom).toHaveBeenLastCalledWith(
+    'internet',
+    expect.any(String),
+    expect.objectContaining({ mode: 'bomb' }),
+  );
+  expect(localStorage.getItem('fps.mpGameMode')).toBe('bomb');
+
+  // a custom score survives a mode switch
+  pickGameMode(menu, 'Team Deathmatch');
+  scoreIn.value = '44';
+  pickGameMode(menu, 'Free For All');
+  expect(scoreIn.value).toBe('44');
+  pickGameMode(menu, 'Team Deathmatch');
+  expect(scoreField.hidden).toBe(false);
+});
+
+it('shows the mode in LAN room rows', async () => {
+  const menu = resetMenu();
+  vi.mocked(listRooms).mockResolvedValueOnce([
+    {
+      code: 'BOMB',
+      name: 'Bomb Room',
+      players: 2,
+      maxPlayers: 8,
+      maxScore: 30,
+      mode: 'bomb',
+      map: 'foundry',
+      camera: 'free',
+      phase: 'lobby',
+    },
+  ]);
+  menu.querySelector<HTMLButtonElement>('[data-mp="lan"]')?.click();
+  await vi.waitFor(() => expect(menu.querySelectorAll('.mpRoom')).toHaveLength(1));
+  const meta = menu.querySelector('.mpRoomMeta')?.textContent ?? '';
+  expect(meta).toContain('Search & Destroy');
+  expect(meta).toContain('best of 5');
+  clickButton(menu, 'BACK');
+});
+
+it('lets a free for all start with two players on the same team', () => {
+  const players = [
+    { id: 'a', name: 'A', team: 0 as const, kills: 0, deaths: 0, alive: true },
+    { id: 'b', name: 'B', team: 0 as const, kills: 0, deaths: 0, alive: true },
+  ];
+  const config = {
+    name: 'R',
+    mode: 'ffa' as const,
+    maxScore: 20,
+    maxPlayers: 8,
+    map: 'foundry' as const,
+    camera: 'free' as const,
+  };
+  const lobby = { config, players, scores: [0, 0] as [number, number], phase: 'lobby' as const };
+  expect(canStart(lobby)).toBe(true);
+  expect(canStart({ ...lobby, players: [players[0]!] })).toBe(false);
+  expect(canStart({ ...lobby, config: { ...config, mode: 'tdm' } })).toBe(false);
+  expect(canStart({ ...lobby, config: { ...config, mode: 'bomb' } })).toBe(false);
+});
+
+it('runs a free for all lobby, ranked scoreboard and winner screen', async () => {
+  const { session, events } = makeSession({
+    code: 'FFA1',
+    lobby: {
+      config: {
+        name: 'FFA Room',
+        mode: 'ffa',
+        maxScore: 6,
+        maxPlayers: 4,
+        map: 'foundry',
+        camera: 'free',
+      },
+      players: [
+        { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
+        { id: 'p2', name: 'Rival', team: 0, kills: 0, deaths: 0, alive: true },
+      ],
+      scores: [0, 0],
+      phase: 'lobby',
+    },
+  });
+  const menu = await enterOnlineLobby(session);
+  expect(menu.textContent).toContain('first to 6 kills wins');
+  expect(menu.textContent).toContain('PLAYERS');
+  expect(menu.querySelectorAll('.mpBtn.team')).toHaveLength(0);
+  const start = Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).find(
+    (button) => button.textContent === 'START MATCH',
+  )!;
+  expect(start.disabled).toBe(false);
+
+  Object.defineProperty(document.body, 'requestPointerLock', {
+    configurable: true,
+    value: vi.fn(async () => undefined),
+  });
+  start.click();
+  session.lobby.players = [
+    { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 2, deaths: 1, alive: true },
+    { id: 'p2', name: 'Rival', team: 0, kills: 5, deaths: 0, alive: true },
+  ];
+  events.emit('lobby', session.lobby);
+  const hudText = document.querySelector<RoundHudElement>('round-hud')?.text ?? '';
+  expect(hudText).toContain('YOU 2');
+  expect(hudText).toContain('LEADER Rival 5');
+  expect(hudText).toContain('2ND OF 2');
+
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+  const board = document.querySelector<HTMLElement>('.mpScoreboard')!;
+  expect(board.querySelectorAll('.mpSbTeam')).toHaveLength(1);
+  const rows = Array.from(board.querySelectorAll('.mpSbRow:not(.head) .mpSbName')).map(
+    (n) => n.textContent,
+  );
+  expect(rows).toEqual(['Rival', 'Host']);
+  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }));
+
+  window.dispatchEvent(
+    new CustomEvent('mp:end', { detail: { winner: 0, scores: [0, 0], winnerId: 'p2' } }),
+  );
+  const end = document.querySelector<HTMLElement>('.mpEnd')!;
+  expect(end.textContent).toContain('RIVAL WINS');
+  expect(end.textContent).toContain('YOU PLACED 2ND');
+  clickButton(end, 'LEAVE');
+});
+
+it('shows VICTORY to the free for all winner', async () => {
+  const { session } = makeSession({
+    code: 'FFA2',
+    lobby: {
+      config: {
+        name: 'FFA Win',
+        mode: 'ffa',
+        maxScore: 6,
+        maxPlayers: 4,
+        map: 'foundry',
+        camera: 'free',
+      },
+      players: [
+        { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 6, deaths: 0, alive: true },
+        { id: 'p2', name: 'Rival', team: 0, kills: 1, deaths: 3, alive: true },
+      ],
+      scores: [0, 0],
+      phase: 'lobby',
+    },
+  });
+  const menu = await enterOnlineLobby(session);
+  clickButton(menu, 'START MATCH');
+  window.dispatchEvent(
+    new CustomEvent('mp:end', { detail: { winner: 0, scores: [0, 0], winnerId: 'tfps-WXYZ' } }),
+  );
+  const end = document.querySelector<HTMLElement>('.mpEnd')!;
+  expect(end.querySelector('.mpBanner')?.textContent).toBe('VICTORY');
+  expect(end.textContent).toContain('YOU PLACED 1ST');
+  clickButton(end, 'LEAVE');
+});
+
+it('runs a bomb lobby with round feed lines and a round-win end screen', async () => {
+  const { session } = makeSession({
+    code: 'BMB1',
+    lobby: {
+      config: {
+        name: 'Bomb Room',
+        mode: 'bomb',
+        maxScore: 30,
+        maxPlayers: 4,
+        map: 'foundry',
+        camera: 'free',
+      },
+      players: [
+        { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
+        { id: 'blue-1', name: 'Blue', team: 1, kills: 0, deaths: 0, alive: true },
+      ],
+      scores: [0, 0],
+      phase: 'lobby',
+    },
+  });
+  const menu = await enterOnlineLobby(session);
+  expect(menu.textContent).toContain('Best of 5 · attackers plant, defenders defuse');
+  expect(menu.querySelectorAll('.mpBtn.team')).toHaveLength(2);
+  clickButton(menu, 'START MATCH');
+
+  const round = {
+    round: 1,
+    attackers: 0 as const,
+    phase: 'planted' as const,
+    remainingMs: 90_000,
+    wins: [0, 0] as [number, number],
+    sites: [],
+    bomb: { site: 'A' as const, x: 0, y: 0, z: 0 },
+    action: null,
+    winner: null,
+    reason: null,
+  };
+  window.dispatchEvent(new CustomEvent('mp:round', { detail: { round, prevPhase: 'live' } }));
+  window.dispatchEvent(
+    new CustomEvent('mp:round', {
+      detail: {
+        round: { ...round, phase: 'post', winner: 0, reason: 'detonated' },
+        prevPhase: 'planted',
+      },
+    }),
+  );
+  window.dispatchEvent(
+    new CustomEvent('mp:round', {
+      detail: { round: { ...round, round: 2, attackers: 1, phase: 'pre' }, prevPhase: 'post' },
+    }),
+  );
+  window.dispatchEvent(
+    new CustomEvent('mp:round', {
+      detail: { round: { ...round, round: 2, phase: 'live' }, prevPhase: 'pre' },
+    }),
+  );
+  const feed = document.querySelector('.mpFeed')?.textContent ?? '';
+  expect(feed).toContain('BOMB PLANTED AT A');
+  expect(feed).toContain('RED wins round 1 · Bomb detonated');
+  expect(feed).toContain('ROUND 2 · YOU DEFEND');
+
+  window.dispatchEvent(new CustomEvent('mp:end', { detail: { winner: 0, scores: [3, 1] } }));
+  const end = document.querySelector<HTMLElement>('.mpEnd')!;
+  expect(end.textContent).toContain('RED TEAM WINS');
+  expect(end.textContent).toContain('ROUNDS');
+  expect(end.textContent).toContain('RED 3');
+  clickButton(end, 'LEAVE');
 });
 
 it('generates a fallback player name when storage is empty', async () => {

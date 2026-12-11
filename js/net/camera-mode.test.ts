@@ -3,7 +3,7 @@ import { Host } from './host.ts';
 import { parseLobby } from './validate.ts';
 import type { RoomConfig } from './protocol.ts';
 
-const base = { name: 'Room', maxScore: 5, maxPlayers: 4, map: 'foundry' } as const;
+const base = { name: 'Room', mode: 'tdm', maxScore: 5, maxPlayers: 4, map: 'foundry' } as const;
 
 function host(camera: RoomConfig['camera']): Host {
   return new Host('host', 'Host', { ...base, camera }, { manualPoseFlush: true });

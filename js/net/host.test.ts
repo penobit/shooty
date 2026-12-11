@@ -24,7 +24,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   const h = new Host(
     'tfps-AAAA',
     'host',
-    { name: 'r', maxScore: 2, maxPlayers: 3, map: 'foundry', camera: 'free' },
+    { name: 'r', mode: 'tdm', maxScore: 2, maxPlayers: 3, map: 'foundry', camera: 'free' },
     { manualPoseFlush: true },
   );
   const a = conn('a'),
@@ -50,11 +50,13 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   const enemy = team('a') !== team(host) ? 'a' : null;
   ok(enemy !== null, 'a is enemy of host');
   h.hit(host, 'a', 50);
-  ok(h.hpOf('a') === 50, 'damage applied');
+  ok(h.hpOf('a') === 100 && h.armorOf('a') === 50, 'armor absorbs damage first');
   h.hit(host, host, 50);
   ok(h.hpOf(host) === 100, 'no self damage');
   h.handleMessage('a', { t: 'hit', target: host, damage: 500 });
-  ok(h.hpOf(host) === 0, 'clamped to 120 kills');
+  ok(h.hpOf(host) === 80 && h.armorOf(host) === 0, 'clamped to 120');
+  h.handleMessage('a', { t: 'hit', target: host, damage: 500 });
+  ok(h.hpOf(host) === 0, 'second hit kills');
   h.hit(host, 'a', 50);
   ok(h.lobby.scores[team(host)] === 0, 'dead shooter cannot score');
   h.stop();
@@ -62,7 +64,14 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   const weaponsHost = new Host(
     host,
     'host',
-    { name: 'weapon test', maxScore: 5, maxPlayers: 3, map: 'foundry', camera: 'free' },
+    {
+      name: 'weapon test',
+      mode: 'tdm',
+      maxScore: 5,
+      maxPlayers: 3,
+      map: 'foundry',
+      camera: 'free',
+    },
     { manualPoseFlush: true },
   );
   const victim = conn('victim');
@@ -114,6 +123,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   const placeCount = pingLog.length;
   weaponsHost.ping(host, { kind: 'place', x: 999, y: 0, z: 0 });
   ok(pingLog.length === placeCount, 'distant place ping is rejected');
+  weaponsHost.hit(host, victim.id, 100); // strips the armor
   weaponsHost.hit(host, victim.id, 100);
   const deathDrop = victim.log.filter((m) => m.t === 'weaponDrops').at(-1)?.drops[0];
   ok(
@@ -196,7 +206,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   const buyHost = new Host(
     host,
     'host',
-    { name: 'buy window', maxScore: 5, maxPlayers: 3, map: 'foundry', camera: 'free' },
+    { name: 'buy window', mode: 'tdm', maxScore: 5, maxPlayers: 3, map: 'foundry', camera: 'free' },
     { now: () => openingClock, manualPoseFlush: true, spawnLoadout: () => ['glock', 'famas'] },
   );
   const buyer = conn('buyer');

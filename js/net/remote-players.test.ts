@@ -15,8 +15,12 @@ import {
   getAvatarTeam,
   getAvatarWeapon,
   pushPoses,
+  isAvatarDowned,
+  isFfaMode,
   removeAvatar,
   setAvatarDead,
+  setAvatarDowned,
+  setFfaMode,
   setTeammateTagsVisible,
   syncRoster,
   teleportAvatar,
@@ -27,6 +31,9 @@ vi.mock('../core/scene.ts', () => ({
   scene: new THREE.Scene(),
   camera: new THREE.PerspectiveCamera(),
 }));
+const traversalMocks = vi.hoisted(() => ({ apply: vi.fn(), shatter: vi.fn(() => true) }));
+vi.mock('../systems/traversal-pose.ts', () => ({ applyTraversalPose: traversalMocks.apply }));
+vi.mock('../entities/glass.ts', () => ({ shatterGlassAt: traversalMocks.shatter }));
 vi.mock('../audio/audio.ts', () => ({
   playTone: vi.fn(),
   playNoise: vi.fn(),
@@ -87,6 +94,11 @@ function buildTestBody(): THREE.Group {
     gun: joint(),
     hips: joint(),
     upper: joint(),
+    head: joint(),
+    armL: joint(),
+    armR: joint(),
+    elbowL: joint(),
+    elbowR: joint(),
     legL: joint(),
     legR: joint(),
     kneeL: joint(),
@@ -371,4 +383,92 @@ it('animates movement states, weapon models, muzzle flash, and hit flash', () =>
   setAvatarDead('anim', true);
   updateAvatars(0.05);
   expect(avatar.group.visible).toBe(false);
+});
+
+it('plays remote traversal with non-decreasing progress and breaks window glass once', () => {
+  traversalMocks.apply.mockClear();
+  traversalMocks.shatter.mockClear();
+  const avatar = ensureAvatar({ id: 'climber', name: 'Climber', team: 0 });
+  const t = performance.now() / 1000;
+  const mk = (tt: number, y: number): PoseState => ({
+    ...pose,
+    y,
+    traversal: { kind: 'window', t: tt },
+  });
+  avatar.buffer = [
+    { t: t - 0.3, s: mk(0.1, 0) },
+    { t: t - 0.2, s: mk(0.2, 0.2) },
+    { t: t + 5, s: mk(0.9, 1) },
+  ];
+  const seen: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    updateAvatars(0.05);
+    const call = traversalMocks.apply.mock.calls.at(-1);
+    if (call) seen.push(call[2] as number);
+  }
+  expect(seen.length).toBeGreaterThan(2);
+  for (let i = 1; i < seen.length; i++) expect(seen[i]!).toBeGreaterThanOrEqual(seen[i - 1]!);
+  expect(traversalMocks.apply.mock.calls[0]![1]).toBe('window');
+  expect(traversalMocks.shatter).toHaveBeenCalledTimes(1);
+  expect(getAvatarColliders()[0]!.height).toBeLessThan(1.8);
+  avatar.buffer = [{ t: t - 1, s: pose }];
+  for (let i = 0; i < 40; i++) updateAvatars(0.05);
+  expect(avatar.traversalBlend).toBe(0);
+});
+
+it('keeps downed avatars hittable and exposes them as downed', () => {
+  const avatar = ensureAvatar({ id: 'down', name: 'Down', team: 1 });
+  teleportAvatar('down', 0, 0, 0, 0, 'pistol');
+  setAvatarDowned('down', true);
+  expect(isAvatarDowned('down')).toBe(true);
+  for (let i = 0; i < 30; i++) updateAvatars(0.05);
+  expect(getAvatarHitMeshes().length).toBeGreaterThan(0);
+  expect(getAvatarColliders()).toHaveLength(1);
+  expect(getAvatarList()[0]).toMatchObject({ id: 'down', alive: true, downed: true });
+  // put away the weapon, lying prone and rolled onto the side
+  expect(avatar.body.userData.gun.visible).toBe(false);
+  expect(avatar.proneBlend).toBeGreaterThan(0.9);
+  expect(avatar.body.rotation.y).toBeGreaterThan(0.3);
+
+  setAvatarDowned('down', false);
+  expect(getAvatarList()[0]?.downed).toBe(false);
+  setAvatarDowned('down', true);
+  setAvatarDead('down', true);
+  expect(isAvatarDowned('down')).toBe(false);
+  expect(getAvatarHitMeshes()).toHaveLength(0);
+});
+
+it('mirrors the host-relayed downed flag and the revive action from poses', () => {
+  const avatar = ensureAvatar({ id: 'medic', name: 'Medic', team: 0 });
+  pushPoses({ medic: { ...pose, downed: true } });
+  expect(avatar.downed).toBe(true);
+  pushPoses({ medic: { ...pose } });
+  expect(avatar.downed).toBe(false);
+  const t = performance.now() / 1000;
+  avatar.buffer = [{ t: t - 1, s: { ...pose, action: 'revive' } }];
+  for (let i = 0; i < 20; i++) updateAvatars(0.05);
+  expect(avatar.actionBlend).toBeGreaterThan(0.9);
+  expect(avatar.body.userData.gun.visible).toBe(false);
+  expect(avatar.body.userData.hips.position.y).toBeLessThan(-0.3); // kneeling
+  avatar.buffer = [{ t: t - 1, s: { ...pose } }];
+  for (let i = 0; i < 40; i++) updateAvatars(0.05);
+  expect(avatar.actionBlend).toBe(0);
+});
+
+it('renders everyone as an enemy in free for all', () => {
+  const mate = ensureAvatar({ id: 'mate', name: 'Mate', team: 1 });
+  setTeammateTagsVisible(1);
+  expect(mate.friendly).toBe(true);
+  setFfaMode(true);
+  expect(isFfaMode()).toBe(true);
+  expect(mate.friendly).toBe(false);
+  expect(mate.tag.material.depthTest).toBe(true);
+  expect(mate.tag.renderOrder).toBe(0);
+  const late = ensureAvatar({ id: 'late', name: 'Late', team: 1 });
+  expect(late.friendly).toBe(false);
+  setFfaMode(false);
+  expect(mate.friendly).toBe(true);
+  setFfaMode(true);
+  clearAvatars();
+  expect(isFfaMode()).toBe(false);
 });

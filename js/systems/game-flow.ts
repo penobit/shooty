@@ -16,6 +16,11 @@ import { hideSlideLegs } from '../models/slide-legs.ts';
 import { beginBuyWindow, resetWeaponLoadout } from './weapon-actions.ts';
 import { clearDroppedWeapons, dropSoloDeathWeapon } from './weapon-drops.ts';
 import { resetViewModeForSolo } from './view-mode.ts';
+import { resetMovementState } from './movement-physics.ts';
+import { resetThirdPersonCamera, resetThirdPersonShoulder } from './third-person-camera.ts';
+import { resetLocalVitals } from './player-vitals.ts';
+import { resetVitalsEffects, setLocalDownedVisual } from '../ui/vitals-overlay.ts';
+import { START_PLATES } from '../net/protocol.ts';
 
 const DEATH_MENU_DELAY = 5; // safety stop if the death camera never completes
 let deathTimer = -1; // < 0 when not dying
@@ -32,6 +37,7 @@ export function endGame(killerPosition?: THREE.Vector3, killerName?: string): vo
     const { x, y, z } = player.pos;
     dropSoloDeathWeapon(weapon, game.weapon.ammo, x, y - player.stanceHeight, z, player.yaw);
   }
+  resetVitalsEffects(); // the death camera shows the world in normal colour
   game.gameOver = true; // freezes input / shooting; update.ts keeps running the death sequence
   deathTimer = 0;
   startDeathCam(killerPosition, killerName);
@@ -66,11 +72,19 @@ export function resetGame(): void {
   player.slideTimer = 0;
   player.slideCooldown = 0;
   player.slideDirection.set(0, 0, -1);
+  player.velX = 0;
+  player.velZ = 0;
   player.velY = 0;
+  resetMovementState();
+  player.traversal = null;
+  resetThirdPersonCamera();
+  resetThirdPersonShoulder();
   player.onGround = true;
   player.yaw = 0;
   player.pitch = 0;
-  player.hp = 100;
+  resetLocalVitals();
+  setLocalDownedVisual(false);
+  resetVitalsEffects();
 
   resetWeaponLoadout();
 
@@ -78,7 +92,7 @@ export function resetGame(): void {
   resetArmor();
 
   game.score = 0;
-  game.armor = 2;
+  game.armor = START_PLATES;
   game.gameOver = false;
   beginBuyWindow();
   clearCorpses();

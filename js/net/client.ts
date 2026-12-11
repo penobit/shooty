@@ -18,7 +18,7 @@ export class Client {
   readonly events = new Emitter<SessionEvents>();
   myId = '';
   lobby: LobbyState = {
-    config: { name: '', maxScore: 0, maxPlayers: 0, map: 'foundry', camera: 'free' },
+    config: { name: '', mode: 'tdm', maxScore: 0, maxPlayers: 0, map: 'foundry', camera: 'free' },
     players: [],
     scores: [0, 0],
     phase: 'lobby',
@@ -168,6 +168,22 @@ export class Client {
         break;
       case 'respawn':
         this.events.emit('respawn', m);
+        break;
+      case 'vitals':
+        this.events.emit('vitals', m);
+        break;
+      case 'downed':
+        this.events.emit('downed', m);
+        break;
+      case 'revive':
+        this.events.emit('revive', m);
+        break;
+      case 'revived':
+        this.events.emit('revived', m);
+        break;
+      case 'round':
+        this.lobby = { ...this.lobby, round: m.round };
+        this.events.emit('round', m);
         break;
       case 'end':
         this.events.emit('end', m);
