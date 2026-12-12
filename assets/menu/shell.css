@@ -1,0 +1,579 @@
+/* ===== <menu-shell>: frame for every menu screen (owned by the shell agent) =====
+   Everything is scoped under #msg / menu-shell so it wins over the legacy #msg rules. */
+
+#msg:has(> menu-shell) {
+  --ms-accent: #ff7a1a;
+  --ms-accent-dim: rgba(255, 122, 26, 0.35);
+  --ms-teal: #3fe0d0;
+  --ms-text: #eef1f5;
+  --ms-muted: #9aa5b5;
+  --ms-panel: rgba(10, 14, 20, 0.72);
+  --ms-panel-edge: rgba(255, 255, 255, 0.1);
+  --ms-danger: #ff4d4d;
+  --ms-font:
+    'Bahnschrift', 'Oswald', 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  font-size: 15px;
+  /* keep the live 3D scene visible, just darkened */
+  background:
+    linear-gradient(
+      90deg,
+      rgba(4, 6, 10, 0.82) 0%,
+      rgba(4, 6, 10, 0.45) 55%,
+      rgba(4, 6, 10, 0.3) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(4, 6, 10, 0.55) 0%,
+      transparent 18%,
+      transparent 78%,
+      rgba(4, 6, 10, 0.75) 100%
+    );
+  -webkit-backdrop-filter: blur(1.5px) saturate(0.85);
+  backdrop-filter: blur(1.5px) saturate(0.85);
+}
+
+#msg menu-shell {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  color: var(--ms-text);
+  font-family: var(--ms-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  animation: msFadeIn 0.25s ease-out;
+}
+
+@keyframes msFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* ---- background fx: vignette, scanlines, slow sweep ---- */
+#msg menu-shell .msFx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+#msg menu-shell .msVignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 60% 45%, transparent 35%, rgba(0, 0, 0, 0.65) 100%);
+  animation: msBreathe 7s ease-in-out infinite alternate;
+}
+#msg menu-shell .msScan {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.035) 0 1px,
+    transparent 1px 3px
+  );
+  mix-blend-mode: overlay;
+  animation: msScan 9s linear infinite;
+}
+#msg menu-shell .msSweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 30%;
+  top: -30%;
+  background: linear-gradient(180deg, transparent, rgba(255, 122, 26, 0.05), transparent);
+  animation: msSweep 11s linear infinite;
+}
+@keyframes msBreathe {
+  to {
+    opacity: 0.8;
+  }
+}
+@keyframes msScan {
+  to {
+    background-position: 0 120px;
+  }
+}
+@keyframes msSweep {
+  to {
+    top: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #msg menu-shell,
+  #msg menu-shell .msVignette,
+  #msg menu-shell .msScan,
+  #msg menu-shell .msSweep {
+    animation: none;
+  }
+}
+
+#msg menu-shell > :not(.msFx) {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- top bar ---- */
+#msg menu-shell .msTop {
+  display: flex;
+  align-items: stretch;
+  gap: 28px;
+  height: 64px;
+  padding: 0 40px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.25));
+  border-bottom: 1px solid var(--ms-panel-edge);
+}
+#msg menu-shell .msBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#msg menu-shell .msLogo {
+  font-size: 28px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.12em;
+  color: #fff;
+}
+#msg menu-shell .msLogoTag {
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  padding: 2px 6px;
+  color: #111;
+  background: var(--ms-accent);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+#msg menu-shell .msNav {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+#msg menu-shell .msTab {
+  position: relative;
+  padding: 0 18px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--ms-muted);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+#msg menu-shell .msTab::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 3px;
+  background: var(--ms-accent);
+  transform: scaleX(0);
+  transition: transform 0.18s ease-out;
+}
+#msg menu-shell .msTab:hover,
+#msg menu-shell .msTab:focus-visible {
+  color: #fff;
+  outline: none;
+}
+#msg menu-shell .msTab.active {
+  color: #fff;
+}
+#msg menu-shell .msTab.active::after,
+#msg menu-shell .msTab:hover::after {
+  transform: scaleX(1);
+}
+#msg menu-shell .msTopSpacer {
+  flex: 1;
+}
+
+/* ---- body: title block + stage + optional side column ---- */
+#msg menu-shell .msBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  padding: 36px 40px 24px;
+  min-height: 0;
+  overflow-y: auto;
+}
+#msg menu-shell .msBody.hasSide {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+}
+#msg menu-shell .msMain {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+#msg menu-shell .msTitleBlock {
+  border-left: 4px solid var(--ms-accent);
+  padding-left: 18px;
+}
+#msg menu-shell .msKicker {
+  font-size: 12px;
+  letter-spacing: 0.4em;
+  color: var(--ms-accent);
+  margin-bottom: 6px;
+}
+#msg menu-shell .msTitle {
+  margin: 0;
+  font-size: clamp(40px, 5.2vw, 72px);
+  font-weight: 800;
+  font-style: normal;
+  line-height: 0.95;
+  letter-spacing: 0.04em;
+  color: #fff;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  filter: none;
+}
+#msg menu-shell .msSubtitle {
+  margin: 8px 0 0;
+  font-size: 14px;
+  letter-spacing: 0.18em;
+  color: var(--ms-muted);
+}
+#msg menu-shell .msStage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+#msg menu-shell .msStage > * {
+  min-width: 0;
+}
+#msg menu-shell .msSide {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  background: var(--ms-panel);
+  border: 1px solid var(--ms-panel-edge);
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+  align-self: start;
+}
+
+/* stage panels (used by the solo menu) */
+#msg menu-shell .msPanel {
+  flex: 1 1 300px;
+  max-width: 460px;
+  padding: 14px 16px 16px;
+  background: var(--ms-panel);
+  border: 1px solid var(--ms-panel-edge);
+  border-top: 2px solid var(--ms-accent-dim);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 14px) 0,
+    100% 14px,
+    100% 100%,
+    14px 100%,
+    0 calc(100% - 14px)
+  );
+}
+#msg menu-shell .msPanelLabel {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  color: var(--ms-muted);
+}
+#msg menu-shell .msStat {
+  display: flex;
+  flex-direction: column;
+}
+#msg menu-shell .msStatValue {
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ms-accent);
+}
+#msg menu-shell .msStatLabel {
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: var(--ms-muted);
+}
+
+/* ---- bottom action bar ---- */
+#msg menu-shell .msBottom {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 40px 18px;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.35));
+  border-top: 1px solid var(--ms-panel-edge);
+}
+#msg menu-shell .msStatus {
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: var(--ms-teal);
+}
+#msg menu-shell .msStatus.error {
+  color: var(--ms-danger);
+}
+#msg menu-shell .msStatus.error::before {
+  content: '! ';
+}
+#msg menu-shell .msActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+#msg menu-shell .msAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin: 0;
+  padding: 6px 18px 6px 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--ms-text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+#msg menu-shell .msAction:hover:not(:disabled),
+#msg menu-shell .msAction:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.4);
+  outline: none;
+}
+#msg menu-shell .msAction.primary {
+  color: #111;
+  background: var(--ms-accent);
+  border-color: var(--ms-accent);
+  padding-right: 26px;
+}
+#msg menu-shell .msAction.primary:hover:not(:disabled),
+#msg menu-shell .msAction.primary:focus-visible {
+  background: #ff9440;
+  border-color: #ff9440;
+}
+#msg menu-shell .msAction:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+#msg menu-shell .msKey {
+  min-width: 26px;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: #111;
+  background: #e8ebf0;
+  border-radius: 2px;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}
+#msg menu-shell .msAction.primary .msKey {
+  color: var(--ms-accent);
+  background: #111;
+  box-shadow: none;
+}
+
+/* ---- player card ---- */
+#msg menu-shell player-card {
+  display: flex;
+  align-items: center;
+}
+player-card .pcButton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 6px 14px 6px 6px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0;
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+  cursor: pointer;
+}
+player-card .pcButton:hover,
+player-card .pcButton:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+}
+player-card .pcEmblem,
+.pcDialog .pcEmblemChoice {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: #fff;
+  background: linear-gradient(135deg, #ff7a1a, #b3400a);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+player-card .emblem,
+.pcDialog .emblem {
+  width: 70%;
+  height: 70%;
+}
+player-card .pcText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+player-card .pcName {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: none;
+  color: #fff;
+}
+player-card .pcHint {
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: #9aa5b5;
+}
+
+.pcDialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 22px 24px;
+  color: #eef1f5;
+  font-family: 'Bahnschrift', 'Oswald', 'Arial Narrow', sans-serif;
+  text-align: left;
+  background: rgba(10, 14, 20, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 3px solid #ff7a1a;
+  border-radius: 0;
+}
+.pcDialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+.pcDialog .pcDialogTitle {
+  margin: 0 0 16px;
+  font-size: 20px;
+  letter-spacing: 0.2em;
+  color: #fff;
+}
+.pcDialog .pcField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.pcDialog .pcField span,
+.pcDialog .pcFieldLabel {
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: #9aa5b5;
+}
+.pcDialog input {
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 18px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 0;
+}
+.pcDialog input:focus {
+  border-color: #ff7a1a;
+  outline: none;
+}
+.pcDialog .pcEmblems {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 8px 0 14px;
+}
+.pcDialog .pcEmblemChoice {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  opacity: 0.7;
+}
+.pcDialog .pcEmblemChoice:hover {
+  opacity: 1;
+}
+.pcDialog .pcEmblemChoice.selected {
+  opacity: 1;
+  background: linear-gradient(135deg, #ff7a1a, #b3400a);
+}
+.pcDialog .pcError {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #ff4d4d;
+}
+.pcDialog .pcDialogButtons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.pcDialog .pcDialogButtons button {
+  padding: 8px 18px;
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #eef1f5;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 0;
+  cursor: pointer;
+}
+.pcDialog .pcDialogButtons .pcSave {
+  color: #111;
+  background: #ff7a1a;
+  border-color: #ff7a1a;
+}
+
+/* ---- responsive (down to ~1000px and a little below) ---- */
+@media (max-width: 1200px) {
+  #msg menu-shell .msTop,
+  #msg menu-shell .msBody,
+  #msg menu-shell .msBottom {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+  #msg menu-shell .msTop {
+    gap: 16px;
+  }
+  #msg menu-shell .msTab {
+    padding: 0 10px;
+    letter-spacing: 0.1em;
+  }
+  #msg menu-shell .msBody.hasSide {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  }
+}
+@media (max-width: 900px) {
+  #msg menu-shell .msLogoTag,
+  player-card .pcHint {
+    display: none;
+  }
+  #msg menu-shell .msBody.hasSide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #msg menu-shell .msAction {
+    font-size: 12px;
+    padding-right: 12px;
+  }
+}

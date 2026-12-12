@@ -28,6 +28,7 @@ vi.mock('three', async (importOriginal) => {
 });
 import { camera } from '../core/scene.ts';
 import { animate } from './loop.ts';
+import { setMenuStageActive } from '../ui/lobby/menu-stage-state.ts';
 
 describe('render loop', () => {
   beforeEach(() => {
@@ -41,6 +42,17 @@ describe('render loop', () => {
     expect(f.raf).toHaveBeenCalledWith(animate);
     expect(f.update).toHaveBeenCalledWith(0.05);
     expect(f.render).toHaveBeenCalledOnce();
+  });
+
+  it('keeps updating but skips the world render while the menu stage is active', () => {
+    setMenuStageActive(true);
+    try {
+      animate();
+      expect(f.update).toHaveBeenCalledOnce();
+      expect(f.render).not.toHaveBeenCalled();
+    } finally {
+      setMenuStageActive(false);
+    }
   });
 
   it('updates projection and renderer size on resize', () => {

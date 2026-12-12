@@ -1,202 +1,179 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from 'vitest';
+/* eslint-disable @typescript-eslint/unbound-method -- sessions are mock objects; asserting on their methods is intended */
+import { afterEach, expect, it, vi } from 'vitest';
 import { createRoom, joinRoom, listRooms } from '../net/session.ts';
+import { findMatch, type MatchSearch, type MatchmakingStatus } from '../net/matchmaking.ts';
 import { Emitter } from '../net/emitter.ts';
-import type { Session, SessionEvents } from '../net/protocol.ts';
+import type { LobbyState, RoomConfig, Session, SessionEvents } from '../net/protocol.ts';
+import type { MenuAction, MenuScreen, MenuTab } from './menu/types.ts';
+import type { LineupMember } from './lobby/lineup.ts';
 import type { RoundHudElement } from './round-hud.ts';
-import { leaveMultiplayer, startMultiplayerMatch } from '../systems/mp-game.ts';
+import {
+  leaveMultiplayer,
+  startMultiplayerMatch,
+  stopMultiplayerMatch,
+} from '../systems/mp-game.ts';
+import { openLoadoutDialog } from './menu/loadout-panel.ts';
+import { openSettingsDialog } from './menu/settings-panel.ts';
 
-const hud = vi.hoisted(() => ({
-  showMenu: vi.fn(),
-}));
-
+const hud = vi.hoisted(() => ({ showMenu: vi.fn() }));
 const hooks = vi.hoisted(() => ({
   override: null as null | (() => boolean),
-  extra: null as null | (() => string),
+  extra: null as null | (() => MenuAction[]),
+  tabs: new Map<string, () => void>(),
 }));
+// Minimal stand-in for the menu shell: renders title / content / side / action bar into #msg.
+const shellState = vi.hoisted(() => ({
+  screen: null as null | MenuScreen,
+  actions: [] as MenuAction[],
+  status: { text: '', kind: 'info' as 'info' | 'error' },
+}));
+const lineupState = vi.hoisted(() => ({
+  members: [] as readonly LineupMember[],
+  maxSlots: 0,
+}));
+const store = vi.hoisted(() => ({
+  profile: { name: '  Ace  ', emblem: 'skull' },
+  prefs: { netMode: 'internet', gameMode: 'tdm', camera: 'free', map: 'foundry' } as {
+    netMode: 'internet' | 'lan';
+    gameMode: 'tdm' | 'ffa' | 'bomb';
+    camera: 'free' | 'tpp' | 'fpp';
+    map: string;
+  },
+  loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+}));
+
 vi.mock('./hud.ts', () => ({
   msgEl: document.getElementById('msg'),
   showMenu: hud.showMenu,
-  buildKitPicker: () => document.createElement('span'),
-  registerMenuHooks: (override: () => boolean, extra: () => string) => {
+  registerMenuHooks: (override: () => boolean, extra: () => MenuAction[]) => {
     hooks.override = override;
     hooks.extra = extra;
   },
 }));
+vi.mock('./menu/shell.ts', () => {
+  const renderBar = (msg: HTMLElement): void => {
+    const bar = msg.querySelector('.bar')!;
+    bar.replaceChildren(
+      ...shellState.actions.map((a) => {
+        const b = document.createElement('button');
+        b.dataset['action'] = a.id;
+        b.textContent = a.label;
+        b.disabled = a.disabled === true;
+        b.addEventListener('click', () => a.onSelect());
+        return b;
+      }),
+    );
+  };
+  return {
+    registerTabHandler: (tab: MenuTab, fn: () => void) => hooks.tabs.set(tab, fn),
+    showMenuScreen: (screen: MenuScreen) => {
+      const msg = document.getElementById('msg')!;
+      shellState.screen = screen;
+      shellState.actions = screen.actions;
+      shellState.status = { text: '', kind: 'info' };
+      const title = document.createElement('h1');
+      title.textContent = screen.title;
+      const sub = document.createElement('h2');
+      sub.textContent = [screen.kicker, screen.subtitle].filter(Boolean).join(' | ');
+      const content = document.createElement('div');
+      content.className = 'content';
+      content.append(...screen.content);
+      const side = document.createElement('div');
+      side.className = 'side';
+      side.append(...(screen.side ?? []));
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      msg.replaceChildren(title, sub, content, side, bar);
+      msg.classList.remove('hidden');
+      renderBar(msg);
+      return Object.assign(document.createElement('div'), {
+        setActions: (a: MenuAction[]) => {
+          shellState.actions = a;
+          renderBar(msg);
+        },
+        setStatus: (text: string, kind: 'info' | 'error' = 'info') => {
+          shellState.status = { text, kind };
+        },
+      });
+    },
+  };
+});
+vi.mock('./menu/loadout-panel.ts', () => ({
+  openLoadoutDialog: vi.fn((onClose?: () => void) => onClose?.()),
+  buildLoadoutSummary: () => {
+    const e = document.createElement('div');
+    e.className = 'loadoutSummary';
+    e.textContent = 'ASSAULT · AR';
+    return e;
+  },
+}));
+vi.mock('./menu/settings-panel.ts', () => ({ openSettingsDialog: vi.fn() }));
+vi.mock('./lobby/lineup.ts', () => ({
+  createLobbyLineup: () => {
+    const e = Object.assign(document.createElement('div'), {
+      setMembers: (m: readonly LineupMember[], max: number) => {
+        lineupState.members = m;
+        lineupState.maxSlots = max;
+      },
+    });
+    e.className = 'lineup';
+    return e;
+  },
+}));
+vi.mock('../storage/store.ts', () => ({
+  getProfile: () => store.profile,
+  getPrefs: () => store.prefs,
+  updatePrefs: (p: Partial<typeof store.prefs>) => Object.assign(store.prefs, p),
+  getLoadout: () => store.loadout,
+}));
 vi.mock('./map-picker.ts', () => ({ buildMapPicker: () => document.createElement('span') }));
+vi.mock('../maps/selection.ts', () => ({ getSelectedMapKey: () => store.prefs.map }));
 vi.mock('../state.ts', () => ({ game: { mode: 'solo', started: false } }));
 vi.mock('../audio/audio.ts', () => ({
   playTone: vi.fn(),
   playNoise: vi.fn(),
   playGunshot: vi.fn(),
 }));
-vi.mock('../audio/sounds.ts', () => ({
-  sounds: new Proxy({}, { get: () => vi.fn() }),
-}));
+vi.mock('../audio/sounds.ts', () => ({ sounds: new Proxy({}, { get: () => vi.fn() }) }));
+vi.mock('../net/transport.ts', () => ({ preloadPeer: vi.fn() }));
 vi.mock('../net/session.ts', () => ({
   createRoom: vi.fn(),
   joinRoom: vi.fn(),
   listRooms: vi.fn(async () => []),
 }));
+vi.mock('../net/matchmaking.ts', () => ({ findMatch: vi.fn() }));
 vi.mock('../systems/mp-game.ts', () => ({
   startMultiplayerMatch: vi.fn(),
+  stopMultiplayerMatch: vi.fn(),
   leaveMultiplayer: vi.fn(),
 }));
 
 document.body.innerHTML = '<div id="msg"></div><div id="hud"></div>';
-localStorage.setItem('fps.mpName', 'Stored Player');
-const { canStart } = await import('./multiplayer.ts');
+const { openMultiplayerMode, mainMenuActions } = await import('./multiplayer.ts');
+const menu = document.getElementById('msg')!;
 
-it('adds multiplayer choices to the main menu and opens the online room screen', () => {
-  expect(hooks.override?.()).toBe(false);
-  const menu = document.getElementById('msg')!;
-  menu.innerHTML = hooks.extra?.() ?? '';
-  expect(menu.textContent).toContain('ONLINE MULTIPLAYER');
-  menu.querySelector<HTMLButtonElement>('[data-mp="internet"]')?.click();
-  expect(menu.textContent).toContain('CREATE ROOM');
-  expect(menu.textContent).toContain('Open the same game server URL as the host');
-  expect(hooks.override?.()).toBe(true);
-});
+function act(id: string): MenuAction | undefined {
+  return shellState.actions.find((a) => a.id === id);
+}
+function press(id: string): void {
+  const a = act(id);
+  if (!a) throw new Error('no action ' + id + ' in ' + shellState.actions.map((x) => x.id).join());
+  if (!a.disabled) a.onSelect();
+}
+function title(): string {
+  return shellState.screen?.title ?? '';
+}
+function clickButton(root: ParentNode, label: string): void {
+  Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+    .find((b) => b.textContent?.trim() === label)
+    ?.click();
+}
+function submit(form: HTMLFormElement | null): void {
+  form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+}
 
-it('validates room codes and reports connection failures without leaving the menu', async () => {
-  const menu = document.getElementById('msg')!;
-  const form = menu.querySelector<HTMLFormElement>('.mpJoinForm')!;
-  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  expect(menu.querySelector('.mpStatus')?.textContent).toBe('Enter the 4-character room code');
-  expect(joinRoom).not.toHaveBeenCalled();
-  const code = form.querySelector<HTMLInputElement>('.mpCode')!;
-  code.value = 'ab-c';
-  code.dispatchEvent(new Event('input'));
-  expect(code.value).toBe('ABC');
-  code.value = 'abcd';
-  vi.mocked(joinRoom).mockRejectedValueOnce(new Error('Room closed'));
-  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() => expect(menu.querySelector('.mpStatus')?.textContent).toBe('Room closed'));
-  expect(joinRoom).toHaveBeenCalledWith('internet', expect.any(String), 'ABCD');
-});
-
-it('clamps room settings before creation', async () => {
-  const menu = document.getElementById('msg')!;
-  const form = menu.querySelector<HTMLFormElement>('form.mpCard')!;
-  const fields = form.querySelectorAll<HTMLInputElement>('input');
-  fields[1]!.value = '999';
-  fields[2]!.value = '1';
-  vi.mocked(createRoom).mockRejectedValueOnce(new Error('Unavailable'));
-  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() => expect(menu.querySelector('.mpStatus')?.textContent).toBe('Unavailable'));
-  expect(createRoom).toHaveBeenCalledWith(
-    'internet',
-    expect.any(String),
-    expect.objectContaining({
-      maxScore: 200,
-      maxPlayers: 2,
-    }),
-  );
-});
-
-it('renders a host lobby, starts the match, and shows its scoreboard', async () => {
-  const events = new Emitter<SessionEvents>();
-  const setTeam = vi.fn();
-  const leave = vi.fn();
-  const session: Session = {
-    mode: 'internet',
-    isHost: true,
-    code: 'ABCD',
-    myId: 'tfps-ABCD',
-    lobby: {
-      config: {
-        name: 'Test Room',
-        mode: 'tdm',
-        maxScore: 5,
-        maxPlayers: 4,
-        map: 'foundry',
-        camera: 'free',
-      },
-      players: [
-        { id: 'tfps-ABCD', name: 'Host', team: 0, kills: 1, deaths: 0, alive: true },
-        { id: 'guest', name: 'Guest', team: 1, kills: 0, deaths: 1, alive: true },
-      ],
-      scores: [1, 0],
-      phase: 'lobby',
-    },
-    on: events.on.bind(events),
-    setTeam,
-    startMatch: vi.fn(() => events.emit('start')),
-    sendPose: vi.fn(),
-    sendWeaponAction: vi.fn(),
-    sendShot: vi.fn(),
-    sendHit: vi.fn(),
-    sendPing: vi.fn(),
-    sendActionStart: vi.fn(),
-    sendActionCancel: vi.fn(),
-    sendPlate: vi.fn(),
-    leave,
-  };
-  vi.mocked(createRoom).mockResolvedValueOnce(session);
-  vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(async () => undefined) } });
-  Object.defineProperty(document.body, 'requestPointerLock', {
-    configurable: true,
-    value: vi.fn(async () => undefined),
-  });
-  const menu = document.getElementById('msg')!;
-  menu
-    .querySelector<HTMLFormElement>('form.mpCard')
-    ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() => expect(menu.textContent).toContain('Test Room'));
-  expect(menu.textContent).toContain('START MATCH');
-  menu.querySelector<HTMLButtonElement>('.mpBtn.team:not(:disabled)')?.click();
-  expect(setTeam).toHaveBeenCalled();
-  menu.querySelector<HTMLButtonElement>('.mpActions .primary')?.click();
-  expect(startMultiplayerMatch).toHaveBeenCalledWith(session);
-  expect(document.querySelector<RoundHudElement>('round-hud')?.text).toContain('RED 1');
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
-  expect(document.querySelector<HTMLElement>('.mpScoreboard')?.hidden).toBe(false);
-  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }));
-  expect(document.querySelector<HTMLElement>('.mpScoreboard')?.hidden).toBe(true);
-  events.emit('closed', 'Disconnected');
-  expect(leave).toHaveBeenCalled();
-  expect(menu.querySelector('.mpStatus')?.textContent).toBe('Disconnected');
-});
-
-it('lists LAN rooms and disables joining a full room', async () => {
-  const menu = document.getElementById('msg')!;
-  menu.querySelectorAll<HTMLButtonElement>('.mpBtn').forEach((button) => {
-    if (button.textContent === 'BACK') button.click();
-  });
-  menu.innerHTML = hooks.extra?.() ?? '';
-  vi.mocked(listRooms).mockResolvedValueOnce([
-    {
-      code: 'OPEN',
-      name: 'Available',
-      players: 1,
-      maxPlayers: 4,
-      maxScore: 5,
-      mode: 'tdm',
-      map: 'foundry',
-      camera: 'free',
-      phase: 'lobby',
-    },
-    {
-      code: 'FULL',
-      name: 'Occupied',
-      players: 4,
-      maxPlayers: 4,
-      maxScore: 5,
-      mode: 'tdm',
-      map: 'foundry',
-      camera: 'free',
-      phase: 'playing',
-    },
-  ]);
-  menu.querySelector<HTMLButtonElement>('[data-mp="lan"]')?.click();
-  await vi.waitFor(() => expect(menu.querySelectorAll('.mpRoom')).toHaveLength(2));
-  expect(menu.querySelectorAll<HTMLButtonElement>('.mpRoom button')[1]?.disabled).toBe(true);
-  menu.querySelectorAll<HTMLButtonElement>('.mpBtn').forEach((button) => {
-    if (button.textContent === 'BACK') button.click();
-  });
-});
-
-function makeSession(overrides: Partial<Session> = {}): {
+function makeSession(overrides: Partial<Session> & { lobby?: LobbyState } = {}): {
   session: Session;
   events: Emitter<SessionEvents>;
 } {
@@ -224,6 +201,8 @@ function makeSession(overrides: Partial<Session> = {}): {
     },
     on: events.on.bind(events),
     setTeam: vi.fn(),
+    setReady: vi.fn(),
+    setLoadout: vi.fn(),
     startMatch: vi.fn(() => events.emit('start')),
     sendPose: vi.fn(),
     sendWeaponAction: vi.fn(),
@@ -239,155 +218,356 @@ function makeSession(overrides: Partial<Session> = {}): {
   return { session, events };
 }
 
-function resetMenu(): HTMLElement {
-  const menu = document.getElementById('msg')!;
-  const back = Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).find(
-    (button) => button.textContent === 'BACK',
-  );
-  back?.click();
-  menu.innerHTML = hooks.extra?.() ?? '';
-  return menu;
-}
-
-function clickButton(menu: HTMLElement, label: string): void {
-  Array.from(menu.querySelectorAll<HTMLButtonElement>('button'))
-    .find((button) => button.textContent?.trim() === label)
-    ?.click();
-}
-
-async function enterOnlineLobby(session: Session): Promise<HTMLElement> {
-  const menu = resetMenu();
-  menu.querySelector<HTMLButtonElement>('[data-mp="internet"]')?.click();
+async function enterLobby(session: Session): Promise<void> {
+  openMultiplayerMode('internet');
+  press('create');
   vi.mocked(createRoom).mockResolvedValueOnce(session);
-  menu
-    .querySelector<HTMLFormElement>('form.mpCard')
-    ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() => expect(menu.textContent).toContain(session.lobby.config.name));
-  return menu;
+  press('create');
+  await vi.waitFor(() => expect(title()).toBe(session.lobby.config.name));
 }
 
-it('persists the player name, stops menu hotkeys and falls back to a clean name', async () => {
-  const menu = resetMenu();
-  menu.querySelector<HTMLButtonElement>('[data-mp="internet"]')?.click();
-  const setItem = vi.spyOn(Storage.prototype, 'setItem');
-  const nameIn = menu.querySelector<HTMLInputElement>('.mpNameRow input')!;
-  nameIn.value = 'Alice';
-  nameIn.dispatchEvent(new Event('input'));
-  expect(setItem).toHaveBeenCalledWith('fps.mpName', 'Alice');
+function stubPointerLock(value: () => unknown = vi.fn(async () => undefined)): void {
+  Object.defineProperty(document.body, 'requestPointerLock', { configurable: true, value });
+}
 
-  setItem.mockImplementationOnce(() => {
-    throw new Error('storage blocked');
-  });
-  nameIn.value = 'Bob';
-  expect(() => nameIn.dispatchEvent(new Event('input'))).not.toThrow();
-
-  for (const type of ['keydown', 'keyup']) {
-    const event = new KeyboardEvent(type, { bubbles: true, cancelable: true });
-    const stop = vi.spyOn(event, 'stopPropagation');
-    nameIn.dispatchEvent(event);
-    expect(stop).toHaveBeenCalled();
-  }
-
-  const submit = new Event('submit', { bubbles: true, cancelable: true });
-  menu.querySelector('.mpNameRow')?.dispatchEvent(submit);
-  expect(submit.defaultPrevented).toBe(true);
-
-  nameIn.value = '   ';
-  nameIn.dispatchEvent(new Event('input'));
-  const joinForm = menu.querySelector<HTMLFormElement>('.mpJoinForm')!;
-  joinForm.querySelector<HTMLInputElement>('.mpCode')!.value = 'ABCD';
-  vi.mocked(joinRoom).mockRejectedValueOnce(new Error('Nope'));
-  joinForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() => expect(menu.querySelector('.mpStatus')?.textContent).toBe('Nope'));
-  expect(joinRoom).toHaveBeenLastCalledWith('internet', 'Player', 'ABCD');
-  setItem.mockRestore();
+afterEach(() => {
+  vi.useRealTimers();
+  // leave whatever lobby / match a test ended in
+  const end = document.querySelector<HTMLElement>('.mpEnd');
+  if (end) clickButton(end, 'LEAVE');
+  for (const id of ['leave', 'quit', 'cancel']) if (act(id)) press(id);
+  store.prefs.netMode = 'internet';
+  store.prefs.gameMode = 'tdm';
 });
 
-it('ignores a second connect while busy and copies the room code', async () => {
-  const menu = document.getElementById('msg')!;
-  const before = vi.mocked(createRoom).mock.calls.length;
-  let resolveRoom!: (session: Session) => void;
-  vi.mocked(createRoom).mockReturnValueOnce(
-    new Promise<Session>((resolve) => {
-      resolveRoom = resolve;
+it('adds multiplayer entries to the main menu and opens the hub', () => {
+  expect(hooks.override?.()).toBe(false);
+  const entries = hooks.extra?.() ?? [];
+  expect(entries.map((a) => a.id)).toEqual(['mp-internet', 'mp-lan']);
+  expect(mainMenuActions()[0]?.label).toBe('ONLINE MULTIPLAYER');
+  entries[1]?.onSelect();
+  expect(store.prefs.netMode).toBe('lan');
+  expect(title()).toBe('MULTIPLAYER');
+  expect(shellState.screen?.tab).toBe('multiplayer');
+  expect(shellState.screen?.kicker).toBe('LAN MULTIPLAYER');
+  expect(menu.querySelector('.mm-whoName')?.textContent).toBe('Ace');
+  expect(menu.querySelector('.loadoutSummary')).not.toBeNull();
+  expect(shellState.actions.map((a) => [a.id, a.key])).toEqual([
+    ['quick', 'ENTER'],
+    ['create', 'C'],
+    ['browser', 'B'],
+    ['join', 'J'],
+    ['loadout', 'L'],
+    ['net', 'TAB'],
+    ['back', 'ESC'],
+  ]);
+  expect(act('quick')?.primary).toBe(true);
+
+  // the multiplayer tab reopens the hub with the stored net mode
+  hooks.tabs.get('multiplayer')?.();
+  expect(shellState.screen?.kicker).toBe('LAN MULTIPLAYER');
+
+  // navigating away (another tab -> showMenu) leaves the hub
+  expect(hooks.override?.()).toBe(false);
+  expect(hooks.override?.()).toBe(false);
+});
+
+it('switches between ONLINE and LAN with the toggle and TAB and goes back', () => {
+  openMultiplayerMode('internet');
+  expect(act('net')?.label).toBe('SWITCH TO LAN');
+  press('net');
+  expect(store.prefs.netMode).toBe('lan');
+  expect(act('net')?.label).toBe('SWITCH TO ONLINE');
+  const seg = menu.querySelectorAll<HTMLButtonElement>('.mm-segBtn');
+  expect(seg[1]?.getAttribute('aria-pressed')).toBe('true');
+  seg[1]?.click(); // already LAN: no re-render
+  menu.querySelectorAll<HTMLButtonElement>('.mm-segBtn')[0]?.click();
+  expect(store.prefs.netMode).toBe('internet');
+  expect(shellState.screen?.kicker).toBe('ONLINE MULTIPLAYER');
+
+  // loadout dialog from the hub re-renders the summary after closing
+  press('loadout');
+  expect(openLoadoutDialog).toHaveBeenCalled();
+  expect(title()).toBe('MULTIPLAYER');
+
+  hud.showMenu.mockClear();
+  press('back');
+  expect(hud.showMenu).toHaveBeenCalled();
+  expect(hooks.override?.()).toBe(false);
+});
+
+it('keeps typing in menu inputs away from the game and action-bar hotkeys', () => {
+  openMultiplayerMode('internet');
+  press('join');
+  const input = menu.querySelector<HTMLInputElement>('.mm-codeInput')!;
+  const onDoc = vi.fn();
+  document.addEventListener('keydown', onDoc);
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
+  expect(onDoc).not.toHaveBeenCalled();
+  menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
+  expect(onDoc).toHaveBeenCalledTimes(1);
+  document.removeEventListener('keydown', onDoc);
+  press('back');
+});
+
+it('validates room codes and reports join failures without leaving the screen', async () => {
+  openMultiplayerMode('internet');
+  press('join');
+  expect(title()).toBe('JOIN BY CODE');
+  expect(menu.textContent).toContain('Open the same game server URL as the host');
+  press('join');
+  expect(shellState.status).toEqual({ text: 'Enter the 4-character room code', kind: 'error' });
+  expect(joinRoom).not.toHaveBeenCalled();
+  const code = menu.querySelector<HTMLInputElement>('.mm-codeInput')!;
+  code.value = 'ab-c';
+  code.dispatchEvent(new Event('input'));
+  expect(code.value).toBe('ABC');
+  code.value = 'abcd';
+  vi.mocked(joinRoom).mockRejectedValueOnce(new Error('Room closed'));
+  submit(menu.querySelector('form'));
+  expect(act('join')?.disabled).toBe(true);
+  expect(code.disabled).toBe(true);
+  await vi.waitFor(() => expect(shellState.status.text).toBe('Room closed'));
+  expect(shellState.status.kind).toBe('error');
+  expect(act('join')?.disabled).toBeFalsy();
+  expect(joinRoom).toHaveBeenCalledWith('internet', 'Ace', 'ABCD');
+  press('back');
+
+  store.prefs.netMode = 'lan';
+  openMultiplayerMode();
+  press('join');
+  expect(menu.textContent).toContain("LAN mode needs everyone to open the host machine's URL");
+  press('back');
+});
+
+it('creates a match with clamped settings, mode-aware score field and visibility', async () => {
+  openMultiplayerMode('internet');
+  press('create');
+  expect(title()).toBe('CREATE MATCH');
+  const inputs = menu.querySelectorAll<HTMLInputElement>('form input');
+  const [nameIn, scoreIn, playersIn] = [inputs[0]!, inputs[1]!, inputs[2]!];
+  expect(nameIn.value).toBe("Ace's room");
+  expect(scoreIn.value).toBe('30');
+  nameIn.value = '   ';
+  scoreIn.value = '999';
+  playersIn.value = '1';
+  // PRIVATE is the default; pick PUBLIC
+  clickButton(menu, 'PUBLIC');
+  vi.mocked(createRoom).mockRejectedValueOnce(new Error('Unavailable'));
+  submit(menu.querySelector('form'));
+  await vi.waitFor(() => expect(shellState.status.text).toBe('Unavailable'));
+  expect(createRoom).toHaveBeenLastCalledWith(
+    'internet',
+    'Ace',
+    expect.objectContaining<Partial<RoomConfig>>({
+      name: "Ace's room",
+      mode: 'tdm',
+      maxScore: 200,
+      maxPlayers: 2,
+      map: 'foundry',
+      camera: 'free',
+      visibility: 'public',
     }),
   );
-  const form = menu.querySelector<HTMLFormElement>('form.mpCard')!;
-  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  expect(vi.mocked(createRoom).mock.calls.length).toBe(before + 1);
-  expect(menu.querySelector('.mpStatus')?.textContent).toBe('Creating room…');
 
-  const { session } = makeSession();
-  resolveRoom(session);
-  await vi.waitFor(() => expect(menu.textContent).toContain('Host Room'));
-
-  const writeText = vi.fn(() => Promise.resolve());
-  vi.stubGlobal('navigator', { clipboard: { writeText } });
-  const label = () => menu.querySelector('.mpCodeBox .mpLabel')?.textContent;
-  vi.useFakeTimers();
-  menu.querySelector<HTMLButtonElement>('.mpRoomCode')?.click();
-  await Promise.resolve();
-  await Promise.resolve();
-  expect(label()).toBe('COPIED');
-  vi.advanceTimersByTime(1500);
-  expect(label()).toBe('ROOM CODE · CLICK TO COPY');
-
-  writeText.mockReturnValueOnce(Promise.reject(new Error('denied')) as Promise<void>);
-  menu.querySelector<HTMLButtonElement>('.mpRoomCode')?.click();
-  await Promise.resolve();
-  await Promise.resolve();
-  expect(label()).toBe('COPY FAILED');
-  vi.advanceTimersByTime(1500);
-  vi.useRealTimers();
-
-  const exit = vi.fn();
-  document.exitPointerLock = exit;
-  Object.defineProperty(document, 'pointerLockElement', {
-    configurable: true,
-    value: document.body,
-  });
-  clickButton(menu, 'LEAVE');
-  expect(exit).toHaveBeenCalled();
-  expect(menu.textContent).toContain('CREATE ROOM');
+  // switching the mode follows the score field: ffa default, bomb hides it
+  const picker = menu.querySelector<HTMLElement & { config: { onSelect(k: string): void } }>(
+    'choice-picker',
+  )!;
+  scoreIn.value = '30';
+  picker.config.onSelect('ffa');
+  expect(scoreIn.value).toBe('20');
+  expect(menu.querySelector('.mm-scoreField .mm-label')?.textContent).toBe('KILLS TO WIN');
+  picker.config.onSelect('ffa'); // same mode: no change
+  picker.config.onSelect('bomb');
+  expect(menu.querySelector<HTMLElement>('.mm-scoreField')?.hidden).toBe(true);
+  expect(menu.querySelector<HTMLElement>('.mm-roundsHint')?.hidden).toBe(false);
+  vi.mocked(createRoom).mockRejectedValueOnce(new Error('x'));
+  press('create');
+  await vi.waitFor(() => expect(shellState.status.text).toBe('x'));
+  expect(createRoom).toHaveBeenLastCalledWith(
+    'internet',
+    'Ace',
+    expect.objectContaining({ mode: 'bomb', visibility: 'public' }),
+  );
+  press('back');
+  expect(title()).toBe('MULTIPLAYER');
 });
 
-it('renders a non-host lobby with an empty team and the waiting hint', async () => {
-  const menu = resetMenu();
-  menu.querySelector<HTMLButtonElement>('[data-mp="internet"]')?.click();
-  const { session, events } = makeSession({
-    isHost: false,
-    code: 'JOIN',
-    myId: 'guest',
-    lobby: {
-      config: {
-        name: 'Join Room',
-        mode: 'tdm',
-        maxScore: 5,
-        maxPlayers: 4,
-        map: 'foundry',
-        camera: 'free',
-      },
-      players: [{ id: 'host', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true }],
-      scores: [0, 0],
+it('leaves a session that resolves after the player left the screen', async () => {
+  const { session } = makeSession();
+  let resolve!: (s: Session) => void;
+  vi.mocked(createRoom).mockReturnValueOnce(new Promise((r) => (resolve = r)));
+  openMultiplayerMode('internet');
+  press('create');
+  press('create');
+  press('create'); // ignored while busy
+  expect(createRoom).toHaveBeenCalledTimes(1);
+  hud.showMenu.mockClear();
+  // navigating away through the nav (shell calls showMenu)
+  expect(hooks.override?.()).toBe(false);
+  menu.replaceChildren();
+  resolve(session);
+  await vi.waitFor(() => expect(session.leave).toHaveBeenCalled());
+  expect(title()).toBe('CREATE MATCH');
+});
+
+it('lists servers, joins one and stops polling when leaving the browser', async () => {
+  vi.mocked(listRooms).mockResolvedValue([
+    {
+      code: 'OPEN',
+      name: 'Available',
+      players: 1,
+      maxPlayers: 4,
+      maxScore: 5,
+      mode: 'tdm',
+      map: 'foundry',
+      camera: 'free',
+      phase: 'lobby',
+    },
+    {
+      code: 'FULL',
+      name: 'Occupied',
+      players: 4,
+      maxPlayers: 4,
+      maxScore: 5,
+      mode: 'ffa',
+      map: 'foundry',
+      camera: 'tpp',
+      phase: 'playing',
+    },
+  ]);
+  openMultiplayerMode('lan');
+  press('browser');
+  expect(title()).toBe('SERVER BROWSER');
+  await vi.waitFor(() => expect(menu.querySelectorAll('.mm-room')).toHaveLength(2));
+  expect(listRooms).toHaveBeenCalledWith('lan');
+  expect(menu.querySelectorAll<HTMLButtonElement>('.mm-room button')[1]?.disabled).toBe(true);
+  expect(menu.textContent).toContain('FREE FOR ALL'.slice(0, 4));
+  press('refresh');
+
+  const { session } = makeSession({ mode: 'lan', isHost: false, myId: 'me' });
+  session.lobby.players.push({ id: 'me', name: 'Ace', team: 0, kills: 0, deaths: 0, alive: true });
+  vi.mocked(joinRoom).mockResolvedValueOnce(session);
+  menu.querySelector<HTMLButtonElement>('.mm-room button')?.click();
+  await vi.waitFor(() => expect(title()).toBe('Host Room'));
+  expect(joinRoom).toHaveBeenCalledWith('lan', 'Ace', 'OPEN');
+  const polls = vi.mocked(listRooms).mock.calls.length;
+  await new Promise((r) => setTimeout(r, 2200));
+  expect(vi.mocked(listRooms).mock.calls.length).toBe(polls);
+  press('leave');
+  expect(session.leave).toHaveBeenCalled();
+  expect(title()).toBe('MULTIPLAYER');
+
+  press('browser');
+  press('create');
+  expect(title()).toBe('CREATE MATCH');
+  vi.mocked(listRooms).mockReset();
+  vi.mocked(listRooms).mockResolvedValue([]);
+});
+
+it('runs quick match: searching screen, status lines, timer and cancel', () => {
+  vi.useFakeTimers();
+  const cancel = vi.fn();
+  let onStatus!: (s: MatchmakingStatus) => void;
+  let reject!: (e: unknown) => void;
+  vi.mocked(findMatch).mockImplementationOnce((_net, _name, _prefs, _fb, cb) => {
+    onStatus = cb;
+    return { cancel, done: new Promise<Session>((_r, rj) => (reject = rj)) } satisfies MatchSearch;
+  });
+  store.prefs.gameMode = 'ffa';
+  openMultiplayerMode('internet');
+  press('quick');
+  expect(findMatch).toHaveBeenCalledWith(
+    'internet',
+    'Ace',
+    { mode: 'ffa' },
+    expect.objectContaining({
+      mode: 'ffa',
+      maxScore: 20,
+      visibility: 'public',
+      name: "Ace's match",
+    }),
+    expect.any(Function),
+  );
+  expect(title()).toBe('SEARCHING FOR MATCH');
+  expect(shellState.screen?.tab).toBeNull();
+  expect(shellState.actions.map((a) => [a.id, a.key])).toEqual([['cancel', 'ESC']]);
+  expect(hooks.override?.()).toBe(true); // stays on screen
+  vi.advanceTimersByTime(7000);
+  expect(menu.querySelector('.mm-searchClock')?.textContent).toBe('00:07');
+  expect(menu.querySelector('.mm-chips')?.textContent).toContain('ONLINE');
+  onStatus({ phase: 'searching', elapsedMs: 1000, roomsSeen: 1 });
+  onStatus({ phase: 'searching', elapsedMs: 2000, roomsSeen: 3 });
+  onStatus({
+    phase: 'joining',
+    room: {
+      code: 'ROOM',
+      name: '<i>Lobby</i>',
+      players: 2,
+      maxPlayers: 8,
+      maxScore: 20,
+      mode: 'ffa',
+      map: 'foundry',
+      camera: 'free',
       phase: 'lobby',
     },
   });
-  vi.mocked(joinRoom).mockResolvedValueOnce(session);
-  const form = menu.querySelector<HTMLFormElement>('.mpJoinForm')!;
-  form.querySelector<HTMLInputElement>('.mpCode')!.value = 'JOIN';
-  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() => expect(menu.textContent).toContain('Join Room'));
-  expect(menu.textContent).toContain('Waiting for the host');
-  expect(menu.textContent).toContain('empty');
-
-  events.emit('lobby', session.lobby);
-  expect(menu.textContent).toContain('Join Room');
-  clickButton(menu, 'LEAVE');
-  expect(menu.textContent).toContain('CREATE ROOM');
+  onStatus({ phase: 'creating' });
+  const lines = Array.from(menu.querySelectorAll('.mm-searchLog li')).map((l) => l.textContent);
+  expect(lines).toEqual([
+    'LOOKING FOR AN OPEN LOBBY…',
+    'SEARCHING · 3 ROOMS SCANNED',
+    'JOINING <i>Lobby</i> · 2/8',
+    'NO OPEN MATCH FOUND · CREATING LOBBY',
+  ]);
+  expect(menu.querySelector('i')).toBeNull();
+  press('cancel');
+  expect(cancel).toHaveBeenCalled();
+  expect(title()).toBe('MULTIPLAYER');
+  onStatus({ phase: 'creating' }); // stale: ignored
+  reject(new Error('cancelled')); // stale: ignored
+  expect(shellState.status.text).toBe('');
 });
 
-it('shows the host start hint and drives in-match overlays, feeds and match end', async () => {
+it('reports quick match failures and enters the lobby on success', async () => {
+  vi.mocked(findMatch).mockImplementationOnce(() => {
+    throw new Error('Matchmaking unavailable');
+  });
+  openMultiplayerMode('internet');
+  press('quick');
+  expect(title()).toBe('MULTIPLAYER');
+  expect(shellState.status).toEqual({ text: 'Matchmaking unavailable', kind: 'error' });
+
+  vi.mocked(findMatch).mockReturnValueOnce({
+    cancel: vi.fn(),
+    done: Promise.reject(new Error('No connection')),
+  });
+  press('quick');
+  await vi.waitFor(() => expect(shellState.status.text).toBe('No connection'));
+  expect(title()).toBe('MULTIPLAYER');
+
+  // a match found after cancelling is left again
+  const late = makeSession();
+  let resolveLate!: (s: Session) => void;
+  vi.mocked(findMatch).mockReturnValueOnce({
+    cancel: vi.fn(),
+    done: new Promise<Session>((r) => (resolveLate = r)),
+  });
+  press('quick');
+  press('cancel');
+  resolveLate(late.session);
+  await vi.waitFor(() => expect(late.session.leave).toHaveBeenCalled());
+
+  const { session } = makeSession();
+  vi.mocked(findMatch).mockReturnValueOnce({ cancel: vi.fn(), done: Promise.resolve(session) });
+  press('quick');
+  await vi.waitFor(() => expect(title()).toBe('Host Room'));
+  expect(session.setLoadout).toHaveBeenCalledWith(store.loadout);
+});
+
+it('runs a host team lobby: lineup, roster, ready, team switch, copy and start gating', async () => {
+  vi.useFakeTimers();
   const { session, events } = makeSession({
     lobby: {
       config: {
@@ -398,65 +578,236 @@ it('shows the host start hint and drives in-match overlays, feeds and match end'
         map: 'foundry',
         camera: 'free',
       },
-      players: [{ id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true }],
+      players: [
+        {
+          id: 'tfps-WXYZ',
+          name: 'Host',
+          team: 0,
+          kills: 0,
+          deaths: 0,
+          alive: true,
+          loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+        },
+      ],
       scores: [0, 0],
       phase: 'lobby',
     },
   });
-  const menu = await enterOnlineLobby(session);
-  expect(menu.textContent).toContain('Need at least 2 players, one on each team.');
-  expect(
-    Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).find(
-      (button) => button.textContent === 'START MATCH',
-    )?.disabled,
-  ).toBe(true);
+  await enterLobby(session);
+  expect(session.setLoadout).toHaveBeenCalledWith(store.loadout);
+  expect(shellState.screen?.tab).toBeNull();
+  expect(hooks.override?.()).toBe(true);
+  expect(lineupState.maxSlots).toBe(2);
+  expect(lineupState.members).toEqual([
+    expect.objectContaining({
+      id: 'tfps-WXYZ',
+      isHost: true,
+      isMe: true,
+      team: 0,
+      loadout: expect.anything(),
+    }),
+  ]);
+  expect(menu.querySelector('.mm-lobbyHeadline')?.textContent).toBe('WAITING FOR PLAYERS 1/4');
+  expect(menu.querySelector('.mm-matchCard')?.textContent).toContain('ONLINE · PRIVATE');
+  expect(menu.querySelector('.mm-code')?.textContent).toBe('WXYZ');
+  expect(shellState.actions.map((a) => a.id)).toEqual([
+    'ready',
+    'loadout',
+    'team',
+    'copy',
+    'start',
+    'leave',
+  ]);
+  expect(act('ready')).toMatchObject({ label: 'READY UP', key: 'R', primary: true });
+  expect(act('start')).toMatchObject({ key: 'ENTER', disabled: true });
+  expect(act('team')?.label).toBe('SWITCH TO BLUE');
 
+  press('ready');
+  expect(session.setReady).toHaveBeenCalledWith(true);
+  press('team');
+  expect(session.setTeam).toHaveBeenCalledWith(1);
+  vi.mocked(session.setLoadout).mockClear();
+  press('loadout');
+  expect(session.setLoadout).toHaveBeenCalledWith(store.loadout);
+
+  const writeText = vi.fn(async () => undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  press('copy');
+  await vi.waitFor(() => expect(shellState.status.text).toBe('INVITE CODE WXYZ COPIED'));
+  writeText.mockRejectedValueOnce(new Error('denied'));
+  menu.querySelector<HTMLButtonElement>('.mm-code')?.click();
+  await vi.waitFor(() => expect(shellState.status.kind).toBe('error'));
+  vi.stubGlobal('navigator', {});
+  press('copy');
+  expect(shellState.status.text).toBe('ROOM CODE WXYZ');
+  vi.unstubAllGlobals();
+
+  // players join; the lineup only shows my team, the roster both
+  session.lobby.players = [
+    { ...session.lobby.players[0]!, ready: true },
+    { id: 'red-2', name: '<b>Mate</b>', team: 0, kills: 0, deaths: 0, alive: true },
+    { id: 'blue-1', name: 'Blue', team: 1, kills: 0, deaths: 0, alive: true, ready: true },
+  ];
+  events.emit('lobby', session.lobby);
+  expect(lineupState.members.map((m) => m.id)).toEqual(['tfps-WXYZ', 'red-2']);
+  expect(menu.querySelectorAll('.mm-rosterTeam')).toHaveLength(2);
+  expect(menu.querySelector('.mm-roster b')).toBeNull();
+  expect(menu.querySelectorAll('.mm-rosterRow.ready')).toHaveLength(2);
+  expect(act('ready')?.label).toBe('UNREADY');
+  expect(act('team')?.disabled).toBe(false);
+  expect(act('start')?.disabled).toBe(false);
+  expect(menu.querySelector('.mm-lobbyHeadline')?.textContent).toBe(
+    'WAITING FOR PLAYERS TO READY UP · 2/3 READY',
+  );
+  press('ready');
+  expect(session.setReady).toHaveBeenLastCalledWith(false);
+
+  // full other team: no switching
+  session.lobby.players.push({
+    id: 'blue-2',
+    name: 'B2',
+    team: 1,
+    kills: 0,
+    deaths: 0,
+    alive: true,
+  });
+  session.lobby.countdownMs = 5000;
+  events.emit('lobby', session.lobby);
+  expect(act('team')?.disabled).toBe(true);
+  expect(menu.querySelector('.mm-lobbyHeadline')?.textContent).toBe('MATCH STARTING IN 0:05');
+  vi.advanceTimersByTime(2200); // ticks every 200 ms, at an offset from this update
+  expect(menu.querySelector('.mm-lobbyHeadline')?.textContent).toBe('MATCH STARTING IN 0:03');
+  vi.useRealTimers();
+
+  // leave -> back to the hub, session closed
+  press('leave');
+  expect(session.leave).toHaveBeenCalled();
+  expect(title()).toBe('MULTIPLAYER');
+  events.emit('lobby', session.lobby); // detached: ignored
+  expect(title()).toBe('MULTIPLAYER');
+});
+
+it('runs a non-host free for all lobby and returns to the hub when the host closes it', async () => {
+  const { session, events } = makeSession({
+    isHost: false,
+    myId: 'me',
+    code: 'FFA1',
+    lobby: {
+      config: {
+        name: 'FFA Room',
+        mode: 'ffa',
+        maxScore: 6,
+        maxPlayers: 6,
+        map: 'foundry',
+        camera: 'tpp',
+        visibility: 'public',
+      },
+      players: [
+        { id: 'tfps-FFA1', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
+        { id: 'me', name: 'Ace', team: 0, kills: 0, deaths: 0, alive: true },
+      ],
+      scores: [0, 0],
+      phase: 'lobby',
+    },
+  });
+  await enterLobby(session);
+  expect(lineupState.maxSlots).toBe(6);
+  expect(lineupState.members.map((m) => [m.id, m.team])).toEqual([
+    ['me', null],
+    ['tfps-FFA1', null],
+  ]);
+  expect(shellState.actions.map((a) => a.id)).toEqual(['ready', 'loadout', 'copy', 'leave']);
+  expect(shellState.screen?.subtitle).toBe('FIRST TO 6 KILLS');
+  expect(menu.querySelector('.mm-matchCard')?.textContent).toContain('ONLINE · PUBLIC');
+  expect(menu.querySelector('.mm-matchCard')?.textContent).toContain('THIRD PERSON');
+  events.emit('closed', 'Host left');
+  expect(session.leave).toHaveBeenCalled();
+  expect(title()).toBe('MULTIPLAYER');
+  expect(shellState.status).toEqual({ text: 'Host left', kind: 'error' });
+  events.emit('closed', 'again'); // no session any more
+});
+
+it('starts the match, drives overlays and the pause screen, and handles pointer lock failures', async () => {
+  const { session, events } = makeSession({ code: 'PLAY' });
+  session.lobby.players[0]!.id = 'tfps-PLAY';
+  (session as { myId: string }).myId = 'tfps-PLAY';
+  await enterLobby(session);
+  stubPointerLock();
+  press('start');
+  expect(session.startMatch).toHaveBeenCalled();
+  expect(startMultiplayerMatch).toHaveBeenCalledWith(session);
+  expect(menu.classList.contains('hidden')).toBe(true);
+  expect(document.querySelector<RoundHudElement>('round-hud')?.text).toContain('RED 0');
+  events.emit('start'); // duplicate start ignored
+  expect(startMultiplayerMatch).toHaveBeenCalledTimes(1);
+
+  // pause
+  expect(hooks.override?.()).toBe(true);
+  expect(title()).toBe('PAUSED');
+  expect(shellState.screen?.subtitle).toBe('Match still running');
+  expect(menu.querySelector('.mpSbWrap')).not.toBeNull();
+  expect(shellState.actions.map((a) => [a.id, a.key])).toEqual([
+    ['resume', 'ESC'],
+    ['settings', 'O'],
+    ['quit', 'Q'],
+  ]);
+  press('settings');
+  expect(openSettingsDialog).toHaveBeenCalled();
+  press('resume');
+  expect(document.body.requestPointerLock).toHaveBeenCalled();
+
+  // pointer lock refused / throwing / erroring falls back to the menu
+  hud.showMenu.mockClear();
+  document.dispatchEvent(new Event('pointerlockerror'));
+  expect(hud.showMenu).toHaveBeenCalledTimes(1);
+  press('quit');
+  expect(leaveMultiplayer).toHaveBeenCalled();
+  expect(title()).toBe('MULTIPLAYER');
+
+  const rejected = makeSession({ code: 'REJ1' });
+  await enterLobby(rejected.session);
+  stubPointerLock(vi.fn(() => Promise.reject(new Error('Denied'))));
+  hud.showMenu.mockClear();
+  press('start');
+  await vi.waitFor(() => expect(hud.showMenu).toHaveBeenCalledTimes(1));
+  expect(hooks.override?.()).toBe(true); // what the real showMenu does: pause screen
+  press('quit');
+
+  const throwing = makeSession({ code: 'THR1' });
+  await enterLobby(throwing.session);
+  stubPointerLock(() => {
+    throw new Error('Unavailable');
+  });
+  hud.showMenu.mockClear();
+  press('start');
+  expect(hud.showMenu).toHaveBeenCalledTimes(1);
+  expect(hooks.override?.()).toBe(true);
+  press('quit');
+});
+
+it('drives the kill feed, scoreboard and the after-action report with back to lobby', async () => {
+  const returnToLobby = vi.fn();
+  const { session, events } = makeSession({ returnToLobby });
+  await enterLobby(session);
+  stubPointerLock();
   session.lobby.players = [
     { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 2, deaths: 2, alive: true },
     { id: 'red-2', name: 'Mate', team: 0, kills: 2, deaths: 1, alive: false },
     { id: 'blue-1', name: 'Blue', team: 1, kills: 0, deaths: 0, alive: true },
   ];
-  events.emit('lobby', session.lobby);
-  const start = Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).find(
-    (button) => button.textContent === 'START MATCH',
-  );
-  expect(start?.disabled).toBe(false);
-
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }));
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
-  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }));
-  window.dispatchEvent(
-    new CustomEvent('mp:kill', {
-      detail: { victim: 'ghost', killer: 'tfps-WXYZ', scores: [0, 0] },
-    }),
-  );
-  window.dispatchEvent(
-    new CustomEvent('mp:ping', {
-      detail: { player: 'tfps-WXYZ', target: { kind: 'place', x: 0, y: 0, z: 0 } },
-    }),
-  );
-
-  Object.defineProperty(document.body, 'requestPointerLock', {
-    configurable: true,
-    value: vi.fn(async () => undefined),
-  });
-  start?.click();
-  events.emit('start');
-  expect(menu.classList.contains('hidden')).toBe(true);
-  expect(document.querySelector<RoundHudElement>('round-hud')?.text).toContain('RED 0');
-
-  expect(hooks.override?.()).toBe(true);
-  expect(menu.textContent).toContain('PAUSED');
-  expect(menu.textContent).toContain('match still running');
-  clickButton(menu, 'RESUME');
+  press('start');
 
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
   const scoreboard = document.querySelector<HTMLElement>('.mpScoreboard')!;
   expect(scoreboard.hidden).toBe(false);
   expect(scoreboard.textContent).toContain('Mate');
+  events.emit('lobby', session.lobby);
+  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }));
+  expect(scoreboard.hidden).toBe(true);
+  window.dispatchEvent(new Event('blur'));
 
   vi.useFakeTimers();
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 6; i++)
     window.dispatchEvent(
       new CustomEvent('mp:kill', {
         detail: {
@@ -468,13 +819,9 @@ it('shows the host start hint and drives in-match overlays, feeds and match end'
         },
       }),
     );
-  }
   expect(document.querySelectorAll('.mpFeedLine')).toHaveLength(5);
   expect(document.querySelector('.mpFeed')?.textContent).toContain('???');
-  expect(document.querySelector('.mpFeed')?.textContent).toContain('➜');
-  expect(document.querySelectorAll('.mpFeedWeapon')).toHaveLength(5);
   expect(document.querySelectorAll('.mpFeedHeadshot')).toHaveLength(1);
-
   window.dispatchEvent(
     new CustomEvent('mp:ping', {
       detail: { player: 'tfps-WXYZ', target: { kind: 'enemy', id: 'blue-1' } },
@@ -490,11 +837,6 @@ it('shows the host start hint and drives in-match overlays, feeds and match end'
   vi.advanceTimersByTime(6000);
   vi.useRealTimers();
 
-  events.emit('lobby', session.lobby);
-  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }));
-  expect(scoreboard.hidden).toBe(true);
-  window.dispatchEvent(new Event('blur'));
-
   const exit = vi.fn();
   document.exitPointerLock = exit;
   Object.defineProperty(document, 'pointerLockElement', {
@@ -502,424 +844,46 @@ it('shows the host start hint and drives in-match overlays, feeds and match end'
     value: document.body,
   });
   window.dispatchEvent(new CustomEvent('mp:end', { detail: { winner: 0, scores: [6, 2] } }));
+  Object.defineProperty(document, 'pointerLockElement', { configurable: true, value: null });
   expect(exit).toHaveBeenCalled();
-  expect(document.querySelector('.mpEnd')?.textContent).toContain('VICTORY');
-  expect(document.querySelector('.mpEnd')?.textContent).toContain('RED TEAM WINS');
+  const end = document.querySelector<HTMLElement>('.mpEnd')!;
+  expect(end.classList.contains('mm-aar')).toBe(true);
+  expect(end.textContent).toContain('AFTER ACTION REPORT');
+  expect(end.textContent).toContain('VICTORY');
+  expect(end.textContent).toContain('RED TEAM WINS');
+  expect(end.querySelector('.mm-aarStats')?.textContent).toContain('K/D');
   window.dispatchEvent(new CustomEvent('mp:end', { detail: { winner: 0, scores: [6, 2] } }));
-
+  expect(document.querySelectorAll('.mpEnd')).toHaveLength(1);
   expect(hooks.override?.()).toBe(true);
   expect(menu.classList.contains('hidden')).toBe(true);
-  clickButton(document.querySelector<HTMLElement>('.mpEnd')!, 'LEAVE');
-  expect(vi.mocked(leaveMultiplayer)).toHaveBeenCalled();
-  expect(hooks.override?.()).toBe(false);
+
+  // host: BACK TO LOBBY -> the host broadcasts phase 'lobby' -> everyone back in the lobby
+  clickButton(end, 'BACK TO LOBBY');
+  expect(returnToLobby).toHaveBeenCalledTimes(1);
+  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+  expect(returnToLobby).toHaveBeenCalledTimes(2);
+  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'x' }));
+  events.emit('lobby', { ...session.lobby, phase: 'ended' }); // still ended: stays
+  expect(document.querySelector('.mpEnd')).not.toBeNull();
+  session.lobby.phase = 'lobby';
+  vi.mocked(session.setLoadout).mockClear();
+  events.emit('lobby', session.lobby);
+  expect(stopMultiplayerMatch).toHaveBeenCalled();
+  expect(document.querySelector('.mpEnd')).toBeNull();
+  expect(document.querySelector('.mpFeed')).toBeNull();
+  expect(title()).toBe('Host Room');
+  expect(session.setLoadout).toHaveBeenCalledWith(store.loadout);
+  expect(session.leave).not.toHaveBeenCalled();
 });
 
-it('falls back to the menu when pointer lock is refused, throws, or errors', async () => {
-  const rejected = makeSession({ code: 'REJ1' });
-  const menu = await enterOnlineLobby(rejected.session);
-  Object.defineProperty(document.body, 'requestPointerLock', {
-    configurable: true,
-    value: vi.fn(() => Promise.reject(new Error('Denied'))),
-  });
-  hud.showMenu.mockClear();
-  clickButton(menu, 'START MATCH');
-  await Promise.resolve();
-  await Promise.resolve();
-  expect(hud.showMenu).toHaveBeenCalledTimes(1);
-  expect(hooks.override?.()).toBe(true);
-  clickButton(menu, 'QUIT GAME');
-
-  const throwing = makeSession({ code: 'THR1' });
-  const menu2 = await enterOnlineLobby(throwing.session);
-  Object.defineProperty(document.body, 'requestPointerLock', {
-    configurable: true,
-    value: () => {
-      throw new Error('Unavailable');
-    },
-  });
-  hud.showMenu.mockClear();
-  clickButton(menu2, 'START MATCH');
-  expect(hud.showMenu).toHaveBeenCalledTimes(1);
-  expect(hooks.override?.()).toBe(true);
-  clickButton(menu2, 'QUIT GAME');
-
-  const errored = makeSession({ code: 'ERR1' });
-  const menu3 = await enterOnlineLobby(errored.session);
-  Object.defineProperty(document.body, 'requestPointerLock', {
-    configurable: true,
-    value: vi.fn(async () => undefined),
-  });
-  clickButton(menu3, 'START MATCH');
-  hud.showMenu.mockClear();
-  document.dispatchEvent(new Event('pointerlockerror'));
-  expect(hud.showMenu).toHaveBeenCalledTimes(1);
-  expect(hooks.override?.()).toBe(true);
-  clickButton(menu3, 'QUIT GAME');
-});
-
-it('polls LAN rooms, reports errors and stops polling after leaving', async () => {
-  vi.useFakeTimers();
-  const menu = resetMenu();
-  vi.mocked(listRooms).mockRejectedValueOnce(new Error('LAN down'));
-  menu.querySelector<HTMLButtonElement>('[data-mp="lan"]')?.click();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(menu.textContent).toContain('LAN down');
-
-  let resolveRoom!: (session: Session) => void;
-  vi.mocked(createRoom).mockReturnValueOnce(
-    new Promise<Session>((resolve) => {
-      resolveRoom = resolve;
-    }),
-  );
-  menu
-    .querySelector<HTMLFormElement>('form.mpCard')
-    ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  const before = vi.mocked(listRooms).mock.calls.length;
-  await vi.advanceTimersByTimeAsync(2000);
-  expect(vi.mocked(listRooms).mock.calls.length).toBe(before);
-
-  const { session } = makeSession({ mode: 'lan' });
-  resolveRoom(session);
-  await vi.advanceTimersByTimeAsync(0);
-  clickButton(menu, 'LEAVE');
-  clickButton(menu, 'BACK');
-  await vi.advanceTimersByTimeAsync(2000);
-  const stopped = vi.mocked(listRooms).mock.calls.length;
-  await vi.advanceTimersByTimeAsync(4000);
-  expect(vi.mocked(listRooms).mock.calls.length).toBe(stopped);
-  vi.useRealTimers();
-});
-
-it('joins an open LAN room from the list', async () => {
-  const menu = resetMenu();
-  vi.mocked(listRooms).mockResolvedValueOnce([
-    {
-      code: 'LANR',
-      name: 'LAN Room',
-      players: 1,
-      maxPlayers: 4,
-      maxScore: 5,
-      mode: 'tdm',
-      map: 'foundry',
-      camera: 'free',
-      phase: 'lobby',
-    },
-  ]);
-  const { session } = makeSession({
-    mode: 'lan',
-    code: 'LANR',
+it('shows free for all and bomb results; non-hosts wait or leave with Esc', async () => {
+  const ffa = makeSession({
     isHost: false,
-    lobby: {
-      config: {
-        name: 'LAN Room',
-        mode: 'tdm',
-        maxScore: 5,
-        maxPlayers: 4,
-        map: 'foundry',
-        camera: 'free',
-      },
-      players: [
-        { id: 'host', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
-        { id: 'blue-1', name: 'Blue', team: 1, kills: 0, deaths: 0, alive: true },
-      ],
-      scores: [0, 0],
-      phase: 'lobby',
-    },
-  });
-  vi.mocked(joinRoom).mockResolvedValueOnce(session);
-  menu.querySelector<HTMLButtonElement>('[data-mp="lan"]')?.click();
-  await vi.waitFor(() => expect(menu.querySelectorAll('.mpRoom')).toHaveLength(1));
-  expect(menu.textContent).toContain('LAN');
-  menu.querySelector<HTMLButtonElement>('.mpRoom button')?.click();
-  await vi.waitFor(() => expect(menu.textContent).toContain('LAN Room'));
-  clickButton(menu, 'LEAVE');
-  expect(menu.textContent).toContain('CREATE ROOM');
-});
-
-it('handles a LAN screen whose room list is missing', () => {
-  const menu = resetMenu();
-  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'querySelector')?.value as (
-    this: Element,
-    selectors: string,
-  ) => Element | null;
-  const spy = vi.spyOn(Element.prototype, 'querySelector').mockImplementation(function (
-    this: Element,
-    selectors: string,
-  ) {
-    if (selectors === '.mpRooms') return null;
-    return original.call(this, selectors);
-  });
-  menu.querySelector<HTMLButtonElement>('[data-mp="lan"]')?.click();
-  expect(menu.textContent).toContain('LAN MULTIPLAYER');
-  spy.mockRestore();
-});
-
-it('ignores a close event that arrives after the session is gone', async () => {
-  const { session, events } = makeSession();
-  session.on = ((ev: keyof SessionEvents, fn: never) => {
-    events.on(ev, fn);
-    return () => undefined;
-  }) as Session['on'];
-  const menu = await enterOnlineLobby(session);
-  clickButton(menu, 'LEAVE');
-  events.emit('closed', 'late');
-  expect(hooks.override?.()).toBe(true);
-});
-
-it('handles a lobby render after the session has been torn down', async () => {
-  const menu = resetMenu();
-  menu.querySelector<HTMLButtonElement>('[data-mp="internet"]')?.click();
-  const { session } = makeSession({ code: 'NOOP' });
-  const baseOn = session.on.bind(session) as (
-    ev: keyof SessionEvents,
-    fn: (...args: never[]) => void,
-  ) => () => void;
-  session.on = ((ev: keyof SessionEvents, fn: (...args: never[]) => void) => {
-    const unsubscribe = baseOn(ev, fn);
-    if (ev === 'closed') (fn as (reason: string) => void)('now');
-    return unsubscribe;
-  }) as Session['on'];
-  vi.mocked(createRoom).mockResolvedValueOnce(session);
-  menu
-    .querySelector<HTMLFormElement>('form.mpCard')
-    ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() => expect(menu.textContent).toContain('CREATE ROOM'));
-  clickButton(menu, 'BACK');
-  expect(hooks.override?.()).toBe(false);
-});
-
-it('ignores lobby updates when the match overlays were never built', async () => {
-  const { session, events } = makeSession({ code: 'ABRT' });
-  const menu = await enterOnlineLobby(session);
-  const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  const clear = vi.spyOn(window, 'clearInterval').mockImplementationOnce(() => {
-    throw new Error('stop');
-  });
-  clickButton(menu, 'START MATCH');
-  clear.mockRestore();
-  quiet.mockRestore();
-  expect(hooks.override?.()).toBe(true);
-  events.emit('lobby', session.lobby);
-  clickButton(menu, 'QUIT GAME');
-  expect(hooks.override?.()).toBe(false);
-});
-
-it('ignores scoreboard rendering when the session ends mid-update', async () => {
-  const { session, events } = makeSession({ code: 'SB01' });
-  const menu = await enterOnlineLobby(session);
-  Object.defineProperty(document.body, 'requestPointerLock', {
-    configurable: true,
-    value: vi.fn(async () => undefined),
-  });
-  clickButton(menu, 'START MATCH');
-  const scoreboard = document.querySelector<HTMLElement>('.mpScoreboard')!;
-  Object.defineProperty(scoreboard, 'hidden', {
-    configurable: true,
-    get() {
-      events.emit('closed', 'bye');
-      return false;
-    },
-    set() {
-      /* ignore writes */
-    },
-  });
-  events.emit('lobby', session.lobby);
-  expect(hooks.override?.()).toBe(true);
-  clickButton(menu, 'BACK');
-  expect(hooks.override?.()).toBe(false);
-});
-
-it('ignores status updates from a stale form once inside the lobby', async () => {
-  const menu = resetMenu();
-  menu.querySelector<HTMLButtonElement>('[data-mp="internet"]')?.click();
-  const form = menu.querySelector<HTMLFormElement>('form.mpCard')!;
-  const { session } = makeSession({ code: 'STAT' });
-  vi.mocked(createRoom).mockResolvedValueOnce(session);
-  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() => expect(menu.textContent).toContain('Host Room'));
-
-  vi.mocked(createRoom).mockRejectedValueOnce(new Error('Nope'));
-  expect(() =>
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
-  ).not.toThrow();
-  await Promise.resolve();
-  await Promise.resolve();
-  clickButton(menu, 'LEAVE');
-  expect(menu.textContent).toContain('CREATE ROOM');
-});
-
-function pickGameMode(menu: HTMLElement, name: string): void {
-  const dialogProto = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
-  dialogProto['showModal'] ??= () => undefined;
-  dialogProto['close'] ??= () => undefined;
-  const picker = Array.from(menu.querySelectorAll('choice-picker')).find(
-    (p) => p.querySelector('dialog')?.getAttribute('aria-label') === 'GAME MODE',
-  )!;
-  Array.from(picker.querySelectorAll<HTMLButtonElement>('.choiceOption'))
-    .find((b) => b.querySelector('.choiceName')?.textContent === name)
-    ?.click();
-}
-
-it('picks a game mode, adapts the score field and sends the mode in the room config', async () => {
-  const menu = resetMenu();
-  menu.querySelector<HTMLButtonElement>('[data-mp="internet"]')?.click();
-  expect(menu.textContent).toContain('Team Deathmatch');
-  const scoreField = menu.querySelector<HTMLElement>('.mpScoreField')!;
-  const scoreIn = scoreField.querySelector<HTMLInputElement>('input')!;
-  const roundsHint = menu.querySelector<HTMLElement>('.mpRoundsHint')!;
-  expect(scoreField.querySelector('.mpLabel')?.textContent).toBe('TEAM KILLS');
-  expect(scoreIn.value).toBe('30');
-  expect(roundsHint.hidden).toBe(true);
-
-  pickGameMode(menu, 'Free For All');
-  expect(scoreField.querySelector('.mpLabel')?.textContent).toBe('KILLS TO WIN');
-  expect(scoreIn.value).toBe('20');
-  const form = menu.querySelector<HTMLFormElement>('form.mpCard')!;
-  vi.mocked(createRoom).mockRejectedValueOnce(new Error('Unavailable'));
-  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() => expect(menu.querySelector('.mpStatus')?.textContent).toBe('Unavailable'));
-  expect(createRoom).toHaveBeenLastCalledWith(
-    'internet',
-    expect.any(String),
-    expect.objectContaining({ mode: 'ffa', maxScore: 20 }),
-  );
-
-  pickGameMode(menu, 'Search & Destroy');
-  expect(scoreField.hidden).toBe(true);
-  expect(roundsHint.hidden).toBe(false);
-  expect(roundsHint.textContent).toBe('Best of 5 rounds');
-  vi.mocked(createRoom).mockRejectedValueOnce(new Error('Unavailable again'));
-  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  await vi.waitFor(() =>
-    expect(menu.querySelector('.mpStatus')?.textContent).toBe('Unavailable again'),
-  );
-  expect(createRoom).toHaveBeenLastCalledWith(
-    'internet',
-    expect.any(String),
-    expect.objectContaining({ mode: 'bomb' }),
-  );
-  expect(localStorage.getItem('fps.mpGameMode')).toBe('bomb');
-
-  // a custom score survives a mode switch
-  pickGameMode(menu, 'Team Deathmatch');
-  scoreIn.value = '44';
-  pickGameMode(menu, 'Free For All');
-  expect(scoreIn.value).toBe('44');
-  pickGameMode(menu, 'Team Deathmatch');
-  expect(scoreField.hidden).toBe(false);
-});
-
-it('shows the mode in LAN room rows', async () => {
-  const menu = resetMenu();
-  vi.mocked(listRooms).mockResolvedValueOnce([
-    {
-      code: 'BOMB',
-      name: 'Bomb Room',
-      players: 2,
-      maxPlayers: 8,
-      maxScore: 30,
-      mode: 'bomb',
-      map: 'foundry',
-      camera: 'free',
-      phase: 'lobby',
-    },
-  ]);
-  menu.querySelector<HTMLButtonElement>('[data-mp="lan"]')?.click();
-  await vi.waitFor(() => expect(menu.querySelectorAll('.mpRoom')).toHaveLength(1));
-  const meta = menu.querySelector('.mpRoomMeta')?.textContent ?? '';
-  expect(meta).toContain('Search & Destroy');
-  expect(meta).toContain('best of 5');
-  clickButton(menu, 'BACK');
-});
-
-it('lets a free for all start with two players on the same team', () => {
-  const players = [
-    { id: 'a', name: 'A', team: 0 as const, kills: 0, deaths: 0, alive: true },
-    { id: 'b', name: 'B', team: 0 as const, kills: 0, deaths: 0, alive: true },
-  ];
-  const config = {
-    name: 'R',
-    mode: 'ffa' as const,
-    maxScore: 20,
-    maxPlayers: 8,
-    map: 'foundry' as const,
-    camera: 'free' as const,
-  };
-  const lobby = { config, players, scores: [0, 0] as [number, number], phase: 'lobby' as const };
-  expect(canStart(lobby)).toBe(true);
-  expect(canStart({ ...lobby, players: [players[0]!] })).toBe(false);
-  expect(canStart({ ...lobby, config: { ...config, mode: 'tdm' } })).toBe(false);
-  expect(canStart({ ...lobby, config: { ...config, mode: 'bomb' } })).toBe(false);
-});
-
-it('runs a free for all lobby, ranked scoreboard and winner screen', async () => {
-  const { session, events } = makeSession({
-    code: 'FFA1',
-    lobby: {
-      config: {
-        name: 'FFA Room',
-        mode: 'ffa',
-        maxScore: 6,
-        maxPlayers: 4,
-        map: 'foundry',
-        camera: 'free',
-      },
-      players: [
-        { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
-        { id: 'p2', name: 'Rival', team: 0, kills: 0, deaths: 0, alive: true },
-      ],
-      scores: [0, 0],
-      phase: 'lobby',
-    },
-  });
-  const menu = await enterOnlineLobby(session);
-  expect(menu.textContent).toContain('first to 6 kills wins');
-  expect(menu.textContent).toContain('PLAYERS');
-  expect(menu.querySelectorAll('.mpBtn.team')).toHaveLength(0);
-  const start = Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).find(
-    (button) => button.textContent === 'START MATCH',
-  )!;
-  expect(start.disabled).toBe(false);
-
-  Object.defineProperty(document.body, 'requestPointerLock', {
-    configurable: true,
-    value: vi.fn(async () => undefined),
-  });
-  start.click();
-  session.lobby.players = [
-    { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 2, deaths: 1, alive: true },
-    { id: 'p2', name: 'Rival', team: 0, kills: 5, deaths: 0, alive: true },
-  ];
-  events.emit('lobby', session.lobby);
-  const hudText = document.querySelector<RoundHudElement>('round-hud')?.text ?? '';
-  expect(hudText).toContain('YOU 2');
-  expect(hudText).toContain('LEADER Rival 5');
-  expect(hudText).toContain('2ND OF 2');
-
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
-  const board = document.querySelector<HTMLElement>('.mpScoreboard')!;
-  expect(board.querySelectorAll('.mpSbTeam')).toHaveLength(1);
-  const rows = Array.from(board.querySelectorAll('.mpSbRow:not(.head) .mpSbName')).map(
-    (n) => n.textContent,
-  );
-  expect(rows).toEqual(['Rival', 'Host']);
-  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }));
-
-  window.dispatchEvent(
-    new CustomEvent('mp:end', { detail: { winner: 0, scores: [0, 0], winnerId: 'p2' } }),
-  );
-  const end = document.querySelector<HTMLElement>('.mpEnd')!;
-  expect(end.textContent).toContain('RIVAL WINS');
-  expect(end.textContent).toContain('YOU PLACED 2ND');
-  clickButton(end, 'LEAVE');
-});
-
-it('shows VICTORY to the free for all winner', async () => {
-  const { session } = makeSession({
+    myId: 'me',
     code: 'FFA2',
     lobby: {
       config: {
-        name: 'FFA Win',
+        name: 'FFA',
         mode: 'ffa',
         maxScore: 6,
         maxPlayers: 4,
@@ -927,26 +891,38 @@ it('shows VICTORY to the free for all winner', async () => {
         camera: 'free',
       },
       players: [
-        { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 6, deaths: 0, alive: true },
-        { id: 'p2', name: 'Rival', team: 0, kills: 1, deaths: 3, alive: true },
+        { id: 'tfps-FFA2', name: 'Rival', team: 0, kills: 5, deaths: 0, alive: true },
+        { id: 'me', name: 'Ace', team: 0, kills: 2, deaths: 0, alive: true },
       ],
       scores: [0, 0],
       phase: 'lobby',
     },
   });
-  const menu = await enterOnlineLobby(session);
-  clickButton(menu, 'START MATCH');
+  await enterLobby(ffa.session);
+  stubPointerLock();
+  ffa.events.emit('start');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+  const rows = Array.from(
+    document.querySelectorAll('.mpScoreboard .mpSbRow:not(.head) .mpSbName'),
+  ).map((n) => n.textContent);
+  expect(rows).toEqual(['Rival', 'Ace']);
+  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab' }));
   window.dispatchEvent(
-    new CustomEvent('mp:end', { detail: { winner: 0, scores: [0, 0], winnerId: 'tfps-WXYZ' } }),
+    new CustomEvent('mp:end', { detail: { winner: 0, scores: [0, 0], winnerId: 'tfps-FFA2' } }),
   );
-  const end = document.querySelector<HTMLElement>('.mpEnd')!;
-  expect(end.querySelector('.mpBanner')?.textContent).toBe('VICTORY');
-  expect(end.textContent).toContain('YOU PLACED 1ST');
-  clickButton(end, 'LEAVE');
-});
+  let end = document.querySelector<HTMLElement>('.mpEnd')!;
+  expect(end.textContent).toContain('RIVAL WINS');
+  expect(end.textContent).toContain('YOU PLACED 2ND');
+  expect(end.textContent).toContain('Waiting for the host');
+  expect(end.textContent).not.toContain('BACK TO LOBBY');
+  expect(end.querySelector('.mm-aarValue')?.textContent).toBe('2ND');
+  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' })); // not host: nothing
+  document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }));
+  expect(document.querySelector('.mpEnd')).toBeNull();
+  expect(ffa.session.leave).toHaveBeenCalled();
+  expect(title()).toBe('MULTIPLAYER');
 
-it('runs a bomb lobby with round feed lines and a round-win end screen', async () => {
-  const { session } = makeSession({
+  const bomb = makeSession({
     code: 'BMB1',
     lobby: {
       config: {
@@ -958,18 +934,17 @@ it('runs a bomb lobby with round feed lines and a round-win end screen', async (
         camera: 'free',
       },
       players: [
-        { id: 'tfps-WXYZ', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
+        { id: 'tfps-BMB1', name: 'Host', team: 0, kills: 0, deaths: 0, alive: true },
         { id: 'blue-1', name: 'Blue', team: 1, kills: 0, deaths: 0, alive: true },
       ],
       scores: [0, 0],
       phase: 'lobby',
     },
   });
-  const menu = await enterOnlineLobby(session);
-  expect(menu.textContent).toContain('Best of 5 · attackers plant, defenders defuse');
-  expect(menu.querySelectorAll('.mpBtn.team')).toHaveLength(2);
-  clickButton(menu, 'START MATCH');
-
+  (bomb.session as { myId: string }).myId = 'tfps-BMB1';
+  await enterLobby(bomb.session);
+  expect(shellState.screen?.subtitle).toBe('BEST OF 5 ROUNDS');
+  press('start');
   const round = {
     round: 1,
     attackers: 0 as const,
@@ -982,42 +957,25 @@ it('runs a bomb lobby with round feed lines and a round-win end screen', async (
     winner: null,
     reason: null,
   };
-  window.dispatchEvent(new CustomEvent('mp:round', { detail: { round, prevPhase: 'live' } }));
-  window.dispatchEvent(
-    new CustomEvent('mp:round', {
-      detail: {
-        round: { ...round, phase: 'post', winner: 0, reason: 'detonated' },
-        prevPhase: 'planted',
-      },
-    }),
-  );
-  window.dispatchEvent(
-    new CustomEvent('mp:round', {
-      detail: { round: { ...round, round: 2, attackers: 1, phase: 'pre' }, prevPhase: 'post' },
-    }),
-  );
-  window.dispatchEvent(
-    new CustomEvent('mp:round', {
-      detail: { round: { ...round, round: 2, phase: 'live' }, prevPhase: 'pre' },
-    }),
-  );
+  const fire = (detail: unknown): boolean =>
+    window.dispatchEvent(new CustomEvent('mp:round', { detail }));
+  fire({ round, prevPhase: 'live' });
+  fire({
+    round: { ...round, phase: 'post', winner: 0, reason: 'detonated' },
+    prevPhase: 'planted',
+  });
+  fire({ round: { ...round, round: 2, attackers: 1, phase: 'pre' }, prevPhase: 'post' });
+  fire({ round: { ...round, round: 2, phase: 'live' }, prevPhase: 'pre' });
   const feed = document.querySelector('.mpFeed')?.textContent ?? '';
   expect(feed).toContain('BOMB PLANTED AT A');
   expect(feed).toContain('RED wins round 1 · Bomb detonated');
   expect(feed).toContain('ROUND 2 · YOU DEFEND');
-
   window.dispatchEvent(new CustomEvent('mp:end', { detail: { winner: 0, scores: [3, 1] } }));
-  const end = document.querySelector<HTMLElement>('.mpEnd')!;
-  expect(end.textContent).toContain('RED TEAM WINS');
+  end = document.querySelector<HTMLElement>('.mpEnd')!;
   expect(end.textContent).toContain('ROUNDS');
   expect(end.textContent).toContain('RED 3');
+  // host without returnToLobby support: LEAVE is the only (primary) button
+  expect(end.querySelector('.mm-aarLeave')?.classList.contains('primary')).toBe(true);
   clickButton(end, 'LEAVE');
-});
-
-it('generates a fallback player name when storage is empty', async () => {
-  localStorage.clear();
-  document.body.innerHTML = '<div id="msg"></div><div id="hud"></div>';
-  vi.resetModules();
-  await import('./multiplayer.ts');
-  expect(hooks.override?.()).toBe(false);
+  expect(title()).toBe('MULTIPLAYER');
 });

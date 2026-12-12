@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { player } from '../entities/player.ts';
 import { enemies } from '../entities/enemies.ts';
-import { game, getEquippedWeapon, setKit } from '../state.ts';
-import { WEAPONS, KITS, KIT_KEYS } from '../weapons/definitions.ts';
+import { game, getEquippedWeapon } from '../state.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
 import { TEAM_NAMES } from '../net/protocol.ts';
-import { graphicsMenuHtml } from '../settings/quality.ts';
 import { buildMapPicker } from './map-picker.ts';
-import { buildDialogPicker } from './dialog-picker.ts';
-import { getBuySeconds } from '../systems/weapon-actions.ts';
+import { buildLoadoutPanel, buildLoadoutSummary } from './menu/loadout-panel.ts';
+import { buildSettingsPanel } from './menu/settings-panel.ts';
+import { registerTabHandler, showMenuScreen } from './menu/shell.ts';
+import type { MenuAction } from './menu/types.ts';
 import { getMpGameMode, getMultiplayerOpponents } from '../systems/mp-game.ts';
 import type { EnemyUserData } from '../systems/enemy-ai.ts';
 import { sounds } from '../audio/sounds.ts';
@@ -25,7 +26,6 @@ const crosshairEl = document.getElementById('crosshair') as HTMLElement;
 const hitMarkerEl = document.getElementById('hitMarker') as HTMLElement;
 const toastEl = document.getElementById('toast') as HTMLElement;
 const opponentRoster = document.getElementById('opponentRoster') as HTMLOListElement;
-const buyHint = document.getElementById('buyHint') as HTMLElement;
 let renderedOpponents = '';
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let sprintCrosshairGap = 0;
@@ -110,10 +110,6 @@ export function updateHUD(): void {
     : '–';
   weaponNameEl.textContent = equipped ? WEAPONS[equipped].name : 'UNARMED';
   renderOpponents();
-  const buySeconds = getBuySeconds();
-  const buyLabel = `[B] Buy weapons · ${buySeconds}s`;
-  buyHint.hidden = buySeconds === 0;
-  if (buySeconds && buyHint.textContent !== buyLabel) buyHint.textContent = buyLabel;
 }
 
 // hp is not shown as a number: armor bar + plate count, blood / greyscale for low health.
@@ -149,98 +145,152 @@ function renderOpponents(): void {
   );
 }
 
-// Kit selector shown on the menus before a game starts, solo or multiplayer.
-// The choice is stored in game.kit and applied when the run / match begins.
-export function buildKitPicker(): HTMLElement {
-  return buildDialogPicker({
-    label: 'CHOOSE YOUR KIT',
-    options: KIT_KEYS.map((key) => ({
-      key,
-      name: KITS[key].name,
-      description: KITS[key].desc,
-    })),
-    getSelected: () => game.kit,
-    onSelect: setKit,
-  });
-}
-
 // Extension points for js/ui/multiplayer.ts (registered there; avoids a circular import).
 // override: return true if it rendered its own screen (multiplayer pause etc.) so showMenu stops.
-// extra: extra menu HTML (multiplayer buttons) placed under the main button.
+// extra: extra bottom-bar actions (multiplayer entries) on the start / game-over screens.
 let menuOverride: (() => boolean) | null = null;
-let menuExtra: (() => string) | null = null;
-export function registerMenuHooks(override: () => boolean, extra: () => string): void {
+let menuExtra: (() => MenuAction[]) | null = null;
+export function registerMenuHooks(override: () => boolean, extra: () => MenuAction[]): void {
   menuOverride = override;
   menuExtra = extra;
 }
 
-// Start / pause / game-over screen. The button is the only clickable element.
+// A labelled block on the menu stage (map picker, loadout summary, stats ...).
+function menuPanel(label: string, ...nodes: Node[]): HTMLElement {
+  const panel = document.createElement('section');
+  panel.className = 'msPanel';
+  const heading = document.createElement('h3');
+  heading.className = 'msPanelLabel';
+  heading.textContent = label;
+  panel.append(heading, ...nodes);
+  return panel;
+}
+
+function statBlock(label: string, value: string): HTMLElement {
+  const block = document.createElement('div');
+  block.className = 'msStat';
+  const v = document.createElement('strong');
+  v.className = 'msStatValue';
+  v.textContent = value;
+  const l = document.createElement('span');
+  l.className = 'msStatLabel';
+  l.textContent = label;
+  block.append(v, l);
+  return block;
+}
+
+// START GAME / PLAY AGAIN / RESUME and QUIT are handled by game-flow.ts through these button ids.
+const noop = (): void => {};
+const settingsAction = (): MenuAction => ({
+  id: 'settings',
+  label: 'SETTINGS',
+  key: 'O',
+  onSelect: showSettingsMenu,
+});
+
+function inMatch(): boolean {
+  return game.started && !game.gameOver;
+}
+
+// Start / pause / game-over screen.
 export function showMenu(): void {
   if (!game.started || game.gameOver) resetVitalsEffects();
   if (menuOverride?.()) return;
-  let title: string, sub: string, label: string;
   if (game.gameOver) {
-    title = 'GAME OVER';
-    sub = 'Score: ' + game.score;
-    label = 'PLAY AGAIN';
+    showMenuScreen({
+      tab: null,
+      kicker: '// MISSION FAILED',
+      title: 'GAME OVER',
+      subtitle: 'Score: ' + game.score,
+      content: [menuPanel('AFTER ACTION REPORT', statBlock('SCORE', String(game.score)))],
+      actions: [
+        {
+          id: 'again',
+          label: 'PLAY AGAIN',
+          key: 'ENTER',
+          primary: true,
+          elementId: 'menuBtn',
+          onSelect: noop,
+        },
+        ...(menuExtra?.() ?? []),
+        settingsAction(),
+        { id: 'quit', label: 'MAIN MENU', key: 'ESC', elementId: 'quitBtn', onSelect: noop },
+      ],
+    });
   } else if (!game.started) {
-    title = 'Shooty';
-    sub = 'Survive the waves';
-    label = 'START GAME';
+    showMenuScreen({
+      tab: 'play',
+      kicker: '// SOLO OPERATION',
+      title: 'SURVIVE THE WAVES',
+      subtitle: 'Hold the line against endless enemy waves.',
+      content: [menuPanel('MAP', buildMapPicker()), menuPanel('LOADOUT', buildLoadoutSummary())],
+      actions: [
+        {
+          id: 'start',
+          label: 'START GAME',
+          key: 'ENTER',
+          primary: true,
+          elementId: 'menuBtn',
+          onSelect: noop,
+        },
+        ...(menuExtra?.() ?? []),
+        { id: 'loadout', label: 'LOADOUT', key: 'L', onSelect: showLoadoutMenu },
+        settingsAction(),
+      ],
+    });
   } else {
-    title = 'PAUSED';
-    sub = game.mode === 'mp' ? 'Match in progress' : '';
-    label = 'RESUME';
+    const solo = game.mode === 'solo';
+    showMenuScreen({
+      tab: null,
+      kicker: '// MISSION PAUSED',
+      title: 'PAUSED',
+      subtitle: solo ? 'Score: ' + game.score : 'Match in progress',
+      content: [],
+      actions: [
+        {
+          id: 'resume',
+          label: 'RESUME',
+          key: 'ENTER',
+          primary: true,
+          elementId: 'menuBtn',
+          onSelect: noop,
+        },
+        settingsAction(),
+        ...(solo
+          ? [{ id: 'quit', label: 'QUIT GAME', key: 'X', elementId: 'quitBtn', onSelect: noop }]
+          : []),
+      ],
+    });
   }
-  const key = (k: string, action: string): string =>
-    '<div class="keyRow"><kbd>' + k + '</kbd><span>' + action + '</span></div>';
-  msgEl.innerHTML =
-    '<div class="menuWrap">' +
-    '<div class="menuMain">' +
-    '<div class="menuKicker">// ' +
-    (game.gameOver ? 'MISSION FAILED' : !game.started ? 'TACTICAL SHOOTER' : 'MISSION PAUSED') +
-    '</div>' +
-    '<h1' +
-    (title === 'Shooty' ? ' class="logo"' : '') +
-    '>' +
-    title +
-    '</h1>' +
-    (sub ? '<h2>' + sub + '</h2>' : '') +
-    '<button id="menuBtn">' +
-    label +
-    '</button>' +
-    (game.started && !game.gameOver && game.mode === 'solo'
-      ? '<button id="quitBtn">QUIT GAME</button>'
-      : '') +
-    (game.gameOver || !game.started ? (menuExtra?.() ?? '') : '') +
-    '</div>' +
-    '<div class="menuSide">' +
-    graphicsMenuHtml() +
-    '<div class="menuKeys"><div class="gfxLabel">CONTROLS</div>' +
-    key('W A S D', 'Move') +
-    key('MOUSE', 'Look') +
-    key('LMB', 'Shoot') +
-    key('RMB', 'Aim') +
-    key('SPACE', 'Jump') +
-    key('SHIFT', 'Sprint') +
-    key('R', 'Reload') +
-    key('1 / 2 / 3', 'Primary / Pistol / Knife') +
-    key('Q', 'Previous weapon') +
-    key('LMB / RMB', 'Knife slash / stab') +
-    key('F', 'Interact / pick up weapon') +
-    key('G', 'Drop weapon') +
-    key('E', 'Inspect weapon') +
-    key('H', 'Switch weapon hand') +
-    key('B', 'Buy weapons at match start') +
-    key('4', 'Use armor') +
-    key('ESC', 'Pause') +
-    '</div></div></div>';
-  if (game.gameOver || !game.started) {
-    const btn = msgEl.querySelector('#menuBtn');
-    btn?.before(buildMapPicker(), buildKitPicker());
-  }
-  msgEl.classList.remove('hidden');
 }
+
+/** LOADOUT tab: the full loadout editor (only outside a match). */
+export function showLoadoutMenu(): void {
+  showMenuScreen({
+    tab: 'loadout',
+    kicker: '// ARMORY',
+    title: 'LOADOUT',
+    subtitle: 'Kit, primary and secondary for your next deployment.',
+    content: [buildLoadoutPanel()],
+    actions: [{ id: 'back', label: 'BACK', key: 'ESC', onSelect: showMenu }, settingsAction()],
+  });
+}
+
+/** SETTINGS tab (or the settings page of the pause / game-over menu). */
+export function showSettingsMenu(): void {
+  const paused = inMatch() || game.gameOver;
+  showMenuScreen({
+    tab: paused ? null : 'settings',
+    kicker: '// OPTIONS',
+    title: 'SETTINGS',
+    content: [buildSettingsPanel()],
+    actions: [{ id: 'back', label: 'BACK', key: 'ESC', onSelect: showMenu }],
+  });
+}
+
+registerTabHandler('play', showMenu);
+registerTabHandler('loadout', showLoadoutMenu);
+registerTabHandler('settings', showSettingsMenu);
 
 // Crosshair fades out as the player aims down sights (the weapon's sights are used instead).
 // The hit marker is a separate element, so hit feedback still shows while aimed.

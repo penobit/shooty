@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { scene, camera, renderer } from '../core/scene.ts';
 import { update } from './update.ts';
+import { isMenuStageActive } from '../ui/lobby/menu-stage-state.ts';
 
 const clock = new THREE.Clock();
 
@@ -13,7 +14,8 @@ export function animate(): void {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   update(dt);
-  renderer.render(scene, camera);
+  // The full-screen menu stage hides the world: keep simulating, skip the GPU work.
+  if (!isMenuStageActive()) renderer.render(scene, camera);
 
   frames++;
   const now = performance.now();

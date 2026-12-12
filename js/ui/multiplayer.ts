@@ -1,5 +1,10 @@
 import { game } from '../state.ts';
-import { msgEl, showMenu, registerMenuHooks, buildKitPicker } from './hud.ts';
+import { msgEl, showMenu, registerMenuHooks } from './hud.ts';
+import { registerTabHandler, showMenuScreen, type MenuShellElement } from './menu/shell.ts';
+import type { MenuAction, MenuScreen } from './menu/types.ts';
+import { buildLoadoutSummary, openLoadoutDialog } from './menu/loadout-panel.ts';
+import { openSettingsDialog } from './menu/settings-panel.ts';
+import { createLobbyLineup, type LobbyLineupElement } from './lobby/lineup.ts';
 import { buildMapPicker } from './map-picker.ts';
 import {
   BOMB_ROUNDS,
@@ -9,26 +14,29 @@ import {
   GAME_MODES,
   GAME_MODE_NAMES,
   MAX_PLAYERS,
-  ROOM_PREFIX,
-  TEAM_COLORS,
   TEAM_NAMES,
-  isGameMode,
+  canStartLobby,
 } from '../net/protocol.ts';
 import type {
-  CameraMode,
   GameMode,
   HostMsg,
   LobbyState,
   NetMode,
   PlayerInfo,
-  RoomListing,
+  RoomConfig,
   RoundState,
   Session,
   TeamId,
 } from '../net/protocol.ts';
 import { createRoom, joinRoom, listRooms } from '../net/session.ts';
+import { findMatch, type MatchSearch, type MatchmakingStatus } from '../net/matchmaking.ts';
 import { preloadPeer } from '../net/transport.ts';
-import { startMultiplayerMatch, leaveMultiplayer } from '../systems/mp-game.ts';
+import { getLoadout, getPrefs, getProfile, updatePrefs } from '../storage/store.ts';
+import {
+  leaveMultiplayer,
+  startMultiplayerMatch,
+  stopMultiplayerMatch,
+} from '../systems/mp-game.ts';
 import { MAPS, DEFAULT_MAP } from '../maps/definitions.ts';
 import { getSelectedMapKey } from '../maps/selection.ts';
 import { buildHeadshotIcon, buildWeaponIcon } from './weapon-icon.ts';
@@ -42,9 +50,22 @@ import {
   rankPlayers,
   removeRoundHud,
 } from './round-hud.ts';
+import { CAMERA_LABELS, el, errText, goalText, modeOf, netLabel } from './mp/format.ts';
+import { createMatchSearch, type MatchSearchElement } from './mp/match-search.ts';
+import { createRoomBrowser } from './mp/room-browser.ts';
+import {
+  buildMatchCard,
+  buildRoster,
+  createLobbyStatus,
+  lineupMembers,
+  teamCapacity,
+  teamColor,
+  type LobbyStatusElement,
+} from './mp/lobby-view.ts';
 
-// Multiplayer menus, lobby and in-match overlays. All remote strings (player/room names) are
-// written with textContent only, never innerHTML.
+// Multiplayer menus (hub, quick match, server browser, create / join, pre-game lobby, pause)
+// rendered on the menu shell, plus the in-match overlays. All remote strings (player / room
+// names) are written with textContent only, never innerHTML.
 
 type KillMsg = Extract<HostMsg, { t: 'kill' }>;
 type PingMsg = Extract<HostMsg, { t: 'ping' }>;
@@ -53,23 +74,14 @@ interface RoundEventDetail {
   round: RoundState;
   prevPhase: RoundState['phase'] | null;
 }
-type Screen = 'none' | 'menu' | 'lobby' | 'playing' | 'ended';
+type Screen = 'none' | 'menu' | 'search' | 'lobby' | 'playing' | 'ended';
 
-const NAME_KEY = 'fps.mpName';
-const CAMERA_KEY = 'fps.mpCamera';
-const GAME_MODE_KEY = 'fps.mpGameMode';
 const DEFAULT_FFA_SCORE = 20;
-const LAN_POLL_MS = 2000;
+const ROOM_POLL_MS = 2000;
 const FEED_MAX = 5;
 const FEED_MS = 5000;
 
-const CAMERA_LABELS: Record<CameraMode, string> = {
-  free: 'FREE CAMERA',
-  tpp: 'THIRD PERSON',
-  fpp: 'FIRST PERSON',
-};
-
-const CAMERA_DESCRIPTIONS: Record<CameraMode, string> = {
+const CAMERA_DESCRIPTIONS: Record<(typeof CAMERA_MODES)[number], string> = {
   free: 'Players switch between FPP and TPP with Z',
   tpp: 'Everyone plays over the shoulder',
   fpp: 'Everyone plays in first person',
@@ -81,29 +93,14 @@ const GAME_MODE_DESCRIPTIONS: Record<GameMode, string> = {
   bomb: `Best of ${BOMB_ROUNDS} · no respawns · attackers plant, defenders defuse`,
 };
 
+const NET_HINTS: Record<NetMode, string> = {
+  internet:
+    'Online matches connect peer to peer. Quick match joins an open public lobby or hosts a new one.',
+  lan: "LAN mode needs everyone to open the host machine's URL printed by the dev server.",
+};
+
 const FFA_NAME_COLOR = '#ff9b8a';
 const FFA_ME_COLOR = '#9fd8ff';
-
-function loadGameMode(): GameMode {
-  try {
-    const v = localStorage.getItem(GAME_MODE_KEY);
-    if (isGameMode(v)) return v;
-  } catch {
-    /* storage unavailable */
-  }
-  return DEFAULT_GAME_MODE;
-}
-
-let selectedGameMode: GameMode = loadGameMode();
-
-function saveGameMode(m: GameMode): void {
-  selectedGameMode = m;
-  try {
-    localStorage.setItem(GAME_MODE_KEY, m);
-  } catch {
-    /* ignore */
-  }
-}
 
 function defaultScoreFor(m: GameMode): number {
   return m === 'ffa' ? DEFAULT_FFA_SCORE : DEFAULT_MAX_SCORE;
@@ -113,59 +110,23 @@ function scoreLabelFor(m: GameMode): string {
   return m === 'ffa' ? 'KILLS TO WIN' : 'TEAM KILLS';
 }
 
-/** Mode of a room/lobby config (older hosts may omit it). */
-function modeOf(cfg: { mode?: unknown }): GameMode {
-  return isGameMode(cfg.mode) ? cfg.mode : DEFAULT_GAME_MODE;
-}
-
-/** Short rule summary used in the lobby subtitle and the room list. */
-function goalText(m: GameMode, maxScore: number): string {
-  if (m === 'ffa') return 'first to ' + maxScore + ' kills wins';
-  if (m === 'bomb') return 'Best of ' + BOMB_ROUNDS + ' · attackers plant, defenders defuse';
-  return 'first team to ' + maxScore + ' kills wins';
-}
-
-function loadCameraMode(): CameraMode {
-  try {
-    const v = localStorage.getItem(CAMERA_KEY);
-    if (v === 'tpp' || v === 'fpp' || v === 'free') return v;
-  } catch {
-    /* storage unavailable */
-  }
-  return 'free';
-}
-
-let selectedCamera: CameraMode = loadCameraMode();
-
-function saveCameraMode(mode: CameraMode): void {
-  selectedCamera = mode;
-  try {
-    localStorage.setItem(CAMERA_KEY, mode);
-  } catch {
-    /* ignore */
-  }
-}
-
 let screen: Screen = 'none';
-let mode: NetMode = 'internet';
 let session: Session | null = null;
 let unsubs: Array<() => void> = [];
 let busy = false;
-let lanTimer = 0;
-let statusEl: HTMLElement | null = null;
+let search: MatchSearch | null = null;
+
+// The shell screen currently shown by this module, its action factory and content root.
+let shell: MenuShellElement | null = null;
+let screenActions: () => MenuAction[] = () => [];
+let screenRoot: HTMLElement | null = null;
+
+// lobby widgets, built once per lobby and updated in place on every roster change
+let lineup: LobbyLineupElement | null = null;
+let lobbyStatus: LobbyStatusElement | null = null;
+let lobbySide: HTMLElement | null = null;
 
 // ---------- helpers ----------
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  cls?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
 function button(label: string, cls: string, onClick: () => void): HTMLButtonElement {
   const b = el('button', cls, label);
   b.type = 'button';
@@ -173,49 +134,22 @@ function button(label: string, cls: string, onClick: () => void): HTMLButtonElem
   return b;
 }
 
-function teamColor(t: TeamId): string {
-  return '#' + TEAM_COLORS[t].toString(16).padStart(6, '0');
+function netMode(): NetMode {
+  return getPrefs().netMode;
 }
 
-function modeLabel(m: NetMode): string {
-  return m === 'lan' ? 'LAN MULTIPLAYER' : 'ONLINE MULTIPLAYER';
+function playerName(): string {
+  return getProfile().name.trim().slice(0, 16) || 'Player';
 }
 
-function errText(e: unknown): string {
-  return e instanceof Error && e.message ? e.message : 'Something went wrong';
-}
-
-function loadName(): string {
-  try {
-    const v = localStorage.getItem(NAME_KEY);
-    if (v) return v;
-  } catch {
-    /* storage unavailable */
-  }
-  return 'Player' + String(Math.floor(100 + Math.random() * 900));
-}
-let playerName = loadName();
-
-function saveName(v: string): void {
-  playerName = v;
-  try {
-    localStorage.setItem(NAME_KEY, v);
-  } catch {
-    /* ignore */
-  }
-}
-function cleanName(): string {
-  return playerName.trim().slice(0, 16) || 'Player';
-}
-
-function field(label: string, input: HTMLInputElement): HTMLLabelElement {
-  const l = el('label', 'mpField');
-  l.append(el('span', 'mpLabel', label), input);
+function field(label: string, control: HTMLElement): HTMLLabelElement {
+  const l = el('label', 'mm-field');
+  l.append(el('span', 'mm-label', label), control);
   return l;
 }
 
 function input(type: string, value: string, max?: number): HTMLInputElement {
-  const i = el('input', 'mpInput');
+  const i = el('input', 'mm-input');
   i.type = type;
   i.value = value;
   i.autocomplete = 'off';
@@ -236,23 +170,74 @@ function clampInt(v: string, min: number, max: number, def: number): number {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : def;
 }
 
-function show(...nodes: Node[]): void {
-  stopLanPoll();
-  msgEl.replaceChildren(...nodes);
-  msgEl.classList.remove('hidden');
+/** Segmented two/three-way toggle (ONLINE | LAN, PUBLIC | PRIVATE). */
+function segmented<K extends string>(
+  label: string,
+  options: readonly { key: K; name: string }[],
+  get: () => K,
+  set: (k: K) => void,
+): HTMLElement {
+  const wrap = el('div', 'mm-seg');
+  wrap.setAttribute('role', 'group');
+  wrap.setAttribute('aria-label', label);
+  const sync = (): void => {
+    wrap.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+      const on = b.dataset['key'] === get();
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  };
+  for (const o of options) {
+    const b = button(o.name, 'mm-segBtn', () => {
+      set(o.key);
+      sync();
+    });
+    b.dataset['key'] = o.key;
+    wrap.append(b);
+  }
+  sync();
+  return wrap;
+}
+
+function stopSearch(): void {
+  const s = search;
+  search = null;
+  s?.cancel();
+}
+
+/** Render a shell screen owned by this module. Polling / timers live in the content's web
+ * components and stop on their own once the screen is replaced. */
+function present(
+  s: Omit<MenuScreen, 'actions' | 'content'> & { content: HTMLElement[] },
+  actions: () => MenuAction[],
+): void {
+  screenActions = actions;
+  const root = el('div', 'mm-screen');
+  root.append(...s.content);
+  screenRoot = root;
+  shell = showMenuScreen({ ...s, content: [root], actions: decorate(actions()) });
+}
+
+function decorate(actions: MenuAction[]): MenuAction[] {
+  return busy ? actions.map((a) => ({ ...a, disabled: true })) : actions;
+}
+
+function refreshActions(): void {
+  shell?.setActions(decorate(screenActions()));
 }
 
 function setStatus(text: string, kind: 'info' | 'error' = 'info'): void {
-  if (!statusEl) return;
-  statusEl.textContent = text;
-  statusEl.className = 'mpStatus' + (kind === 'error' ? ' err' : '');
+  shell?.setStatus(text, kind);
 }
 
 function setBusy(b: boolean): void {
   busy = b;
-  msgEl.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input').forEach((c) => {
-    c.disabled = b;
-  });
+  screenRoot
+    ?.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input')
+    .forEach((c) => {
+      c.disabled = b;
+    });
+  refreshActions();
 }
 
 function buildGameModePicker(onChange: (m: GameMode) => void): HTMLElement {
@@ -263,10 +248,10 @@ function buildGameModePicker(onChange: (m: GameMode) => void): HTMLElement {
       name: GAME_MODE_NAMES[key],
       description: GAME_MODE_DESCRIPTIONS[key],
     })),
-    getSelected: () => selectedGameMode,
+    getSelected: () => getPrefs().gameMode,
     onSelect: (m) => {
-      const prev = selectedGameMode;
-      saveGameMode(m);
+      const prev = getPrefs().gameMode;
+      updatePrefs({ gameMode: m });
       if (prev !== m) onChange(m);
     },
   });
@@ -280,267 +265,463 @@ function buildCameraPicker(): HTMLElement {
       name: CAMERA_LABELS[key],
       description: CAMERA_DESCRIPTIONS[key],
     })),
-    getSelected: () => selectedCamera,
-    onSelect: saveCameraMode,
+    getSelected: () => getPrefs().camera,
+    onSelect: (camera) => updatePrefs({ camera }),
   });
 }
 
-// typing in menu fields must not trigger game hotkeys (Q/R/1/2/4 ...) on document
+// typing in menu fields must not trigger game hotkeys (Q/R/1/2/4 ...) nor the action bar keys
 for (const t of ['keydown', 'keyup'] as const)
   msgEl.addEventListener(t, (e: Event) => {
-    if ((e.target as Element).closest('input')) e.stopPropagation();
+    if ((e.target as Element).closest('input, textarea, select')) e.stopPropagation();
   });
 
 // ---------- main-menu entry points ----------
-registerMenuHooks(
-  (): boolean => {
-    if (screen === 'playing') {
-      renderPause();
-      return true;
-    }
-    if (screen === 'ended') {
-      msgEl.classList.add('hidden');
-      return true;
-    }
-    return screen !== 'none';
-  },
-  (): string =>
-    '<div class="mpMenuRow">' +
-    '<button class="mpBtn" data-mp="internet">ONLINE MULTIPLAYER</button>' +
-    '<button class="mpBtn" data-mp="lan">LAN MULTIPLAYER</button>' +
-    '</div>',
-);
+export function mainMenuActions(): MenuAction[] {
+  return [
+    {
+      id: 'mp-internet',
+      label: 'ONLINE MULTIPLAYER',
+      key: 'M',
+      onSelect: () => openMultiplayerMode('internet'),
+    },
+    {
+      id: 'mp-lan',
+      label: 'LAN MULTIPLAYER',
+      key: 'N',
+      onSelect: () => openMultiplayerMode('lan'),
+    },
+  ];
+}
 
-msgEl.addEventListener('click', (e: MouseEvent) => {
-  const b = (e.target as Element).closest<HTMLElement>('[data-mp]');
-  if (!b || busy) return;
-  const m = b.dataset['mp'];
-  if (m === 'internet' || m === 'lan') openMultiplayerMode(m);
-});
+registerMenuHooks((): boolean => {
+  if (screen === 'playing') {
+    renderPause();
+    return true;
+  }
+  if (screen === 'ended') {
+    msgEl.classList.add('hidden');
+    return true;
+  }
+  // The hub / browser / create screens sit next to the other nav tabs: navigating away
+  // (showMenu) simply leaves them. Matchmaking and the lobby keep the overlay.
+  if (screen === 'menu') {
+    screen = 'none';
+    busy = false;
+    return false;
+  }
+  return screen !== 'none';
+}, mainMenuActions);
+
+registerTabHandler('multiplayer', () => openMultiplayerMode());
 
 function backToMainMenu(): void {
+  stopSearch();
   screen = 'none';
   busy = false;
+  shell = null;
+  screenRoot = null;
   showMenu();
 }
 
-// ---------- mode screen (create / join) ----------
-function renderModeScreen(m: NetMode): void {
-  mode = m;
+// Entry point used by the lazy loader / multiplayer tab. The module is only downloaded when
+// the player opens the multiplayer menus, so solo play never pays for PeerJS.
+export function openMultiplayerMode(m?: NetMode): void {
+  if (session) return; // already in a lobby / match
+  if (m && m !== netMode()) updatePrefs({ netMode: m });
+  // Warm the transport while the player looks at the hub.
+  preloadPeer();
+  renderHub();
+}
+
+// ---------- hub ----------
+function renderHub(): void {
+  stopSearch();
   screen = 'menu';
   busy = false;
+  const net = netMode();
 
-  const nameIn = input('text', playerName, 16);
-  nameIn.addEventListener('input', () => saveName(nameIn.value));
-
-  // create
-  const roomIn = input('text', cleanName() + "'s room", 24);
-  const scoreIn = numInput(defaultScoreFor(selectedGameMode), 5, 200);
-  const playersIn = numInput(MAX_PLAYERS, 2, MAX_PLAYERS);
-  const scoreField = field(scoreLabelFor(selectedGameMode), scoreIn);
-  scoreField.classList.add('mpScoreField');
-  const roundsHint = el('div', 'mpHint mpRoundsHint', 'Best of ' + BOMB_ROUNDS + ' rounds');
-  // The score field follows the mode: team kills (tdm), kills to win (ffa), hidden for bomb.
-  const applyMode = (m: GameMode, prev: GameMode): void => {
-    const label = scoreField.querySelector('.mpLabel');
-    if (label) label.textContent = scoreLabelFor(m);
-    if (scoreIn.value === String(defaultScoreFor(prev))) scoreIn.value = String(defaultScoreFor(m));
-    scoreField.hidden = m === 'bomb';
-    roundsHint.hidden = m !== 'bomb';
-  };
-  let shownMode = selectedGameMode;
-  applyMode(shownMode, shownMode);
-  const createForm = el('form', 'mpCard');
-  createForm.append(
-    el('div', 'mpCardTitle', 'CREATE ROOM'),
-    field('ROOM NAME', roomIn),
-    buildGameModePicker((m) => {
-      applyMode(m, shownMode);
-      shownMode = m;
-    }),
-    scoreField,
-    roundsHint,
-    field('MAX PLAYERS', playersIn),
+  const toggle = segmented<NetMode>(
+    'NETWORK',
+    [
+      { key: 'internet', name: 'ONLINE' },
+      { key: 'lan', name: 'LAN' },
+    ],
+    netMode,
+    (k) => {
+      if (k !== netMode()) switchNet(k);
+    },
+  );
+  const pickers = el('div', 'mm-pickers');
+  pickers.append(
+    buildGameModePicker(() => undefined),
     buildMapPicker(),
     buildCameraPicker(),
   );
-  const createBtn = el('button', 'mpBtn primary', 'CREATE ROOM');
-  createBtn.type = 'submit';
-  createForm.append(createBtn);
-  createForm.addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    const gameMode = selectedGameMode;
-    const cfg = {
-      name: roomIn.value.trim().slice(0, 24) || cleanName() + "'s room",
-      mode: gameMode,
-      maxScore: clampInt(scoreIn.value, 5, 200, defaultScoreFor(gameMode)),
-      maxPlayers: clampInt(playersIn.value, 2, MAX_PLAYERS, MAX_PLAYERS),
-      map: getSelectedMapKey() || DEFAULT_MAP,
-      camera: selectedCamera,
-    };
-    void connect(() => createRoom(m, cleanName(), cfg), 'Creating room…');
-  });
 
-  // join
-  const joinCard = el('div', 'mpCard');
-  joinCard.append(el('div', 'mpCardTitle', 'JOIN'));
-  if (m === 'internet') {
-    const codeIn = input('text', '', 4);
-    codeIn.classList.add('mpCode');
-    codeIn.placeholder = 'CODE';
-    codeIn.addEventListener('input', () => {
-      codeIn.value = codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    });
-    const joinForm = el('form', 'mpJoinForm');
-    const joinBtn = el('button', 'mpBtn primary', 'JOIN');
-    joinBtn.type = 'submit';
-    joinForm.append(codeIn, joinBtn);
-    joinForm.addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      const code = codeIn.value.trim().toUpperCase();
-      if (code.length !== 4) {
-        setStatus('Enter the 4-character room code', 'error');
-        return;
-      }
-      void connect(() => joinRoom(m, cleanName(), code), 'Joining ' + code + '…');
-    });
-    joinCard.append(
-      el('div', 'mpHint', 'Open the same game server URL as the host, then enter their room code.'),
-      joinForm,
-    );
-  } else {
-    const list = el('div', 'mpRooms');
-    list.append(el('div', 'mpEmpty', 'Scanning local network…'));
-    joinCard.append(list);
-    joinCard.append(
-      el(
-        'div',
-        'mpHint',
-        "LAN mode needs everyone to open the host machine's URL printed by the dev server.",
-      ),
-    );
-  }
-
-  const status = el('div', 'mpStatus');
-  statusEl = status;
-  const cols = el('div', 'mpCols');
-  cols.append(createForm, joinCard);
-  const nameForm = el('form', 'mpNameRow');
-  nameForm.addEventListener('submit', (ev) => ev.preventDefault());
-  nameForm.append(field('YOUR NAME', nameIn));
-
-  const root = el('div', 'mpScreen');
-  root.append(
-    el('h1', 'mpTitle', modeLabel(m)),
-    nameForm,
-    buildKitPicker(),
-    cols,
-    status,
-    button('BACK', 'mpBtn', backToMainMenu),
+  const who = el('section', 'mm-card mm-who');
+  who.append(el('div', 'mm-cardTitle', 'PLAYING AS'), el('div', 'mm-whoName', playerName()));
+  const loadout = el('section', 'mm-card mm-loadoutCard');
+  loadout.append(el('div', 'mm-cardTitle', 'LOADOUT'), buildLoadoutSummary());
+  const hint = el('section', 'mm-card mm-hintCard');
+  hint.append(
+    el('div', 'mm-cardTitle', netLabel(net) + ' PLAY'),
+    el('p', 'mm-hint', NET_HINTS[net]),
   );
-  show(root);
-  if (m === 'lan') startLanPoll(root.querySelector<HTMLElement>('.mpRooms'));
+
+  present(
+    {
+      tab: 'multiplayer',
+      kicker: netLabel(net) + ' MULTIPLAYER',
+      title: 'MULTIPLAYER',
+      subtitle: 'Quick match into an open lobby, or host your own',
+      content: [field('NETWORK', toggle), pickers],
+      side: [who, loadout, hint],
+    },
+    () => [
+      { id: 'quick', label: 'QUICK MATCH', key: 'ENTER', primary: true, onSelect: startQuickMatch },
+      { id: 'create', label: 'CREATE MATCH', key: 'C', onSelect: renderCreate },
+      { id: 'browser', label: 'SERVER BROWSER', key: 'B', onSelect: renderBrowser },
+      { id: 'join', label: 'JOIN BY CODE', key: 'J', onSelect: renderJoinCode },
+      {
+        id: 'loadout',
+        label: 'LOADOUT',
+        key: 'L',
+        onSelect: () =>
+          openLoadoutDialog(() => {
+            if (
+              screen === 'menu' &&
+              screenRoot?.isConnected &&
+              screenRoot.querySelector('.mm-pickers')
+            )
+              renderHub();
+          }),
+      },
+      {
+        id: 'net',
+        label: net === 'lan' ? 'SWITCH TO ONLINE' : 'SWITCH TO LAN',
+        key: 'TAB',
+        onSelect: () => switchNet(netMode() === 'lan' ? 'internet' : 'lan'),
+      },
+      { id: 'back', label: 'BACK', key: 'ESC', onSelect: backToMainMenu },
+    ],
+  );
 }
 
-// Entry point used by the lazy loader. The module is only downloaded when the player
-// actually opens one of the multiplayer menus, so solo play never pays for PeerJS.
-export function openMultiplayerMode(m: NetMode): void {
-  // Warm the transport while the player fills in the room form.
-  preloadPeer();
-  renderModeScreen(m);
+function switchNet(m: NetMode): void {
+  updatePrefs({ netMode: m });
+  renderHub();
 }
 
+// ---------- connect ----------
+/** Run a create / join; on success enter the lobby unless the player navigated away. */
 async function connect(fn: () => Promise<Session>, text: string): Promise<void> {
   if (busy) return;
+  const root = screenRoot;
   setBusy(true);
   setStatus(text);
   try {
     const s = await fn();
     busy = false;
+    if (screen !== 'menu' || !root?.isConnected) {
+      s.leave(); // the player left this screen while connecting
+      return;
+    }
     enterLobby(s);
   } catch (e) {
+    if (screenRoot !== root) {
+      busy = false;
+      return;
+    }
     setBusy(false);
     setStatus(errText(e), 'error');
   }
 }
 
-// ---------- LAN room list ----------
-function stopLanPoll(): void {
-  clearInterval(lanTimer);
-  lanTimer = 0;
-}
-
-function startLanPoll(list: HTMLElement | null): void {
-  stopLanPoll();
-  if (!list) return;
-  const poll = async (): Promise<void> => {
-    if (screen !== 'menu' || mode !== 'lan' || !list.isConnected) {
-      stopLanPoll();
-      return;
-    }
-    if (busy) return;
-    try {
-      const rooms = await listRooms('lan');
-      if (screen === 'menu' && list.isConnected) renderRooms(list, rooms);
-    } catch (e) {
-      if (list.isConnected) list.replaceChildren(el('div', 'mpEmpty err', errText(e)));
-    }
+function fallbackConfig(): RoomConfig {
+  const p = getPrefs();
+  return {
+    name: playerName() + "'s match",
+    mode: p.gameMode,
+    maxScore: defaultScoreFor(p.gameMode),
+    maxPlayers: MAX_PLAYERS,
+    map: getSelectedMapKey() || DEFAULT_MAP,
+    camera: p.camera,
+    visibility: 'public',
   };
-  void poll();
-  lanTimer = window.setInterval(() => void poll(), LAN_POLL_MS);
 }
 
-function renderRooms(list: HTMLElement, rooms: RoomListing[]): void {
-  if (rooms.length === 0) {
-    list.replaceChildren(el('div', 'mpEmpty', 'No rooms found. Create one!'));
+// ---------- quick match ----------
+function statusLine(s: MatchmakingStatus): [text: string, key: string] {
+  if (s.phase === 'searching')
+    return [
+      'SEARCHING · ' + s.roomsSeen + (s.roomsSeen === 1 ? ' ROOM' : ' ROOMS') + ' SCANNED',
+      'searching',
+    ];
+  if (s.phase === 'joining')
+    return [
+      'JOINING ' + s.room.name + ' · ' + s.room.players + '/' + s.room.maxPlayers,
+      'joining:' + s.room.code,
+    ];
+  return ['NO OPEN MATCH FOUND · CREATING LOBBY', 'creating'];
+}
+
+function startQuickMatch(): void {
+  if (busy || search) return;
+  const net = netMode();
+  const prefs = getPrefs();
+  const fallback = fallbackConfig();
+  screen = 'search';
+  const panel: MatchSearchElement = createMatchSearch();
+  panel.setChips([
+    netLabel(net),
+    GAME_MODE_NAMES[prefs.gameMode],
+    MAPS[fallback.map]?.name ?? fallback.map,
+  ]);
+  panel.pushStatus('LOOKING FOR AN OPEN LOBBY…', 'start');
+  present(
+    {
+      tab: null,
+      kicker: netLabel(net) + ' · QUICK MATCH',
+      title: 'SEARCHING FOR MATCH',
+      subtitle: GAME_MODE_NAMES[prefs.gameMode],
+      content: [panel],
+    },
+    () => [
+      { id: 'cancel', label: 'CANCEL', key: 'ESC', primary: true, onSelect: cancelQuickMatch },
+    ],
+  );
+  panel.start();
+
+  let mine: MatchSearch;
+  try {
+    mine = findMatch(net, playerName(), { mode: prefs.gameMode }, fallback, (s) => {
+      if (search !== mine) return;
+      const [text, key] = statusLine(s);
+      panel.pushStatus(text, key);
+    });
+  } catch (e) {
+    renderHub();
+    setStatus(errText(e), 'error');
     return;
   }
-  list.replaceChildren(
-    ...rooms.map((r) => {
-      const row = el('div', 'mpRoom');
-      const info = el('div', 'mpRoomInfo');
-      info.append(
-        el('div', 'mpRoomName', r.name),
-        el(
-          'div',
-          'mpRoomMeta',
-          r.phase.toUpperCase() +
-            ' · ' +
-            GAME_MODE_NAMES[modeOf(r)] +
-            ' · ' +
-            (MAPS[r.map]?.name ?? r.map) +
-            ' · ' +
-            r.players +
-            '/' +
-            r.maxPlayers +
-            ' players · ' +
-            (modeOf(r) === 'bomb' ? 'best of ' + BOMB_ROUNDS : 'first to ' + r.maxScore) +
-            ' · ' +
-            CAMERA_LABELS[r.camera],
-        ),
-      );
-      const full = r.players >= r.maxPlayers;
-      const j = button(full ? 'FULL' : 'JOIN', 'mpBtn small', () => {
-        void connect(() => joinRoom('lan', cleanName(), r.code), 'Joining…');
-      });
-      j.disabled = full || busy;
-      row.append(info, j);
-      return row;
-    }),
+  search = mine;
+  mine.done.then(
+    (s) => {
+      if (search !== mine || screen !== 'search') {
+        s.leave(); // cancelled while the join completed
+        return;
+      }
+      search = null;
+      enterLobby(s);
+    },
+    (e: unknown) => {
+      if (search !== mine) return; // cancelled
+      search = null;
+      renderHub();
+      setStatus(errText(e), 'error');
+    },
   );
+}
+
+function cancelQuickMatch(): void {
+  stopSearch();
+  renderHub();
+}
+
+// ---------- create ----------
+function renderCreate(): void {
+  screen = 'menu';
+  busy = false;
+  const net = netMode();
+  let gameMode = getPrefs().gameMode;
+  let visibility: 'public' | 'private' = 'private';
+
+  const roomIn = input('text', playerName() + "'s room", 24);
+  const scoreIn = numInput(defaultScoreFor(gameMode), 5, 200);
+  const playersIn = numInput(MAX_PLAYERS, 2, MAX_PLAYERS);
+  const scoreField = field(scoreLabelFor(gameMode), scoreIn);
+  scoreField.classList.add('mm-scoreField');
+  const roundsHint = el('div', 'mm-hint mm-roundsHint', 'Best of ' + BOMB_ROUNDS + ' rounds');
+  // The score field follows the mode: team kills (tdm), kills to win (ffa), hidden for bomb.
+  const applyMode = (m: GameMode, prev: GameMode): void => {
+    const label = scoreField.querySelector('.mm-label');
+    if (label) label.textContent = scoreLabelFor(m);
+    if (scoreIn.value === String(defaultScoreFor(prev))) scoreIn.value = String(defaultScoreFor(m));
+    scoreField.hidden = m === 'bomb';
+    roundsHint.hidden = m !== 'bomb';
+  };
+  applyMode(gameMode, gameMode);
+
+  const form = el('form', 'mm-form mm-createForm');
+  const basics = el('div', 'mm-formCol');
+  basics.append(
+    field('ROOM NAME', roomIn),
+    buildGameModePicker((m) => {
+      applyMode(m, gameMode);
+      gameMode = m;
+    }),
+    scoreField,
+    roundsHint,
+    field('MAX PLAYERS', playersIn),
+    field(
+      'VISIBILITY',
+      segmented(
+        'VISIBILITY',
+        [
+          { key: 'private', name: 'PRIVATE' },
+          { key: 'public', name: 'PUBLIC' },
+        ],
+        () => visibility,
+        (k) => (visibility = k),
+      ),
+    ),
+  );
+  const world = el('div', 'mm-formCol');
+  world.append(buildMapPicker(), buildCameraPicker());
+  form.append(basics, world);
+  const submit = (): void => {
+    const m = getPrefs().gameMode;
+    const cfg: RoomConfig = {
+      name: roomIn.value.trim().slice(0, 24) || playerName() + "'s room",
+      mode: m,
+      maxScore: clampInt(scoreIn.value, 5, 200, defaultScoreFor(m)),
+      maxPlayers: clampInt(playersIn.value, 2, MAX_PLAYERS, MAX_PLAYERS),
+      map: getSelectedMapKey() || DEFAULT_MAP,
+      camera: getPrefs().camera,
+      visibility,
+    };
+    void connect(() => createRoom(net, playerName(), cfg), 'Creating match…');
+  };
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    submit();
+  });
+
+  const hint = el('section', 'mm-card mm-hintCard');
+  hint.append(
+    el('div', 'mm-cardTitle', 'PRIVATE OR PUBLIC'),
+    el(
+      'p',
+      'mm-hint',
+      'Private matches are joined with the room code only. Public matches also appear in quick match and the server browser.',
+    ),
+  );
+  present(
+    {
+      tab: 'multiplayer',
+      kicker: netLabel(net) + ' MULTIPLAYER',
+      title: 'CREATE MATCH',
+      content: [form],
+      side: [hint],
+    },
+    () => [
+      { id: 'create', label: 'CREATE MATCH', key: 'ENTER', primary: true, onSelect: submit },
+      { id: 'back', label: 'BACK', key: 'ESC', onSelect: renderHub },
+    ],
+  );
+}
+
+// ---------- server browser ----------
+function renderBrowser(): void {
+  screen = 'menu';
+  busy = false;
+  const net = netMode();
+  const browser = createRoomBrowser({
+    load: () => listRooms(net),
+    intervalMs: ROOM_POLL_MS,
+    isBusy: () => busy,
+    emptyText:
+      net === 'lan'
+        ? 'No LAN servers found. Create a match!'
+        : 'No public matches right now. Create one!',
+    onJoin: (r) =>
+      void connect(() => joinRoom(net, playerName(), r.code), 'Joining ' + r.name + '…'),
+  });
+  const hint = el('section', 'mm-card mm-hintCard');
+  hint.append(
+    el('div', 'mm-cardTitle', netLabel(net) + ' SERVERS'),
+    el('p', 'mm-hint', NET_HINTS[net]),
+  );
+  present(
+    {
+      tab: 'multiplayer',
+      kicker: netLabel(net) + ' MULTIPLAYER',
+      title: 'SERVER BROWSER',
+      subtitle: 'Refreshes every ' + ROOM_POLL_MS / 1000 + ' seconds',
+      content: [browser],
+      side: [hint],
+    },
+    () => [
+      { id: 'refresh', label: 'REFRESH', key: 'R', onSelect: () => void browser.refresh() },
+      { id: 'create', label: 'CREATE MATCH', key: 'C', onSelect: renderCreate },
+      { id: 'back', label: 'BACK', key: 'ESC', onSelect: renderHub },
+    ],
+  );
+}
+
+// ---------- join by code ----------
+function renderJoinCode(): void {
+  screen = 'menu';
+  busy = false;
+  const net = netMode();
+  const codeIn = input('text', '', 4);
+  codeIn.classList.add('mm-codeInput');
+  codeIn.placeholder = 'CODE';
+  codeIn.setAttribute('aria-label', 'Room code');
+  codeIn.addEventListener('input', () => {
+    codeIn.value = codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  });
+  const submit = (): void => {
+    const code = codeIn.value.trim().toUpperCase();
+    if (code.length !== 4) {
+      setStatus('Enter the 4-character room code', 'error');
+      return;
+    }
+    void connect(() => joinRoom(net, playerName(), code), 'Joining ' + code + '…');
+  };
+  const form = el('form', 'mm-form mm-joinForm');
+  form.append(field('ROOM CODE', codeIn));
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    submit();
+  });
+  form.append(
+    el(
+      'p',
+      'mm-hint',
+      net === 'lan'
+        ? NET_HINTS.lan
+        : 'Open the same game server URL as the host, then enter their room code.',
+    ),
+  );
+  present(
+    {
+      tab: 'multiplayer',
+      kicker: netLabel(net) + ' MULTIPLAYER',
+      title: 'JOIN BY CODE',
+      content: [form],
+    },
+    () => [
+      { id: 'join', label: 'JOIN', key: 'ENTER', primary: true, onSelect: submit },
+      { id: 'back', label: 'BACK', key: 'ESC', onSelect: renderHub },
+    ],
+  );
+  codeIn.focus();
 }
 
 // ---------- lobby ----------
 function enterLobby(s: Session): void {
   detachSession();
   session = s;
-  mode = s.mode;
+  if (s.mode !== netMode()) updatePrefs({ netMode: s.mode });
   unsubs = [
     s.on('lobby', (l) => onLobby(l)),
     s.on('start', () => onStart()),
     s.on('closed', (reason) => onClosed(reason)),
   ];
   screen = 'lobby';
+  s.setLoadout({ ...getLoadout() });
   renderLobby();
 }
 
@@ -550,119 +731,145 @@ function detachSession(): void {
 }
 
 function onLobby(l: LobbyState): void {
-  if (screen === 'lobby') renderLobby();
+  if (screen === 'lobby') updateLobby();
+  else if (screen === 'ended' && l.phase === 'lobby') backToLobby();
   else if (screen === 'playing' || screen === 'ended') {
     updateScoreBar(l.scores);
     if (scoreboardEl && !scoreboardEl.hidden) renderScoreboard();
   }
 }
 
-export function canStart(l: LobbyState): boolean {
-  if (modeOf(l.config) === 'ffa') return l.players.length >= 2;
-  const red = l.players.filter((p) => p.team === 0).length;
-  const blue = l.players.filter((p) => p.team === 1).length;
-  return l.players.length >= 2 && red > 0 && blue > 0;
+function myPlayer(): PlayerInfo | undefined {
+  const s = session;
+  return s?.lobby.players.find((p) => p.id === s.myId);
+}
+
+function copyInvite(): void {
+  const s = session;
+  if (!s) return;
+  const code = s.code;
+  const clip = navigator.clipboard;
+  if (!clip) {
+    setStatus('ROOM CODE ' + code);
+    return;
+  }
+  void clip.writeText(code).then(
+    () => setStatus('INVITE CODE ' + code + ' COPIED'),
+    () => setStatus('COPY FAILED · ROOM CODE ' + code, 'error'),
+  );
+}
+
+function lobbyActions(): MenuAction[] {
+  const s = session;
+  if (!s) return [];
+  const l = s.lobby;
+  const me = myPlayer();
+  const ready = me?.ready === true;
+  const actions: MenuAction[] = [
+    {
+      id: 'ready',
+      label: ready ? 'UNREADY' : 'READY UP',
+      key: 'R',
+      primary: true,
+      disabled: !me,
+      onSelect: () => session?.setReady(!(myPlayer()?.ready === true)),
+    },
+    {
+      id: 'loadout',
+      label: 'LOADOUT',
+      key: 'L',
+      onSelect: () => openLoadoutDialog(() => session?.setLoadout({ ...getLoadout() })),
+    },
+  ];
+  if (modeOf(l.config) !== 'ffa') {
+    const other: TeamId = me?.team === 0 ? 1 : 0;
+    const full = l.players.filter((p) => p.team === other).length >= teamCapacity(l);
+    actions.push({
+      id: 'team',
+      label: 'SWITCH TO ' + TEAM_NAMES[other],
+      key: 'T',
+      disabled: !me || full,
+      onSelect: () => session?.setTeam(other),
+    });
+  }
+  actions.push({ id: 'copy', label: 'COPY INVITE CODE', key: 'C', onSelect: copyInvite });
+  if (s.isHost)
+    actions.push({
+      id: 'start',
+      label: 'START MATCH',
+      key: 'ENTER',
+      disabled: !canStartLobby(l),
+      onSelect: () => {
+        const cur = session;
+        if (cur && canStartLobby(cur.lobby)) cur.startMatch();
+      },
+    });
+  actions.push({ id: 'leave', label: 'LEAVE', key: 'ESC', onSelect: leaveToMenu });
+  return actions;
 }
 
 function renderLobby(): void {
   const s = session;
   if (!s) return;
   const l = s.lobby;
-  const root = el('div', 'mpScreen');
-  root.append(el('h1', 'mpTitle', l.config.name));
-
-  const codeBtn = button(s.code, 'mpRoomCode', () => {
-    void navigator.clipboard?.writeText(s.code).then(
-      () => (codeLabel.textContent = 'COPIED'),
-      () => (codeLabel.textContent = 'COPY FAILED'),
-    );
-    window.setTimeout(() => (codeLabel.textContent = 'ROOM CODE · CLICK TO COPY'), 1500);
-  });
-  const codeLabel = el('div', 'mpLabel', 'ROOM CODE · CLICK TO COPY');
-  const codeBox = el('div', 'mpCodeBox');
-  codeBox.append(codeLabel, codeBtn);
-  root.append(
-    codeBox,
-    el(
-      'div',
-      'mpHint',
-      (s.mode === 'lan' ? 'LAN' : 'ONLINE') +
+  const m = modeOf(l.config);
+  lineup = createLobbyLineup();
+  lineup.classList.add('mm-lineup');
+  lobbyStatus = createLobbyStatus();
+  lobbySide = el('div', 'mm-lobbySide');
+  present(
+    {
+      tab: null,
+      kicker:
+        netLabel(s.mode) +
         ' · ' +
-        GAME_MODE_NAMES[modeOf(l.config)] +
+        GAME_MODE_NAMES[m] +
         ' · ' +
-        (MAPS[l.config.map]?.name ?? l.config.map) +
-        ' · ' +
-        goalText(modeOf(l.config), l.config.maxScore) +
-        ' · ' +
-        l.players.length +
-        '/' +
-        l.config.maxPlayers +
-        ' players · ' +
-        CAMERA_LABELS[l.config.camera],
-    ),
+        (MAPS[l.config.map]?.name ?? l.config.map),
+      title: l.config.name,
+      subtitle: goalText(m, l.config.maxScore),
+      content: [lobbyStatus, lineup],
+      side: [lobbySide],
+    },
+    lobbyActions,
   );
+  updateLobby();
+}
 
-  const me = l.players.find((p) => p.id === s.myId);
-  const ffa = modeOf(l.config) === 'ffa';
-  const cols = el('div', 'mpTeams');
-  const playerRow = (p: PlayerInfo): HTMLElement => {
-    const row = el('div', 'mpPlayer' + (p.id === s.myId ? ' me' : ''));
-    row.append(el('span', 'mpPName', p.name));
-    if (p.id === ROOM_PREFIX + s.code) row.append(el('span', 'mpTag', 'HOST'));
-    if (p.id === s.myId) row.append(el('span', 'mpTag you', 'YOU'));
-    return row;
-  };
-  if (ffa) {
-    // free for all: one list, no team buttons
-    const col = el('div', 'mpTeam mpFfaList');
-    col.style.setProperty('--tc', FFA_NAME_COLOR);
-    col.append(el('div', 'mpTeamHead', 'PLAYERS'));
-    if (l.players.length === 0) col.append(el('div', 'mpEmpty', 'empty'));
-    for (const p of l.players) col.append(playerRow(p));
-    cols.append(col);
-  }
-  const teams: readonly TeamId[] = ffa ? [] : [0, 1];
-  teams.forEach((t) => {
-    const col = el('div', 'mpTeam');
-    col.style.setProperty('--tc', teamColor(t));
-    col.append(el('div', 'mpTeamHead', TEAM_NAMES[t]));
-    const members = l.players.filter((p) => p.team === t);
-    if (members.length === 0) col.append(el('div', 'mpEmpty', 'empty'));
-    for (const p of members) col.append(playerRow(p));
-    const jb = button('JOIN ' + TEAM_NAMES[t], 'mpBtn small team', () => s.setTeam(t));
-    jb.style.setProperty('--tc', teamColor(t));
-    jb.disabled = me?.team === t;
-    col.append(jb);
-    cols.append(col);
-  });
-  root.append(cols, buildKitPicker());
+function updateLobby(): void {
+  const s = session;
+  if (!s || screen !== 'lobby' || !lineup || !lobbyStatus || !lobbySide) return;
+  const l = s.lobby;
+  lineup.setMembers(lineupMembers(l, s.myId, s.code), teamCapacity(l));
+  lobbyStatus.update(l);
+  lobbySide.replaceChildren(
+    buildMatchCard({ lobby: l, code: s.code, net: s.mode, onCopy: copyInvite }),
+    buildRoster(l, s.myId, s.code),
+  );
+  refreshActions();
+}
 
-  const actions = el('div', 'mpActions');
-  if (s.isHost) {
-    const start = button('START MATCH', 'mpBtn primary', () => s.startMatch());
-    start.disabled = !canStart(l);
-    actions.append(start);
-    if (start.disabled)
-      root.append(
-        el(
-          'div',
-          'mpHint',
-          ffa ? 'Need at least 2 players.' : 'Need at least 2 players, one on each team.',
-        ),
-      );
-  } else {
-    root.append(el('div', 'mpHint', 'Waiting for the host to start the match…'));
-  }
-  actions.append(button('LEAVE', 'mpBtn', leaveToMenu));
-  root.append(actions);
-  show(root);
-  statusEl = null;
+/** The host sent everyone back to the ready-up lobby after the match ended. */
+function backToLobby(): void {
+  const s = session;
+  if (!s) return;
+  stopMultiplayerMatch();
+  removeOverlays();
+  if (document.pointerLockElement) document.exitPointerLock();
+  screen = 'lobby';
+  s.setLoadout({ ...getLoadout() });
+  renderLobby();
+}
+
+function clearLobbyWidgets(): void {
+  lineup = null;
+  lobbyStatus = null;
+  lobbySide = null;
 }
 
 function leaveToMenu(): void {
-  const m = mode;
   teardown();
-  renderModeScreen(m);
+  renderHub();
 }
 
 function teardown(): void {
@@ -670,6 +877,7 @@ function teardown(): void {
   screen = 'menu';
   detachSession();
   removeOverlays();
+  clearLobbyWidgets();
   const s = session;
   session = null;
   if (was === 'playing' || was === 'ended') leaveMultiplayer();
@@ -679,9 +887,8 @@ function teardown(): void {
 
 function onClosed(reason: string): void {
   if (!session) return;
-  const m = mode;
   teardown();
-  renderModeScreen(m);
+  renderHub();
   setStatus(reason || 'Connection closed', 'error');
 }
 
@@ -690,7 +897,7 @@ function onStart(): void {
   const s = session;
   if (!s || screen === 'playing') return;
   screen = 'playing';
-  stopLanPoll();
+  clearLobbyWidgets();
   msgEl.classList.add('hidden');
   buildOverlays();
   updateScoreBar(s.lobby.scores);
@@ -709,21 +916,33 @@ document.addEventListener('pointerlockerror', () => {
 
 function renderPause(): void {
   const s = session;
-  const root = el('div', 'mpScreen');
-  root.append(el('h1', 'mpTitle', 'PAUSED'));
-  if (s) root.append(el('div', 'mpHint', s.lobby.config.name + ' · match still running'));
-  const actions = el('div', 'mpActions');
-  root.append(actions);
-  actions.append(
-    button('RESUME', 'mpBtn primary', () => void document.body.requestPointerLock()),
-    button('QUIT GAME', 'mpBtn', leaveMatchToMenu),
+  const content: HTMLElement[] = [];
+  if (s) content.push(standings(s.lobby, s.myId));
+  present(
+    {
+      tab: null,
+      kicker: s ? s.lobby.config.name : 'MULTIPLAYER',
+      title: 'PAUSED',
+      subtitle: 'Match still running',
+      content,
+    },
+    () => [
+      {
+        id: 'resume',
+        label: 'RESUME',
+        key: 'ESC',
+        primary: true,
+        onSelect: () => void document.body.requestPointerLock(),
+      },
+      { id: 'settings', label: 'SETTINGS', key: 'O', onSelect: () => openSettingsDialog() },
+      { id: 'quit', label: 'QUIT MATCH', key: 'Q', onSelect: leaveMatchToMenu },
+    ],
   );
-  show(root);
 }
 
 function leaveMatchToMenu(): void {
   teardown();
-  backToMainMenu();
+  renderHub();
 }
 
 // ---------- in-match overlays ----------
@@ -921,6 +1140,12 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
 });
 document.addEventListener('keyup', (e: KeyboardEvent) => {
   if (e.key === 'Tab') setScoreboard(false);
+  // after-action report keys (keyup, so the same press cannot also open a menu):
+  // Esc leaves, Enter (host) brings everyone back to the lobby.
+  else if (screen === 'ended' && endEl) {
+    if (e.key === 'Escape') leaveMatchToMenu();
+    else if (e.key === 'Enter' && session?.isHost) session.returnToLobby?.();
+  }
 });
 window.addEventListener('blur', () => setScoreboard(false));
 
@@ -972,8 +1197,45 @@ window.addEventListener('mp:end', (e: Event) => {
     if (gameMode === 'bomb') final.append(el('span', '', 'ROUNDS  '));
     final.append(sc(0), el('span', '', '  —  '), sc(1));
   }
+  // After-action report: header, result banner, personal stats strip, full standings.
+  box.classList.add('mm-aar');
+  const head = el('div', 'mm-aarHead');
+  head.append(
+    el('span', 'mm-aarKicker', 'AFTER ACTION REPORT'),
+    el(
+      'span',
+      'mm-aarMatch',
+      GAME_MODE_NAMES[gameMode] + ' · ' + (MAPS[l.config.map]?.name ?? l.config.map),
+    ),
+  );
+  const stats = el('div', 'mm-aarStats');
+  if (me) {
+    const kd = me.deaths > 0 ? (me.kills / me.deaths).toFixed(2) : me.kills.toFixed(2);
+    for (const [k, v] of [
+      ['PLACE', ordinal(placeOf(l.players, me.id))],
+      ['KILLS', String(me.kills)],
+      ['DEATHS', String(me.deaths)],
+      ['K/D', kd],
+    ] as const) {
+      const cell = el('div', 'mm-aarStat');
+      cell.append(el('span', 'mm-aarValue', v), el('span', 'mm-aarLabel', k));
+      stats.append(cell);
+    }
+  }
   const wrap = standings(l, s.myId);
-  box.append(banner, result, final, wrap, button('LEAVE', 'mpBtn primary', leaveMatchToMenu));
+  const leave = button('LEAVE', 'mpBtn mm-aarLeave', leaveMatchToMenu);
+  leave.title = 'Leave the match (Esc)';
+  const actions = el('div', 'mm-aarActions');
+  if (s.isHost && s.returnToLobby) {
+    const again = button('BACK TO LOBBY', 'mpBtn primary mm-aarLobby', () => s.returnToLobby?.());
+    again.title = 'Bring everyone back to the lobby for another match (Enter)';
+    actions.append(again);
+  } else if (!s.isHost) {
+    actions.append(el('span', 'mm-aarWait', 'Waiting for the host… or leave the match'));
+  }
+  actions.append(leave);
+  if (!(s.isHost && s.returnToLobby)) leave.classList.add('primary');
+  box.append(head, banner, result, final, stats, wrap, actions);
   endEl?.remove();
   endEl = box;
   document.body.append(box);

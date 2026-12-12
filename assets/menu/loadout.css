@@ -1,0 +1,512 @@
+/* ===== Loadout: <loadout-panel>, loadout dialog, <loadout-summary> (owned by the loadout agent) =====
+   The dialog lives in <body>, outside the shell, so the palette is redefined here. */
+
+loadout-panel,
+.loadoutDialog,
+loadout-summary {
+  --lo-accent: #ff7a1a;
+  --lo-accent-dim: rgba(255, 122, 26, 0.35);
+  --lo-accent-soft: rgba(255, 122, 26, 0.12);
+  --lo-text: #eef1f5;
+  --lo-muted: #9aa5b5;
+  --lo-panel: rgba(10, 14, 20, 0.72);
+  --lo-panel-hi: rgba(28, 34, 44, 0.85);
+  --lo-edge: rgba(255, 255, 255, 0.1);
+  --lo-up: #5ee27a;
+  --lo-down: #ff4d4d;
+  --lo-font:
+    'Bahnschrift', 'Oswald', 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+  color: var(--lo-text);
+  font-family: var(--lo-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ---- panel layout ---- */
+loadout-panel {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.9fr) minmax(260px, 1.3fr) minmax(280px, 1.4fr);
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  text-align: left;
+}
+loadout-panel *,
+loadout-summary * {
+  box-sizing: border-box;
+}
+.loadoutColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  background: var(--lo-panel);
+  border: 1px solid var(--lo-edge);
+  scrollbar-width: thin;
+  scrollbar-color: var(--lo-accent-dim) transparent;
+}
+.loadoutHeading {
+  margin: 4px 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--lo-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.loadoutHeading::before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  background: var(--lo-accent);
+}
+.loadoutHeading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--lo-edge);
+}
+
+/* ---- shared button reset + focus ---- */
+.loadoutKit,
+.loadoutTile,
+.loadoutSummaryButton,
+.loadoutDialogDone {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s;
+}
+.loadoutKit:focus-visible,
+.loadoutTile:focus-visible,
+.loadoutSummaryButton:focus-visible,
+.loadoutDialogDone:focus-visible {
+  outline: 2px solid var(--lo-accent);
+  outline-offset: 2px;
+}
+
+/* ---- class cards ---- */
+.loadoutKitList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+.loadoutKit {
+  position: relative;
+  flex: 1;
+  min-height: 82px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  text-align: left;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.05), transparent 70%);
+  border: 1px solid var(--lo-edge);
+  border-left: 4px solid transparent;
+}
+.loadoutKit:hover {
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.1), transparent 80%);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.loadoutKit.selected {
+  background: linear-gradient(
+    100deg,
+    rgba(255, 122, 26, 0.28),
+    var(--lo-accent-soft) 60%,
+    transparent
+  );
+  border-color: var(--lo-accent-dim);
+  border-left-color: var(--lo-accent);
+}
+.loadoutKitIcon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  color: var(--lo-muted);
+}
+.loadoutKit.selected .loadoutKitIcon {
+  color: var(--lo-accent);
+}
+.loadoutKitText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.loadoutKitName {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.loadoutKitDesc {
+  font-size: 11px;
+  color: var(--lo-muted);
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+/* ---- weapon tiles ---- */
+.loadoutTiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+.loadoutTile {
+  position: relative;
+  display: grid;
+  grid-template-rows: 54px auto auto;
+  align-items: center;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 8px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--lo-edge);
+  border-bottom: 2px solid transparent;
+}
+.loadoutTile:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.24);
+  transform: translateY(-1px);
+}
+.loadoutTile.selected {
+  background: var(--lo-accent-soft);
+  border-color: var(--lo-accent-dim);
+  border-bottom-color: var(--lo-accent);
+}
+.loadoutTile.selected::after {
+  content: 'EQUIPPED';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 4px;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  color: #111;
+  background: var(--lo-accent);
+}
+.loadoutTileIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 54px;
+}
+.loadoutTileIcon img,
+.loadoutTileIcon .mpFeedWeapon {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+}
+.loadoutTileIcon .mpFeedWeaponFallback,
+.loadoutSummaryIcon .mpFeedWeaponFallback,
+.loadoutPreviewIcon.mpFeedWeaponFallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--lo-muted);
+  border: 1px solid var(--lo-edge);
+}
+.loadoutTileName {
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+.loadoutTileCategory {
+  font-size: 9px;
+  color: var(--lo-muted);
+  letter-spacing: 0.14em;
+}
+
+/* ---- detail column ---- */
+.loadoutDetail {
+  gap: 10px;
+}
+.loadoutDetailSlot {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--lo-accent);
+}
+.loadoutDetailName {
+  margin: 2px 0 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+.loadoutDetailCategory {
+  font-size: 12px;
+  color: var(--lo-muted);
+  letter-spacing: 0.16em;
+}
+loadout-weapon-preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 200px;
+  min-height: 170px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 60%, rgba(255, 122, 26, 0.12), transparent 65%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 28px);
+  border: 1px solid var(--lo-edge);
+}
+loadout-weapon-preview::after {
+  content: '';
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  bottom: 14%;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.55), transparent 70%);
+  pointer-events: none;
+}
+.loadoutPreviewCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.loadoutPreviewIcon {
+  width: 60%;
+  max-width: 240px;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.6));
+}
+
+/* ---- stat bars ---- */
+.loadoutStats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.loadoutStatHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+}
+.loadoutStatLabel {
+  flex: 1;
+  color: var(--lo-muted);
+}
+.loadoutStatValue {
+  font-weight: 700;
+  min-width: 56px;
+  text-align: right;
+}
+.loadoutStatDiff {
+  font-weight: 700;
+}
+.loadoutStat[data-trend='up'] .loadoutStatDiff {
+  color: var(--lo-up);
+}
+.loadoutStat[data-trend='down'] .loadoutStatDiff {
+  color: var(--lo-down);
+}
+.loadoutStatBar {
+  position: relative;
+  height: 6px;
+  margin-top: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.1) 0 calc(10% - 2px),
+    transparent calc(10% - 2px) 10%
+  );
+}
+.loadoutStatFill,
+.loadoutStatDelta {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  transition:
+    width 0.2s ease-out,
+    left 0.2s ease-out;
+}
+.loadoutStatFill {
+  background: var(--lo-text);
+}
+.loadoutStat[data-trend='up'] .loadoutStatDelta {
+  background: var(--lo-up);
+}
+.loadoutStat[data-trend='down'] .loadoutStatDelta {
+  background: var(--lo-down);
+}
+
+/* ---- dialog ---- */
+.loadoutDialog {
+  width: min(1180px, 94vw);
+  height: min(760px, 90vh);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--lo-edge);
+  border-top: 2px solid var(--lo-accent);
+  background: rgba(8, 11, 16, 0.94);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+.loadoutDialog[open] {
+  display: flex;
+}
+.loadoutDialog::backdrop {
+  background: rgba(2, 4, 8, 0.7);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.loadoutDialogHeader {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--lo-edge);
+}
+.loadoutDialogKicker {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--lo-accent);
+}
+.loadoutDialogTitle {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: 0.12em;
+}
+.loadoutDialog loadout-panel {
+  flex: 1;
+  padding: 12px 14px;
+}
+.loadoutDialogFooter {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 14px;
+  border-top: 1px solid var(--lo-edge);
+  background: rgba(0, 0, 0, 0.35);
+}
+.loadoutDialogDone {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 22px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #111;
+  background: var(--lo-accent);
+  border: 1px solid var(--lo-accent);
+}
+.loadoutDialogDone:hover {
+  background: #ff9445;
+}
+.loadoutKey {
+  font: inherit;
+  font-size: 10px;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  opacity: 0.8;
+}
+
+/* ---- summary card ---- */
+loadout-summary {
+  display: block;
+}
+.loadoutSummaryButton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: left;
+  background: var(--lo-panel);
+  border: 1px solid var(--lo-edge);
+  border-left: 3px solid var(--lo-accent);
+}
+.loadoutSummaryButton:hover {
+  background: var(--lo-panel-hi);
+  border-color: var(--lo-accent-dim);
+  border-left-color: var(--lo-accent);
+}
+.loadoutSummaryButton .loadoutKitIcon {
+  width: 24px;
+  height: 24px;
+  color: var(--lo-accent);
+}
+.loadoutSummaryLabel {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+  margin-right: 6px;
+}
+.loadoutSummaryKicker {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--lo-muted);
+}
+.loadoutSummaryKit {
+  font-size: 15px;
+  font-weight: 700;
+}
+.loadoutSummaryWeapon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.loadoutSummaryIcon img,
+.loadoutSummaryIcon .mpFeedWeapon {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+.loadoutSummaryName {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.loadoutSummarySep {
+  color: var(--lo-muted);
+}
+.loadoutSummaryEdit {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--lo-accent);
+}
+
+/* ---- narrow screens ---- */
+@media (max-width: 900px) {
+  loadout-panel {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+  .loadoutKitList {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .loadoutKit {
+    flex: 1 1 160px;
+    min-height: 64px;
+  }
+  .loadoutSummaryEdit {
+    display: none;
+  }
+}

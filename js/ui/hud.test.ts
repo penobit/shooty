@@ -15,7 +15,6 @@ const fixtures = vi.hoisted(() => ({
   },
   player: { hp: 87, maxHp: 100, armor: 60, maxArmor: 100, pos: { x: 0, z: 0 }, yaw: 0 },
   equipped: 'pistol' as string | null,
-  buySeconds: 0,
   enemies: [] as Array<{
     name: string;
     userData: { dead?: boolean; weapon?: string };
@@ -28,18 +27,23 @@ const fixtures = vi.hoisted(() => ({
 vi.mock('../state.ts', () => ({
   game: fixtures.game,
   getEquippedWeapon: () => fixtures.equipped,
-  setKit: vi.fn(),
 }));
 vi.mock('../entities/player.ts', () => ({ player: fixtures.player }));
 vi.mock('../entities/enemies.ts', () => ({ enemies: fixtures.enemies }));
 vi.mock('../weapons/definitions.ts', () => ({
   WEAPONS: { pistol: { name: 'PISTOL' }, knife: { name: 'KNIFE' } },
-  KITS: { assault: { name: 'Assault', desc: 'A starter kit' } },
-  KIT_KEYS: ['assault'],
 }));
-vi.mock('../settings/quality.ts', () => ({ graphicsMenuHtml: () => '<div>Graphics</div>' }));
-vi.mock('./map-picker.ts', () => ({ buildMapPicker: () => document.createElement('span') }));
-vi.mock('../systems/weapon-actions.ts', () => ({ getBuySeconds: () => fixtures.buySeconds }));
+vi.mock('./map-picker.ts', () => ({
+  buildMapPicker: () => Object.assign(document.createElement('span'), { id: 'mapPicker' }),
+}));
+vi.mock('./menu/loadout-panel.ts', () => ({
+  buildLoadoutSummary: () => Object.assign(document.createElement('div'), { id: 'loadoutSummary' }),
+  buildLoadoutPanel: () => Object.assign(document.createElement('div'), { id: 'loadoutPanel' }),
+}));
+vi.mock('./menu/settings-panel.ts', () => ({
+  buildSettingsPanel: () => Object.assign(document.createElement('div'), { id: 'settingsPanel' }),
+}));
+vi.mock('./menu/player-card.ts', () => ({}));
 vi.mock('../audio/sounds.ts', () => ({
   sounds: { armorBreak: fixtures.armorBreak, armorHitSelf: fixtures.armorHitSelf },
 }));
@@ -49,7 +53,7 @@ vi.mock('../systems/mp-game.ts', () => ({
 }));
 
 document.body.innerHTML =
-  '<canvas></canvas><div id="msg"></div><div id="hud"><vitals-overlay></vitals-overlay><div id="dmgFlash"></div><armor-meter></armor-meter><span id="score"></span><span id="enemyCount"></span><span id="ammo"></span><span id="reserve"></span><span id="weaponName"></span><div id="crosshair"></div><div id="hitMarker"></div><div id="toast"></div><ol id="opponentRoster"></ol><div id="buyHint"></div></div>';
+  '<canvas></canvas><div id="msg"></div><div id="hud"><vitals-overlay></vitals-overlay><div id="dmgFlash"></div><armor-meter></armor-meter><span id="score"></span><span id="enemyCount"></span><span id="ammo"></span><span id="reserve"></span><span id="weaponName"></span><div id="crosshair"></div><div id="hitMarker"></div><div id="toast"></div><ol id="opponentRoster"></ol></div>';
 const hud = await import('./hud.ts');
 const vitals = await import('./vitals-overlay.ts');
 
@@ -69,7 +73,6 @@ afterEach(() => {
   fixtures.game.mpScores = [0, 0];
   fixtures.game.weapon.reserve = 12;
   fixtures.equipped = 'pistol';
-  fixtures.buySeconds = 0;
   fixtures.enemies.length = 0;
   fixtures.mpOpponents.length = 0;
 });
@@ -95,7 +98,6 @@ it('updates HUD values, crosshair, and temporary feedback', () => {
 it('renders solo menus and tracks directional damage', () => {
   hud.showMenu();
   expect(hud.msgEl.textContent).toContain('START GAME');
-  expect(hud.msgEl.querySelector('choice-picker')).not.toBeNull();
   hud.showDamageDirection(new THREE.Vector3(1, 0, 0));
   hud.showDamageDirection(new THREE.Vector3(1.5, 0, 0));
   expect(document.querySelectorAll('.dmgArc')).toHaveLength(1);
@@ -173,53 +175,101 @@ it('shows unarmed and infinite-reserve formatting', () => {
   expect(document.getElementById('reserve')?.textContent).toBe('∞');
 });
 
-it('shows the buy hint while a buy window is open', () => {
-  fixtures.buySeconds = 15;
-  hud.updateHUD();
-  const hint = document.getElementById('buyHint');
-  expect(hint?.hidden).toBe(false);
-  expect(hint?.textContent).toBe('[B] Buy weapons · 15s');
+const shell = (): HTMLElement => hud.msgEl.querySelector('menu-shell') as HTMLElement;
+const actionLabels = (): string[] =>
+  [...shell().querySelectorAll('.msAction .msLabel')].map((l) => l.textContent ?? '');
+const action = (id: string): HTMLButtonElement =>
+  shell().querySelector(`[data-action="${id}"]`) as HTMLButtonElement;
 
-  fixtures.buySeconds = 0;
-  hud.updateHUD();
-  expect(hint?.hidden).toBe(true);
+it('renders the solo start screen on the play tab with map, loadout and bottom actions', () => {
+  hud.registerMenuHooks(
+    () => false,
+    () => [],
+  );
+  hud.msgEl.classList.add('hidden');
+  hud.showMenu();
+  expect(hud.msgEl.classList.contains('hidden')).toBe(false);
+  expect(shell().querySelector('.msTab.active')?.getAttribute('data-tab')).toBe('play');
+  expect(shell().querySelector('.msStage #mapPicker')).not.toBeNull();
+  expect(shell().querySelector('.msStage #loadoutSummary')).not.toBeNull();
+  expect(actionLabels()).toEqual(['START GAME', 'LOADOUT', 'SETTINGS']);
+  const start = action('start');
+  expect(start.id).toBe('menuBtn');
+  expect(start.classList.contains('primary')).toBe(true);
+  expect(start.querySelector('.msKey')?.textContent).toBe('ENTER');
 });
 
-it('renders the game-over and paused menus', () => {
+it('opens the loadout and settings tabs and returns with BACK', () => {
+  hud.showMenu();
+  action('loadout').click();
+  expect(shell().querySelector('#loadoutPanel')).not.toBeNull();
+  expect(shell().querySelector('.msTab.active')?.getAttribute('data-tab')).toBe('loadout');
+  shell().querySelector<HTMLElement>('.msTab[data-tab="settings"]')?.click();
+  expect(shell().querySelector('#settingsPanel')).not.toBeNull();
+  expect(shell().querySelector('.msTab.active')?.getAttribute('data-tab')).toBe('settings');
+  shell().querySelector<HTMLElement>('.msTab[data-tab="play"]')?.click();
+  expect(actionLabels()[0]).toBe('START GAME');
+  action('settings').click();
+  action('back').click();
+  expect(actionLabels()[0]).toBe('START GAME');
+});
+
+it('renders the game-over and paused menus without the nav', () => {
   fixtures.game.started = true;
   fixtures.game.gameOver = true;
   fixtures.game.score = 42;
   hud.showMenu();
   expect(hud.msgEl.textContent).toContain('GAME OVER');
   expect(hud.msgEl.textContent).toContain('Score: 42');
-  expect(hud.msgEl.textContent).toContain('PLAY AGAIN');
+  expect(shell().querySelector('.msNav')).toBeNull();
+  expect(action('again').id).toBe('menuBtn');
+  expect(action('quit').id).toBe('quitBtn');
+  expect(actionLabels()).toContain('PLAY AGAIN');
 
   fixtures.game.gameOver = false;
   hud.showMenu();
   expect(hud.msgEl.textContent).toContain('PAUSED');
-  expect(hud.msgEl.textContent).toContain('RESUME');
-  expect(hud.msgEl.textContent).toContain('QUIT GAME');
+  expect(shell().querySelector('.msNav')).toBeNull();
+  expect(actionLabels()).toEqual(['RESUME', 'SETTINGS', 'QUIT GAME']);
+  expect(action('resume').id).toBe('menuBtn');
+  action('settings').click();
+  expect(shell().querySelector('#settingsPanel')).not.toBeNull();
+  expect(shell().querySelector('.msNav')).toBeNull();
+  action('back').click();
+  expect(hud.msgEl.textContent).toContain('PAUSED');
 
   fixtures.game.mode = 'mp';
   hud.showMenu();
   expect(hud.msgEl.textContent).toContain('Match in progress');
+  expect(actionLabels()).toEqual(['RESUME', 'SETTINGS']);
 });
 
-it('lets a registered menu override take over and supplies extra menu html', () => {
+it('lets a registered menu override take over and adds extra bottom-bar actions', () => {
   fixtures.game.started = false;
-  hud.registerMenuHooks(
-    () => true,
-    () => '<span id="extraMenuItem">EXTRA</span>',
-  );
+  const extra = vi.fn();
+  const extraActions = () => [{ id: 'mp-x', label: 'EXTRA', key: 'M', onSelect: extra }];
+  hud.msgEl.replaceChildren();
+  hud.registerMenuHooks(() => true, extraActions);
   hud.showMenu();
-  expect(hud.msgEl.querySelector('#extraMenuItem')).toBeNull();
+  expect(hud.msgEl.querySelector('menu-shell')).toBeNull();
 
+  hud.registerMenuHooks(() => false, extraActions);
+  hud.showMenu();
+  expect(actionLabels()).toEqual(['START GAME', 'EXTRA', 'LOADOUT', 'SETTINGS']);
+  action('mp-x').click();
+  expect(extra).toHaveBeenCalledOnce();
+
+  fixtures.game.started = true;
+  fixtures.game.gameOver = true;
+  hud.showMenu();
+  expect(actionLabels()).toContain('EXTRA');
+  fixtures.game.gameOver = false;
+  hud.showMenu();
+  expect(actionLabels()).not.toContain('EXTRA');
   hud.registerMenuHooks(
     () => false,
-    () => '<span id="extraMenuItem">EXTRA</span>',
+    () => [],
   );
-  hud.showMenu();
-  expect(hud.msgEl.querySelector('#extraMenuItem')).not.toBeNull();
 });
 
 it('shows armor points and plates, and cues a local armor break', () => {

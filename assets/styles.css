@@ -1,3 +1,8 @@
+@import './menu/shell.css';
+@import './menu/lineup.css';
+@import './menu/multiplayer.css';
+@import './menu/loadout.css';
+@import './menu/settings.css';
 * {
   margin: 0;
   padding: 0;

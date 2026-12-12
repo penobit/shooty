@@ -18,7 +18,6 @@ class GameHudElement extends HTMLElement {
         <div id="toast"></div>
         <game-ping-feed aria-live="polite"></game-ping-feed>
         <ol id="opponentRoster" aria-label="Living opponents" hidden></ol>
-        <div id="buyHint" hidden></div>
         <div id="weaponPickupPrompt" hidden></div>
         <div id="weaponName">PISTOL</div>
         <div id="ammoDisplay"><span id="ammo">12</span><span class="reserve">/ <span id="reserve">∞</span></span></div>

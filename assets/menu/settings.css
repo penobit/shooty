@@ -1,0 +1,321 @@
+/* owned by the settings agent */
+/* SETTINGS panel (<settings-panel>, js/ui/menu/settings-panel.ts) and its pause dialog. */
+
+settings-panel,
+.settingsPanel {
+  --set-accent: #ff7a1a;
+  --set-bg: rgba(8, 10, 14, 0.72);
+  --set-row: rgba(255, 255, 255, 0.04);
+  --set-row-hover: rgba(255, 255, 255, 0.09);
+  --set-line: rgba(255, 255, 255, 0.12);
+  --set-dim: rgba(255, 255, 255, 0.55);
+  display: grid;
+  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) minmax(200px, 300px);
+  gap: 18px;
+  width: 100%;
+  max-width: 1200px;
+  min-height: 0;
+  color: #fff;
+  font-family: 'Arial Narrow', 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-align: left;
+}
+
+/* ---------- categories ---------- */
+.setCats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.setCat {
+  position: relative;
+  padding: 12px 16px;
+  border: 0;
+  background: var(--set-row);
+  color: var(--set-dim);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.setCat::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: transparent;
+}
+.setCat:hover,
+.setCat:focus-visible {
+  background: var(--set-row-hover);
+  color: #fff;
+  outline: none;
+}
+.setCat.active {
+  background: linear-gradient(90deg, rgba(255, 122, 26, 0.22), rgba(255, 122, 26, 0.04));
+  color: #fff;
+}
+.setCat.active::before {
+  background: var(--set-accent);
+}
+
+/* ---------- option rows ---------- */
+.setBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  max-height: min(62vh, 640px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.setHead {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--set-line);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+.setSub {
+  margin: 12px 0 4px;
+  color: var(--set-accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+.setRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 6px 6px 6px 14px;
+  background: var(--set-row);
+  border-left: 2px solid transparent;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+.setRow:hover,
+.setRow:focus-within {
+  background: var(--set-row-hover);
+  border-left-color: var(--set-accent);
+}
+.setLabel {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* segmented selector */
+.setSeg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.setOpt {
+  min-width: 76px;
+  padding: 8px 12px;
+  border: 1px solid var(--set-line);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--set-dim);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    color 0.12s,
+    border-color 0.12s;
+}
+.setOpt:hover,
+.setOpt:focus-visible {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.4);
+  outline: none;
+}
+.setOpt.active {
+  background: var(--set-accent);
+  border-color: var(--set-accent);
+  color: #111;
+}
+.setNote {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--set-accent);
+  background: rgba(255, 122, 26, 0.1);
+  color: #ffc79e;
+  font-size: 12px;
+}
+.setNote[hidden] {
+  display: none;
+}
+
+/* keybind reference */
+.setBind {
+  min-height: 38px;
+}
+.setKeys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.setKey {
+  display: inline-block;
+  min-width: 26px;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-bottom-width: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.setKeySep {
+  color: var(--set-dim);
+  font-size: 12px;
+}
+
+/* ---------- description ---------- */
+.setInfo {
+  align-self: start;
+  padding: 16px;
+  background: var(--set-bg);
+  border-top: 2px solid var(--set-accent);
+  backdrop-filter: blur(6px);
+}
+.setInfoTitle {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.setInfoText {
+  margin: 10px 0 0;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.setInfoSpecs {
+  margin: 14px 0 0;
+  border-top: 1px solid var(--set-line);
+}
+.setInfoSpecs[hidden] {
+  display: none;
+}
+.setSpec {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+}
+.setSpec dt {
+  color: var(--set-dim);
+}
+.setSpec dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+/* ---------- dialog (pause screens) ---------- */
+.settingsDialog {
+  width: min(1200px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 24px 28px 0;
+  border: 0;
+  border-top: 2px solid #ff7a1a;
+  background: rgba(10, 12, 16, 0.94);
+  color: #fff;
+  overflow: hidden;
+}
+.settingsDialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.settingsDialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(3px);
+}
+.setDialogHead {
+  font-family: 'Arial Narrow', 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif;
+  text-transform: uppercase;
+}
+.setDialogKicker {
+  color: #ff7a1a;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+.setDialogTitle {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.setDialogBar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 -28px;
+  padding: 12px 28px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.45);
+}
+.setDialogClose {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: transparent;
+  color: #fff;
+  font-family: 'Arial Narrow', 'Roboto Condensed', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.setDialogClose:hover,
+.setDialogClose:focus-visible {
+  border-color: #ff7a1a;
+  background: rgba(255, 122, 26, 0.15);
+  outline: none;
+}
+
+@media (max-width: 860px) {
+  settings-panel,
+  .settingsPanel {
+    grid-template-columns: 1fr;
+  }
+  .setCats {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .setCat {
+    flex: 1;
+    text-align: center;
+  }
+  .setCat::before {
+    top: auto;
+    width: auto;
+    right: 0;
+    height: 3px;
+  }
+  .setRow {
+    flex-wrap: wrap;
+  }
+}

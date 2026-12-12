@@ -1,0 +1,635 @@
+/* ===== Multiplayer menu screens (js/ui/multiplayer.ts, js/ui/mp/*) =====
+   Hub, quick-match search, server browser, create / join forms, pre-game lobby, pause and
+   the after-action report. Scoped under #msg so it wins over the legacy #msg rules; uses
+   the shell tokens (--ms-*) with fallbacks. */
+
+#msg .mm-screen {
+  --mm-accent: var(--ms-accent, #ff7a1a);
+  --mm-accent-dim: var(--ms-accent-dim, rgba(255, 122, 26, 0.35));
+  --mm-teal: var(--ms-teal, #3fe0d0);
+  --mm-text: var(--ms-text, #eef1f5);
+  --mm-muted: var(--ms-muted, #9aa5b5);
+  --mm-panel: var(--ms-panel, rgba(10, 14, 20, 0.72));
+  --mm-edge: var(--ms-panel-edge, rgba(255, 255, 255, 0.1));
+  --mm-danger: var(--ms-danger, #ff4d4d);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  color: var(--mm-text);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* side column cards share the same tokens */
+#msg menu-shell {
+  --mm-accent: var(--ms-accent, #ff7a1a);
+  --mm-edge: var(--ms-panel-edge, rgba(255, 255, 255, 0.1));
+  --mm-panel: var(--ms-panel, rgba(10, 14, 20, 0.72));
+  --mm-muted: var(--ms-muted, #9aa5b5);
+  --mm-teal: var(--ms-teal, #3fe0d0);
+}
+
+/* ---------- generic pieces ---------- */
+#msg .mm-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--mm-panel);
+  border: 1px solid var(--mm-edge);
+  border-left: 3px solid var(--mm-accent);
+  text-align: left;
+}
+#msg .mm-card + .mm-card {
+  margin-top: 12px;
+}
+#msg .mm-cardTitle,
+#msg .mm-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--mm-muted);
+}
+#msg .mm-hint,
+#msg .mm-screen .mm-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--mm-muted);
+}
+#msg .mm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+#msg .mm-field[hidden],
+#msg .mm-hint[hidden] {
+  display: none;
+}
+#msg .mm-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--mm-text);
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--mm-edge);
+  border-bottom: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 0;
+  outline: none;
+  transition: border-color 0.15s;
+}
+#msg .mm-input:focus {
+  border-bottom-color: var(--mm-accent);
+}
+#msg .mm-input:disabled {
+  opacity: 0.5;
+}
+
+/* segmented toggle: ONLINE | LAN, PRIVATE | PUBLIC */
+#msg .mm-seg {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--mm-edge);
+  background: rgba(0, 0, 0, 0.4);
+}
+#msg .mm-segBtn {
+  min-width: 110px;
+  margin: 0;
+  padding: 9px 18px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--mm-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+#msg .mm-segBtn:hover:not(:disabled) {
+  color: var(--mm-text);
+  background: rgba(255, 255, 255, 0.06);
+}
+#msg .mm-segBtn.on {
+  color: #111;
+  background: var(--mm-accent);
+}
+#msg .mm-segBtn:focus-visible {
+  outline: 2px solid var(--mm-teal);
+  outline-offset: -2px;
+}
+
+#msg .mm-btn {
+  padding: 8px 16px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--mm-text);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--mm-edge);
+  border-radius: 0;
+  cursor: pointer;
+}
+#msg .mm-btn:hover:not(:disabled) {
+  color: #111;
+  background: var(--mm-accent);
+}
+#msg .mm-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#msg .mm-empty {
+  padding: 22px 12px;
+  font-size: 14px;
+  text-align: center;
+  color: var(--mm-muted);
+}
+#msg .mm-empty.err {
+  color: var(--mm-danger);
+}
+
+/* ---------- hub ---------- */
+#msg .mm-pickers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+#msg .mm-whoName {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- create / join forms ---------- */
+#msg .mm-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 18px;
+  padding: 18px;
+  background: var(--mm-panel);
+  border: 1px solid var(--mm-edge);
+}
+#msg .mm-formCol {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+#msg .mm-joinForm {
+  grid-template-columns: 1fr;
+  max-width: 420px;
+}
+#msg .mm-codeInput {
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 0.5em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+/* ---------- quick match search ---------- */
+#msg mp-match-search {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+}
+#msg .mm-radar {
+  position: relative;
+  width: min(220px, 50vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--mm-accent-dim);
+  background:
+    radial-gradient(circle, transparent 32%, var(--mm-accent-dim) 33%, transparent 34%),
+    radial-gradient(circle, transparent 65%, var(--mm-accent-dim) 66%, transparent 67%),
+    linear-gradient(90deg, transparent 49.7%, var(--mm-accent-dim) 50%, transparent 50.3%),
+    linear-gradient(0deg, transparent 49.7%, var(--mm-accent-dim) 50%, transparent 50.3%),
+    radial-gradient(circle, rgba(255, 122, 26, 0.12), rgba(0, 0, 0, 0.5) 70%);
+  overflow: hidden;
+}
+#msg .mm-radarSweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(255, 122, 26, 0.55), transparent 70deg);
+  animation: mmSweep 2.4s linear infinite;
+}
+#msg .mm-radarPulse {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 10%;
+  height: 10%;
+  border-radius: 50%;
+  border: 2px solid var(--mm-accent);
+  animation: mmPulse 2.4s ease-out infinite;
+}
+#msg .mm-radarDot {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mm-accent);
+  box-shadow: 0 0 12px var(--mm-accent);
+}
+@keyframes mmSweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes mmPulse {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(10);
+    opacity: 0;
+  }
+}
+#msg .mm-searchClock {
+  font-size: 48px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+#msg .mm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+#msg .mm-chip {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  border: 1px solid var(--mm-edge);
+  background: rgba(0, 0, 0, 0.4);
+}
+#msg .mm-searchLog {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: min(460px, 100%);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  color: var(--mm-muted);
+  text-align: left;
+}
+#msg .mm-searchLog li {
+  padding: 4px 0 4px 18px;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+#msg .mm-searchLog li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  background: var(--mm-muted);
+}
+#msg .mm-searchLog li.current {
+  color: var(--mm-text);
+}
+#msg .mm-searchLog li.current::before {
+  background: var(--mm-accent);
+  animation: mmBlink 1s steps(2) infinite;
+}
+@keyframes mmBlink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ---------- server browser ---------- */
+#msg mp-room-browser {
+  display: block;
+  background: var(--mm-panel);
+  border: 1px solid var(--mm-edge);
+}
+#msg .mm-roomRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) 1fr 1fr 0.7fr 0.9fr 84px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+}
+#msg .mm-roomHead {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--mm-muted);
+  border-bottom: 1px solid var(--mm-edge);
+}
+#msg .mm-roomList {
+  max-height: min(52vh, 460px);
+  overflow-y: auto;
+}
+#msg .mm-room {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  transition: background 0.12s;
+}
+#msg .mm-room:hover {
+  background: rgba(255, 122, 26, 0.08);
+}
+#msg .mm-roomCell {
+  min-width: 0;
+  font-size: 14px;
+}
+#msg .mm-roomCell.name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#msg .mm-roomName {
+  font-size: 16px;
+  font-weight: 700;
+  text-transform: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#msg .mm-roomSub {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--mm-muted);
+}
+#msg .mm-roomCell.players {
+  font-variant-numeric: tabular-nums;
+}
+#msg .mm-roomCell.phase.lobby {
+  color: var(--mm-teal);
+}
+#msg .mm-roomCell.phase.playing,
+#msg .mm-roomCell.phase.ended {
+  color: var(--mm-muted);
+}
+#msg .mm-roomCell.join {
+  text-align: right;
+}
+@media (max-width: 640px) {
+  #msg .mm-roomRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #msg .mm-roomHead {
+    display: none;
+  }
+  #msg .mm-roomCell.mode,
+  #msg .mm-roomCell.map,
+  #msg .mm-roomCell.phase {
+    display: none;
+  }
+  #msg .mm-roomCell.players {
+    grid-column: 1;
+    font-size: 12px;
+    color: var(--mm-muted);
+  }
+  #msg .mm-roomCell.join {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* ---------- lobby ---------- */
+#msg mp-lobby-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#msg .mm-lobbyHeadline {
+  font-size: clamp(18px, 2.4vw, 26px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--mm-text);
+}
+#msg mp-lobby-status.counting .mm-lobbyHeadline {
+  color: var(--mm-accent);
+}
+#msg .mm-countdownBar {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+#msg .mm-countdownBar[hidden] {
+  display: none;
+}
+#msg .mm-countdownBar > span {
+  display: block;
+  height: 100%;
+  background: var(--mm-accent);
+  transition: width 0.2s linear;
+}
+#msg .mm-lineup {
+  flex: 1;
+  min-height: 0;
+}
+#msg .mm-matchName {
+  font-size: 20px;
+  font-weight: 700;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+#msg .mm-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 13px;
+}
+#msg .mm-facts dt {
+  color: var(--mm-muted);
+  letter-spacing: 0.18em;
+  font-size: 11px;
+  align-self: center;
+}
+#msg .mm-facts dd {
+  margin: 0;
+}
+#msg .mm-codeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--mm-edge);
+}
+#msg .mm-code {
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  color: var(--mm-accent);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px dashed var(--mm-accent-dim, rgba(255, 122, 26, 0.35));
+  border-radius: 0;
+  cursor: copy;
+}
+#msg .mm-code:hover {
+  border-style: solid;
+}
+#msg .mm-rosterTeam {
+  --tc: var(--mm-accent);
+}
+#msg .mm-rosterHead {
+  margin-top: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #fff;
+  background: linear-gradient(90deg, var(--tc), transparent);
+}
+#msg .mm-rosterTeam ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#msg .mm-rosterRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  font-size: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+#msg .mm-rosterRow.me {
+  background: rgba(255, 255, 255, 0.06);
+}
+#msg .mm-rosterRow.empty {
+  font-size: 12px;
+  color: var(--mm-muted);
+}
+#msg .mm-tick {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  border: 1px solid var(--mm-edge);
+  color: #111;
+}
+#msg .mm-rosterRow.ready .mm-tick {
+  background: var(--mm-teal);
+  border-color: var(--mm-teal);
+}
+#msg .mm-rosterName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: none;
+}
+#msg .mm-tag {
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #111;
+  background: var(--mm-muted);
+}
+#msg .mm-tag.you {
+  background: var(--mm-accent);
+}
+
+/* ---------- after-action report (match end, outside #msg) ---------- */
+.mpEnd.mm-aar {
+  justify-content: flex-start;
+  padding: clamp(16px, 4vh, 48px) 16px;
+  text-transform: uppercase;
+  font-family: 'Bahnschrift', 'Oswald', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  letter-spacing: 0.06em;
+  background:
+    linear-gradient(180deg, rgba(4, 6, 10, 0.95), rgba(4, 6, 10, 0.86) 40%, rgba(4, 6, 10, 0.95)),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 3px);
+}
+.mm-aar .mm-aarHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(760px, 100%);
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  color: #9aa5b5;
+}
+.mm-aar .mm-aarKicker {
+  color: #ff7a1a;
+  font-weight: 700;
+}
+.mm-aar .mpBanner {
+  font-size: clamp(32px, 6vw, 56px);
+  letter-spacing: 0.12em;
+}
+.mm-aar .mm-aarStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  width: min(760px, 100%);
+  background: rgba(255, 255, 255, 0.1);
+}
+.mm-aar .mm-aarStats:empty {
+  display: none;
+}
+.mm-aar .mm-aarStat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 4px;
+  background: rgba(10, 14, 20, 0.9);
+}
+.mm-aar .mm-aarValue {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mm-aar .mm-aarLabel {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: #9aa5b5;
+}
+.mm-aar .mm-aarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+.mm-aar .mm-aarWait {
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: #9aa5b5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #msg .mm-radarSweep,
+  #msg .mm-radarPulse,
+  #msg .mm-searchLog li.current::before {
+    animation: none;
+  }
+}
