@@ -3,7 +3,6 @@ import { expect, it } from 'vitest';
 import { Host } from './host.ts';
 import type { HostConn } from './host.ts';
 import type { HostMsg, PoseState } from './protocol.ts';
-import { BUY_WINDOW_MS } from '../weapons/inventory.ts';
 
 function conn(id: string): HostConn & { log: HostMsg[] } {
   const log: HostMsg[] = [];
@@ -97,16 +96,28 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
     sliding: false,
     weapon: 'ar',
   };
-  weaponsHost.pose(host, playerPose, { revision: 0, kit: 'assault', ammo: [9, 18] });
+  weaponsHost.pose(host, playerPose, {
+    revision: 0,
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+    ammo: [9, 18],
+  });
   weaponsHost.handleMessage(victim.id, {
     t: 'pose',
     s: { ...playerPose, z: -1, weapon: 'mp5' },
-    weapons: { revision: 0, kit: 'engineer', ammo: [4, 7] },
+    weapons: {
+      revision: 0,
+      loadout: { kit: 'engineer', primary: 'mp5', secondary: 'pistol' },
+      ammo: [4, 7],
+    },
   });
   weaponsHost.handleMessage(rival.id, {
     t: 'pose',
     s: { ...playerPose, weapon: 'sniper' },
-    weapons: { revision: 0, kit: 'recon', ammo: [7, 3] },
+    weapons: {
+      revision: 0,
+      loadout: { kit: 'recon', primary: 'sniper', secondary: 'pistol' },
+      ammo: [7, 3],
+    },
   });
   const pingLog: HostMsg[] = [];
   weaponsHost.events.on('ping', (m) => pingLog.push(m));
@@ -152,7 +163,11 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
     );
     ok(rejected?.change === null, 'second client cannot claim the consumed drop');
 
-    weaponsHost.pose(host, playerPose, { revision: 0, kit: 'assault', ammo: [9, 18] });
+    weaponsHost.pose(host, playerPose, {
+      revision: 0,
+      loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+      ammo: [9, 18],
+    });
     weaponsHost.flushPoses();
     const relayed = rival.log.filter((m) => m.t === 'poses').at(-1)?.poses[host];
     ok(relayed?.weapon === 'mp5', 'late pose cannot restore the swapped-out gun on remote clients');
@@ -178,7 +193,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
         { ...playerPose, z: replaced.z, weapon: 'pistol' },
         {
           revision: 2,
-          kit: 'assault',
+          loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
           ammo: [9, 0],
         },
       );
@@ -201,44 +216,4 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
     }
   }
   weaponsHost.stop();
-
-  let openingClock = 1000;
-  const buyHost = new Host(
-    host,
-    'host',
-    { name: 'buy window', mode: 'tdm', maxScore: 5, maxPlayers: 3, map: 'foundry', camera: 'free' },
-    { now: () => openingClock, manualPoseFlush: true, spawnLoadout: () => ['glock', 'famas'] },
-  );
-  const buyer = conn('buyer');
-  buyHost.addConn(buyer);
-  buyHost.handleMessage(buyer.id, { t: 'join', name: buyer.id });
-  buyHost.startMatch();
-  buyHost.handleMessage(buyer.id, {
-    t: 'pose',
-    s: { ...playerPose, weapon: 'famas' },
-    weapons: { revision: 0, kit: 'assault', ammo: [20, 25] },
-  });
-  buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 0, purchase: 'usp' });
-  let purchase = buyer.log.filter((m) => m.t === 'weaponAction').at(-1);
-  ok(
-    purchase?.change?.slots[0] === 'usp' && purchase.change.slots[1] === 'famas',
-    'opening buy replaces only the selected slot',
-  );
-  buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 1, purchase: 'ar' });
-  purchase = buyer.log.filter((m) => m.t === 'weaponAction').at(-1);
-  ok(
-    purchase?.change?.slots[0] === 'usp' && purchase.change.pickedUp?.ammo === 35,
-    'buying a primary preserves the new sidearm',
-  );
-  buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 2, purchase: 'p90' });
-  purchase = buyer.log.filter((m) => m.t === 'weaponAction').at(-1);
-  ok(purchase?.change === null && purchase.revision === 2, 'host rejects another kit’s primary');
-  openingClock += BUY_WINDOW_MS;
-  buyHost.handleMessage(buyer.id, { t: 'weaponAction', revision: 2, purchase: 'm249' });
-  purchase = buyer.log.filter((m) => m.t === 'weaponAction').at(-1);
-  ok(
-    purchase?.change === null && purchase.revision === 2,
-    'host rejects purchases after the first buy window',
-  );
-  buyHost.stop();
 });

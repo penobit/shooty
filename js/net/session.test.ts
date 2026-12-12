@@ -18,11 +18,21 @@ it('rejects malformed room codes before opening a peer', async () => {
   );
 });
 
-it('skips room listing for internet games', async () => {
-  const fetcher = vi.fn();
+it('lists public internet rooms from the same directory, filtered by net', async () => {
+  const fetcher = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => [
+      { code: 'NETA', name: 'Online', phase: 'lobby', net: 'internet', visibility: 'public' },
+      { code: 'LANA', name: 'Local', phase: 'lobby', net: 'lan' },
+      { code: 'PRIV', name: 'Hidden', phase: 'lobby', net: 'internet', visibility: 'private' },
+      { code: 'BADN', name: 'Bad', phase: 'lobby', net: 'mars' },
+    ],
+  });
   vi.stubGlobal('fetch', fetcher);
-  await expect(listRooms('internet')).resolves.toEqual([]);
-  expect(fetcher).not.toHaveBeenCalled();
+  const rooms = await listRooms('internet');
+  expect(fetcher).toHaveBeenCalledWith('/lan/rooms?net=internet');
+  expect(rooms.map((r) => r.code)).toEqual(['NETA']);
+  expect(rooms[0]).toMatchObject({ net: 'internet', visibility: 'public' });
 });
 
 it('validates LAN room listings and supplies defaults for optional values', async () => {
@@ -59,6 +69,8 @@ it('validates LAN room listings and supplies defaults for optional values', asyn
       map: 'foundry',
       camera: 'free',
       phase: 'playing',
+      net: 'lan',
+      visibility: 'public',
     },
     {
       code: 'WXYZ',
@@ -70,6 +82,8 @@ it('validates LAN room listings and supplies defaults for optional values', asyn
       map: DEFAULT_MAP,
       camera: 'free',
       phase: 'lobby',
+      net: 'lan',
+      visibility: 'public',
     },
   ]);
 });

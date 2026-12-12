@@ -160,6 +160,7 @@ it('normalizes room config, eye heights, direct joins, and single-player pose fl
     maxPlayers: MAX_PLAYERS,
     map: DEFAULT_MAP,
     camera: 'free',
+    visibility: 'public',
   });
   expect(getPoseEyeY({ ...pose, eyeHeight: 1.7 })).toBe(1.7);
   expect(getPoseEyeY({ ...pose, prone: true })).toBe(0.52);
@@ -261,26 +262,50 @@ it('tracks pose inventories, drop ownership, and weapon action edge cases', () =
   join(h, rival, 1);
   h.startMatch();
 
-  h.pose(hostId, pose, { revision: 0, kit: 'assault', ammo: [10, 20] });
+  h.pose(hostId, pose, {
+    revision: 0,
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+    ammo: [10, 20],
+  });
   h.weaponAction(hostId, 0, { targetId: null, automatic: false });
 
   h.pose(hostId, { ...pose, x: 50 });
-  h.pose(hostId, { ...pose, weapon: 'knife' }, { revision: 1, kit: 'assault', ammo: [0, 35] });
-  h.pose(hostId, { ...pose, weapon: 'sniper' }, { revision: 1, kit: 'assault', ammo: [0, 35] });
+  h.pose(
+    hostId,
+    { ...pose, weapon: 'knife' },
+    { revision: 1, loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' }, ammo: [0, 35] },
+  );
+  h.pose(
+    hostId,
+    { ...pose, weapon: 'sniper' },
+    { revision: 1, loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' }, ammo: [0, 35] },
+  );
   h.weaponAction(hostId, 1, { targetId: null, automatic: false });
 
-  h.pose(hostId, { ...pose, weapon: 'ar' }, { revision: 1, kit: 'assault', ammo: [0, 35] });
+  h.pose(
+    hostId,
+    { ...pose, weapon: 'ar' },
+    { revision: 1, loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' }, ammo: [0, 35] },
+  );
   h.weaponAction(hostId, 1, { targetId: null, automatic: false });
   h.weaponAction(hostId, 2, { targetId: null, automatic: false });
   h.weaponAction(hostId, 2, { targetId: null, automatic: true });
   h.weaponAction('missing', 0, { targetId: null, automatic: false });
   h.weaponAction(hostId, 99, { targetId: null, automatic: false });
 
-  h.pose(hostId, { ...pose, weapon: 'pistol' }, { revision: 2, kit: 'assault', ammo: [0, 0] });
+  h.pose(
+    hostId,
+    { ...pose, weapon: 'pistol' },
+    { revision: 2, loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' }, ammo: [0, 0] },
+  );
   h.weaponAction(hostId, 2, { targetId: 999, automatic: false });
   h.weaponAction(hostId, 2, { targetId: 1, automatic: true });
 
-  h.pose('rival', pose, { revision: 0, kit: 'assault', ammo: [5, 5] });
+  h.pose('rival', pose, {
+    revision: 0,
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+    ammo: [5, 5],
+  });
   h.weaponAction('rival', 0, { targetId: null, automatic: false });
   h.weaponAction(hostId, 3, { targetId: 3, automatic: true });
   h.weaponAction(hostId, 3, { targetId: 2, automatic: true });
@@ -306,7 +331,11 @@ it('rejects invisible or untargeted drops and defaults to line-of-sight targetin
   const hider = conn('hider');
   join(hidden, hider, 1);
   hidden.startMatch();
-  hidden.pose('host', pose, { revision: 0, kit: 'assault', ammo: [10, 20] });
+  hidden.pose('host', pose, {
+    revision: 0,
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+    ammo: [10, 20],
+  });
   hidden.weaponAction('host', 0, { targetId: null, automatic: false });
   hidden.weaponAction('host', 1, { targetId: 1, automatic: false });
   hidden.stop();
@@ -315,7 +344,11 @@ it('rejects invisible or untargeted drops and defaults to line-of-sight targetin
   const guest = conn('guest');
   join(untargeted, guest, 1);
   untargeted.startMatch();
-  untargeted.pose('host', pose, { revision: 0, kit: 'assault', ammo: [10, 20] });
+  untargeted.pose('host', pose, {
+    revision: 0,
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+    ammo: [10, 20],
+  });
   untargeted.weaponAction('host', 0, { targetId: null, automatic: false });
   untargeted.weaponAction('host', 1, { targetId: 1, automatic: false });
   untargeted.stop();
@@ -324,7 +357,11 @@ it('rejects invisible or untargeted drops and defaults to line-of-sight targetin
   const foe = conn('foe');
   join(defaultTargeting, foe, 1);
   defaultTargeting.startMatch();
-  defaultTargeting.pose('host', pose, { revision: 0, kit: 'assault', ammo: [10, 20] });
+  defaultTargeting.pose('host', pose, {
+    revision: 0,
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+    ammo: [10, 20],
+  });
   defaultTargeting.weaponAction('host', 0, { targetId: null, automatic: false });
   defaultTargeting.pose('host', { ...pose, x: 100, z: 100 });
   defaultTargeting.weaponAction('host', 1, { targetId: 1, automatic: false });
@@ -363,8 +400,20 @@ it('validates shots, hits, knife range, kills, respawns, and pings', () => {
   h.hit(hostId, 'a', 0);
   h.hit(hostId, 'a', Infinity);
 
-  h.pose(hostId, pose, { revision: 0, kit: 'assault', ammo: [10, 20] });
-  h.pose(hostId, { ...pose, weapon: 'knife' }, { revision: 0, kit: 'assault', ammo: [10, 20] });
+  h.pose(hostId, pose, {
+    revision: 0,
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+    ammo: [10, 20],
+  });
+  h.pose(
+    hostId,
+    { ...pose, weapon: 'knife' },
+    {
+      revision: 0,
+      loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+      ammo: [10, 20],
+    },
+  );
   h.pose('a', { ...pose, z: -1 });
   h.hit(hostId, 'a', KNIFE_SLASH.damage);
   expect(h.hpOf('a')).toBe(45);
@@ -378,8 +427,16 @@ it('validates shots, hits, knife range, kills, respawns, and pings', () => {
   h.pose('a', { ...pose, x: 100, z: -1 });
   h.hit(hostId, 'a', KNIFE_SLASH.damage);
 
-  h.pose(hostId, pose, { revision: 1, kit: 'assault', ammo: [10, 20] });
-  h.pose('a', { ...pose, z: -1 }, { revision: 0, kit: 'assault', ammo: [5, 10] });
+  h.pose(hostId, pose, {
+    revision: 1,
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+    ammo: [10, 20],
+  });
+  h.pose(
+    'a',
+    { ...pose, z: -1 },
+    { revision: 0, loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' }, ammo: [5, 10] },
+  );
   h.pose('b', { ...pose, z: -1 });
   h.removeConn('b');
   h.ping(hostId, { kind: 'enemy', id: 'a' });
@@ -415,7 +472,15 @@ it('reports the killing weapon and headshot state in kill messages', () => {
   join(h, a, 1);
   h.startMatch();
   noArmor(h, 'a');
-  h.pose('host', { ...pose, weapon: 'ar' }, { revision: 0, kit: 'assault', ammo: [12, 30] });
+  h.pose(
+    'host',
+    { ...pose, weapon: 'ar' },
+    {
+      revision: 0,
+      loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+      ammo: [12, 30],
+    },
+  );
   h.pose('a', { ...pose, z: -1 });
   h.hit('host', 'a', 120, true);
   const kill = a.log.filter((m) => m.t === 'kill').at(-1);
@@ -436,7 +501,11 @@ it('rate limits hits per second', () => {
   join(h, a, 1);
   h.startMatch();
   noArmor(h, 'a');
-  h.pose('host', pose, { revision: 0, kit: 'assault', ammo: [10, 20] });
+  h.pose('host', pose, {
+    revision: 0,
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+    ammo: [10, 20],
+  });
   h.pose('a', { ...pose, z: -1 });
   for (let i = 0; i < 20; i++) h.hit('host', 'a', 1);
   expect(h.hpOf('a')).toBe(80);
@@ -454,8 +523,20 @@ it('ends the match at the score limit and emits every local event', () => {
   h.startMatch();
   h.startMatch();
   noArmor(h, 'a');
-  h.pose(hostId, pose, { revision: 0, kit: 'assault', ammo: [10, 20] });
-  h.pose('a', { ...pose, z: -1 }, { revision: 0, kit: 'engineer', ammo: [5, 10] });
+  h.pose(hostId, pose, {
+    revision: 0,
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+    ammo: [10, 20],
+  });
+  h.pose(
+    'a',
+    { ...pose, z: -1 },
+    {
+      revision: 0,
+      loadout: { kit: 'engineer', primary: 'mp5', secondary: 'pistol' },
+      ammo: [5, 10],
+    },
+  );
 
   const local: HostMsg[] = [];
   h.events.on('start', () => local.push({ t: 'start' }));

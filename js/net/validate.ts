@@ -8,6 +8,7 @@ import type {
   PlayerInfo,
   PoseState,
   PingTarget,
+  RoomConfig,
   RoundState,
   TeamId,
   WeaponChange,
@@ -15,7 +16,7 @@ import type {
 } from './protocol.ts';
 import { DEFAULT_GAME_MODE, isCameraMode, isGameMode } from './protocol.ts';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
-import { KITS, type KitKey } from '../weapons/kits.ts';
+import { isValidLoadout, normalizeLoadout, type Loadout } from '../weapons/loadout.ts';
 import { WEAPON_MAG_SIZE, type FirearmKey, type WeaponKey } from '../weapons/types.ts';
 import { getWeaponSlot, type DroppedWeapon } from '../weapons/inventory.ts';
 
@@ -60,16 +61,23 @@ function isFirearmKey(v: unknown): v is FirearmKey {
   return isWeaponKey(v) && v !== 'knife';
 }
 
-function isKitKey(v: unknown): v is KitKey {
-  return typeof v === 'string' && Object.hasOwn(KITS, v);
+/** A copy of `v` when it is a valid loadout (extra fields dropped), else null. */
+export function parseLoadout(v: unknown): Loadout | null {
+  if (!isValidLoadout(v)) return null;
+  return { kit: v.kit, primary: v.primary, secondary: v.secondary };
+}
+
+/** Like parseLoadout, but repairs an invalid loadout (unknown kit -> DEFAULT_LOADOUT). */
+export function sanitizeLoadout(v: unknown): Loadout {
+  return parseLoadout(v) ?? normalizeLoadout(v);
 }
 
 function parseWeaponPose(v: unknown): WeaponPose | null {
-  if (!isRecord(v) || !nonnegativeInt(v.revision) || !isKitKey(v.kit) || !Array.isArray(v.ammo))
+  if (!isRecord(v) || !nonnegativeInt(v.revision) || !isRecord(v.loadout) || !Array.isArray(v.ammo))
     return null;
   const [sidearm, primary]: unknown[] = v.ammo;
   return nonnegativeInt(sidearm) && nonnegativeInt(primary)
-    ? { revision: v.revision, kit: v.kit, ammo: [sidearm, primary] }
+    ? { revision: v.revision, loadout: sanitizeLoadout(v.loadout), ammo: [sidearm, primary] }
     : null;
 }
 
@@ -176,6 +184,12 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const team = parseTeam(raw.team);
       return team === null ? null : { t: 'setTeam', team };
     }
+    case 'ready':
+      return typeof raw.ready === 'boolean' ? { t: 'ready', ready: raw.ready } : null;
+    case 'loadout': {
+      const loadout = parseLoadout(raw.loadout);
+      return loadout ? { t: 'loadout', loadout } : null;
+    }
     case 'pose': {
       const s = parsePose(raw.s);
       const weapons = parseWeaponPose(raw.weapons);
@@ -184,10 +198,6 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     }
     case 'weaponAction': {
       if (!nonnegativeInt(raw.revision)) return null;
-      if (raw.purchase !== undefined)
-        return isFirearmKey(raw.purchase)
-          ? { t: 'weaponAction', revision: raw.revision, purchase: raw.purchase }
-          : null;
       if (typeof raw.automatic !== 'boolean') return null;
       const targetId = raw.targetId;
       if (targetId !== null && !nonnegativeInt(targetId)) return null;
@@ -257,6 +267,7 @@ function parsePlayer(v: unknown): PlayerInfo | null {
   const kills = num(v.kills, 1e6),
     deaths = num(v.deaths, 1e6);
   if (id === null || team === null || kills === null || deaths === null) return null;
+  const loadout = parseLoadout(v.loadout);
   return {
     id,
     name: cleanName(v.name),
@@ -265,6 +276,8 @@ function parsePlayer(v: unknown): PlayerInfo | null {
     deaths,
     alive: v.alive !== false,
     ...(v.downed === true ? { downed: true } : {}),
+    ...(v.ready === true ? { ready: true } : {}),
+    ...(loadout ? { loadout } : {}),
   };
 }
 
@@ -347,6 +360,10 @@ export function parseRoundState(v: unknown): RoundState | null {
   };
 }
 
+export function isVisibility(v: unknown): v is NonNullable<RoomConfig['visibility']> {
+  return v === 'public' || v === 'private';
+}
+
 export function parseLobby(v: unknown): LobbyState | null {
   if (!isRecord(v) || !isRecord(v.config) || !Array.isArray(v.players)) return null;
   const scores = parseScores(v.scores);
@@ -362,6 +379,7 @@ export function parseLobby(v: unknown): LobbyState | null {
     if (pi) players.push(pi);
   }
   const round = v.round === undefined || v.round === null ? null : parseRoundState(v.round);
+  const countdownMs = num(v.countdownMs, 60_000);
   return {
     config: {
       name: typeof v.config.name === 'string' ? v.config.name.slice(0, 32) : 'Room',
@@ -370,11 +388,13 @@ export function parseLobby(v: unknown): LobbyState | null {
       maxPlayers,
       map: isMapKey(v.config.map) ? v.config.map : DEFAULT_MAP,
       camera: isCameraMode(v.config.camera) ? v.config.camera : 'free',
+      ...(isVisibility(v.config.visibility) ? { visibility: v.config.visibility } : {}),
     },
     players,
     scores,
     phase,
     ...(round ? { round } : {}),
+    ...(countdownMs !== null && countdownMs >= 0 ? { countdownMs } : {}),
   };
 }
 

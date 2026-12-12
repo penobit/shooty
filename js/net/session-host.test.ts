@@ -85,7 +85,11 @@ const pose: PoseState = {
   sliding: false,
   weapon: 'pistol',
 };
-const weapons: WeaponPose = { revision: 0, kit: 'assault', ammo: [12, 35] };
+const weapons: WeaponPose = {
+  revision: 0,
+  loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+  ammo: [12, 35],
+};
 const lobby: LobbyState = { config, players: [], scores: [0, 0], phase: 'lobby' };
 
 const peer = (): FakePeer => fake.peer as FakePeer;

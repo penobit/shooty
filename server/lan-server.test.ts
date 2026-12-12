@@ -87,6 +87,26 @@ it('rejects invalid listings, malformed JSON, and oversized bodies', async () =>
   expect(await (await fetch(url)).json()).toEqual([]);
 });
 
+it('lists public rooms per net and rejects private or unknown-net listings', async () => {
+  const url = `${await start()}/lan/rooms`;
+  const put = (code: string, body: object) =>
+    fetch(`${url}/${code}`, { method: 'PUT', body: JSON.stringify({ ...listing, code, ...body }) });
+  expect((await put('LAN1', {})).status).toBe(204);
+  expect((await put('NET1', { net: 'internet', visibility: 'public' })).status).toBe(204);
+  expect((await put('PRV1', { net: 'internet', visibility: 'private' })).status).toBe(400);
+  expect((await put('BAD1', { net: 'mars' })).status).toBe(400);
+  const lan = (await (await fetch(url)).json()) as Array<Record<string, unknown>>;
+  expect(lan.map((r) => r.code)).toEqual(['LAN1']);
+  expect(lan[0]).toMatchObject({ net: 'lan', visibility: 'public' });
+  const explicitLan = (await (await fetch(`${url}?net=lan`)).json()) as unknown[];
+  expect(explicitLan).toHaveLength(1);
+  const online = (await (await fetch(`${url}?net=internet`)).json()) as Array<
+    Record<string, unknown>
+  >;
+  expect(online.map((r) => r.code)).toEqual(['NET1']);
+  expect((await fetch(`${url}?net=mars`)).status).toBe(400);
+});
+
 function connect(
   id: string,
   token: string,

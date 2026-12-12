@@ -1,4 +1,4 @@
-// Bun-native LAN room directory and PeerJS-compatible signalling.
+// Bun-native public room directory (LAN + internet) and PeerJS-compatible signalling.
 // Vite proxies /net and /lan here in development; production also serves dist from this server.
 import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
@@ -9,6 +9,7 @@ import {
   MAX_PLAYERS,
   isCameraMode,
   isGameMode,
+  type NetMode,
   type RoomListing,
 } from '../js/net/protocol.ts';
 import { DEFAULT_MAP, isMapKey } from '../js/maps/definitions.ts';
@@ -19,6 +20,10 @@ const QUEUE_TTL_MS = 5000;
 const MAX_PEERS = 5000;
 const CODE_RE = /^[A-Z0-9]{4}$/;
 const PHASES = new Set<RoomListing['phase']>(['lobby', 'playing', 'ended']);
+
+function parseNet(value: unknown): NetMode | null {
+  return value === 'lan' || value === 'internet' ? value : null;
+}
 const SIGNAL_TYPES = new Set(['OFFER', 'ANSWER', 'CANDIDATE', 'LEAVE', 'EXPIRE']);
 
 interface Entry {
@@ -50,6 +55,10 @@ function sanitizeListing(code: string, body: unknown): RoomListing | null {
   const b = body as Record<string, unknown>;
   if (b.code !== code || typeof b.name !== 'string') return null;
   if (typeof b.phase !== 'string' || !PHASES.has(b.phase as RoomListing['phase'])) return null;
+  // private rooms are code-only and never listed
+  if (b.visibility !== undefined && b.visibility !== 'public') return null;
+  const net = b.net === undefined ? 'lan' : parseNet(b.net);
+  if (!net) return null;
   const nums = [b.players, b.maxPlayers, b.maxScore];
   if (nums.some((n) => typeof n !== 'number' || !Number.isFinite(n))) return null;
   const clamp = (v: number, min: number, max: number): number =>
@@ -64,6 +73,8 @@ function sanitizeListing(code: string, body: unknown): RoomListing | null {
     map: isMapKey(b.map) ? b.map : DEFAULT_MAP,
     camera: isCameraMode(b.camera) ? b.camera : 'free',
     phase: b.phase as RoomListing['phase'],
+    net,
+    visibility: 'public',
   };
 }
 
@@ -132,8 +143,14 @@ export function startLanServer(options: {
       if (pathname === '/net/peerjs/peers' && request.method === 'GET')
         return json([...peers.keys()]);
       if (pathname === '/lan/rooms' && request.method === 'GET') {
+        const net = parseNet(url.searchParams.get('net') ?? 'lan');
+        if (!net) return json({ error: 'invalid net' }, 400);
         sweep();
-        return json([...rooms.values()].map(({ listing }) => listing));
+        return json(
+          [...rooms.values()]
+            .map(({ listing }) => listing)
+            .filter((listing) => listing.net === net),
+        );
       }
       const room = /^\/lan\/rooms\/([^/]+)$/.exec(pathname);
       if (room) {

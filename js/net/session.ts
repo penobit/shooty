@@ -1,4 +1,5 @@
 // Session implementations + entry points (createRoom / joinRoom / listRooms).
+import type { Loadout } from '../weapons/loadout.ts';
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { Client } from './client.ts';
@@ -33,7 +34,7 @@ import type {
 } from './protocol.ts';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const LAN_HEARTBEAT_MS = 3000;
+const ROOM_HEARTBEAT_MS = 3000;
 
 function randomCode(): string {
   let s = '';
@@ -67,15 +68,19 @@ class HostSession implements Session {
     peer.on('close', () => {
       if (!this.left) this.host.events.emit('closed', 'Connection lost');
     });
-    if (mode === 'lan') {
+    if (this.listed) {
       this.offLobby = host.events.on('lobby', () => void this.publish());
-      this.hb = setInterval(() => void this.publish(), LAN_HEARTBEAT_MS);
+      this.hb = setInterval(() => void this.publish(), ROOM_HEARTBEAT_MS);
       void this.publish();
     } else {
       this.offLobby = () => undefined;
     }
   }
 
+  /** Public rooms (both modes) are registered with the server's room directory. */
+  private get listed(): boolean {
+    return this.host.lobby.config.visibility !== 'private';
+  }
   get myId(): string {
     return this.host.selfId;
   }
@@ -92,8 +97,18 @@ class HostSession implements Session {
   setTeam(team: TeamId): void {
     this.host.setTeam(this.myId, team);
   }
+  setReady(ready: boolean): void {
+    this.host.setReady(this.myId, ready);
+  }
+  setLoadout(loadout: Loadout): void {
+    this.host.setLoadout(this.myId, loadout);
+  }
+  /** Force start (UI gates the button on canStartLobby; also used for solo testing). */
   startMatch(): void {
     this.host.startMatch();
+  }
+  returnToLobby(): void {
+    this.host.returnToLobby();
   }
   sendPose(s: PoseState, weapons: WeaponPose): void {
     if (this.playing) this.host.pose(this.myId, s, weapons);
@@ -125,7 +140,7 @@ class HostSession implements Session {
     this.left = true;
     this.offLobby();
     if (this.hb) clearInterval(this.hb);
-    if (this.mode === 'lan') {
+    if (this.listed) {
       fetch(`/lan/rooms/${encodeURIComponent(this.code)}`, {
         method: 'DELETE',
         keepalive: true,
@@ -185,6 +200,8 @@ class HostSession implements Session {
       map: l.config.map,
       camera: l.config.camera,
       phase: l.phase,
+      net: this.mode,
+      visibility: 'public',
     };
     try {
       await fetch(`/lan/rooms/${encodeURIComponent(this.code)}`, {
@@ -194,7 +211,7 @@ class HostSession implements Session {
         keepalive: true,
       });
     } catch {
-      /* LAN server unreachable; retry on next heartbeat */
+      /* room directory unreachable; retry on next heartbeat */
     }
   }
 }
@@ -231,7 +248,16 @@ class ClientSession implements Session {
   setTeam(team: TeamId): void {
     this.client.send({ t: 'setTeam', team });
   }
+  setReady(ready: boolean): void {
+    this.client.send({ t: 'ready', ready });
+  }
+  setLoadout(loadout: Loadout): void {
+    this.client.send({ t: 'loadout', loadout });
+  }
   startMatch(): void {
+    /* host only */
+  }
+  returnToLobby(): void {
     /* host only */
   }
   sendPose(s: PoseState, weapons: WeaponPose): void {
@@ -330,32 +356,41 @@ export async function joinRoom(mode: NetMode, playerName: string, code: string):
   return new ClientSession(mode, client);
 }
 
+/** Shape-checks a room directory response; keeps only public rooms of `mode`. */
+export function parseRoomListings(data: unknown, mode: NetMode): RoomListing[] {
+  if (!Array.isArray(data)) return [];
+  const out: RoomListing[] = [];
+  for (const d of data) {
+    if (typeof d !== 'object' || d === null) continue;
+    const o = d as Record<string, unknown>;
+    if (typeof o.code !== 'string' || typeof o.name !== 'string') continue;
+    const net =
+      o.net === 'internet' ? 'internet' : o.net === undefined || o.net === 'lan' ? 'lan' : null;
+    if (net !== mode || (o.visibility !== undefined && o.visibility !== 'public')) continue;
+    const phase = o.phase === 'playing' || o.phase === 'ended' ? o.phase : 'lobby';
+    out.push({
+      code: o.code,
+      name: o.name,
+      players: Number(o.players) || 0,
+      maxPlayers: Number(o.maxPlayers) || 0,
+      maxScore: Number(o.maxScore) || 0,
+      mode: isGameMode(o.mode) ? o.mode : DEFAULT_GAME_MODE,
+      map: isMapKey(o.map) ? o.map : DEFAULT_MAP,
+      camera: isCameraMode(o.camera) ? o.camera : 'free',
+      phase,
+      net,
+      visibility: 'public',
+    });
+  }
+  return out;
+}
+
+/** Public rooms on this server for `mode` (LAN or internet). */
 export async function listRooms(mode: NetMode): Promise<RoomListing[]> {
-  if (mode !== 'lan') return [];
   try {
-    const r = await fetch('/lan/rooms');
+    const r = await fetch(`/lan/rooms?net=${mode}`);
     if (!r.ok) return [];
-    const data: unknown = await r.json();
-    if (!Array.isArray(data)) return [];
-    const out: RoomListing[] = [];
-    for (const d of data) {
-      if (typeof d !== 'object' || d === null) continue;
-      const o = d as Record<string, unknown>;
-      if (typeof o.code !== 'string' || typeof o.name !== 'string') continue;
-      const phase = o.phase === 'playing' || o.phase === 'ended' ? o.phase : 'lobby';
-      out.push({
-        code: o.code,
-        name: o.name,
-        players: Number(o.players) || 0,
-        maxPlayers: Number(o.maxPlayers) || 0,
-        maxScore: Number(o.maxScore) || 0,
-        mode: isGameMode(o.mode) ? o.mode : DEFAULT_GAME_MODE,
-        map: isMapKey(o.map) ? o.map : DEFAULT_MAP,
-        camera: isCameraMode(o.camera) ? o.camera : 'free',
-        phase,
-      });
-    }
-    return out;
+    return parseRoomListings(await r.json(), mode);
   } catch {
     return [];
   }

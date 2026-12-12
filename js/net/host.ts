@@ -1,16 +1,22 @@
 // Authoritative room logic. Transport-agnostic: connections are injected via HostConn so the
 // rules can be tested without WebRTC.
 import { Emitter } from './emitter.ts';
-import { parseClientMsg, cleanName, isWeaponKey } from './validate.ts';
+import {
+  parseClientMsg,
+  cleanName,
+  isVisibility,
+  isWeaponKey,
+  parseLoadout,
+  sanitizeLoadout,
+} from './validate.ts';
 import { DEFAULT_MAP, MAPS, isMapKey } from '../maps/definitions.ts';
 import { getBombSites } from '../maps/bomb-sites.ts';
 import { applyDamage, applyDownedDamage, applyPlate, regenerate } from '../systems/vitals.ts';
-import { KITS, canKitBuyWeapon, type KitKey } from '../weapons/kits.ts';
+import { loadoutWeapons, sameLoadout, type Loadout } from '../weapons/loadout.ts';
 import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import {
   getWeaponSlot,
-  BUY_WINDOW_MS,
   WEAPON_INTERACT_RANGE,
   WEAPON_WALKOVER_HEIGHT,
   WEAPON_WALKOVER_RADIUS,
@@ -23,12 +29,14 @@ import {
   BOMB_FUSE_MS,
   BOMB_ROUNDS,
   BOMB_ROUNDS_TO_WIN,
+  canStartLobby,
   DEFUSE_RANGE,
   DEFUSE_TIME_MS,
   DEFAULT_GAME_MODE,
   DOWNED_HP,
   isCameraMode,
   isGameMode,
+  LOBBY_COUNTDOWN_MS,
   MAX_ARMOR_HP,
   MAX_HP,
   MAX_PLAYERS,
@@ -123,7 +131,6 @@ interface Player {
   weaponRevision: number;
   inventory: { slots: WeaponSlots; ammo: [number, number]; equipped: WeaponKey | null } | null;
   loadout?: FirearmLoadout;
-  kit?: KitKey;
   // knock-down state (bomb mode)
   bleedHp: number;
   bleedUntil: number;
@@ -213,7 +220,9 @@ export class Host {
   private readonly teamSpawnFinder: HostOptions['teamSpawnFinder'] | null;
   private readonly now: () => number;
   private readonly spawnLoadout: HostOptions['spawnLoadout'];
-  private buyUntil = 0;
+  /** Auto-start deadline while everyone in the lobby is ready (null = no countdown). */
+  private countdownEndsAt: number | null = null;
+  private countdownSecond = -1; // last whole second the countdown was broadcast at
   private readonly placeWeaponDrop: NonNullable<HostOptions['placeWeaponDrop']>;
   private readonly isWeaponDropVisible: NonNullable<HostOptions['isWeaponDropVisible']>;
   private readonly isWeaponDropTargeted: NonNullable<HostOptions['isWeaponDropTargeted']>;
@@ -245,6 +254,7 @@ export class Host {
       maxPlayers: Math.max(2, Math.min(MAX_PLAYERS, Math.floor(config.maxPlayers) || MAX_PLAYERS)),
       map: isMapKey(config.map) ? config.map : DEFAULT_MAP,
       camera: isCameraMode(config.camera) ? config.camera : 'free',
+      visibility: isVisibility(config.visibility) ? config.visibility : 'public',
     };
     this.sites = (opts.bombSites ?? getBombSites(MAPS[this.config.map])).map((s) => ({ ...s }));
     this.addPlayer(selfId, cleanName(selfName), 0, null);
@@ -262,6 +272,8 @@ export class Host {
       players: [...this.players.values()].map((p) => ({ ...p.info })),
       scores: [this.scores[0], this.scores[1]],
       phase: this.phase,
+      countdownMs:
+        this.countdownEndsAt === null ? null : Math.max(0, this.countdownEndsAt - this.now()),
     };
     if (this.config.mode === 'bomb') lobby.round = this.roundState();
     return lobby;
@@ -385,6 +397,12 @@ export class Host {
       case 'setTeam':
         this.setTeam(id, msg.team);
         break;
+      case 'ready':
+        this.setReady(id, msg.ready);
+        break;
+      case 'loadout':
+        this.setLoadout(id, msg.loadout);
+        break;
       case 'pose':
         this.pose(id, msg.s, msg.weapons);
         break;
@@ -426,11 +444,59 @@ export class Host {
     this.broadcastLobby();
   }
 
+  /** Lobby ready-up. Everyone ready in a startable lobby starts the auto-start countdown. */
+  setReady(id: string, ready: boolean): void {
+    const p = this.players.get(id);
+    if (!p || this.phase !== 'lobby' || (p.info.ready === true) === ready) return;
+    p.info.ready = ready;
+    this.broadcastLobby();
+  }
+
+  /**
+   * The player's chosen loadout (invalid loadouts are ignored). Accepted in any phase; during a
+   * match it takes effect on the player's next spawn, never mid-life.
+   */
+  setLoadout(id: string, loadout: Loadout): void {
+    const p = this.players.get(id);
+    const clean = parseLoadout(loadout);
+    if (!p || !clean) return;
+    if (p.info.loadout && sameLoadout(p.info.loadout, clean)) return;
+    p.info.loadout = clean;
+    this.broadcastLobby();
+  }
+
+  /** Whether the host may start the match now (enough players / both teams populated). */
+  get canStart(): boolean {
+    return this.phase === 'lobby' && canStartLobby(this.lobby);
+  }
+
+  /** After a match ended: back to the lobby so players can ready up for another round. */
+  returnToLobby(): void {
+    if (this.phase !== 'ended') return;
+    this.phase = 'lobby';
+    this.round = null;
+    this.scores = [0, 0];
+    this.clearRespawns();
+    this.weaponDrops.clear();
+    this.weaponDropOwners.clear();
+    for (const p of this.players.values()) {
+      p.info.kills = 0;
+      p.info.deaths = 0;
+      p.info.ready = false;
+      this.resetVitals(p);
+      p.pose = null;
+      p.poseDirty = false;
+      p.inventory = null;
+      p.loadout = undefined;
+    }
+    this.broadcastLobby();
+  }
+
   startMatch(): void {
     if (this.phase !== 'lobby') return;
     const now = this.now();
     this.phase = 'playing';
-    this.buyUntil = now + BUY_WINDOW_MS;
+    this.countdownEndsAt = null;
     this.scores = [0, 0];
     this.lastTickAt = now;
     this.weaponDrops.clear();
@@ -441,7 +507,7 @@ export class Host {
       this.resetVitals(p);
       p.pose = null;
       p.poseDirty = false;
-      p.loadout = this.spawnLoadout?.(this.rand);
+      p.loadout = this.spawnLoadout?.(this.rand); // replaced by the lobby loadout, if any
       this.resetInventory(p);
     }
     this.broadcast({ t: 'start' });
@@ -466,8 +532,7 @@ export class Host {
         this.weaponDropOwners.delete(dropId);
     }
     if (weapons?.revision === p.weaponRevision) {
-      p.kit ??= weapons.kit;
-      p.loadout ??= [...KITS[weapons.kit].weapons];
+      p.loadout ??= loadoutWeapons(sanitizeLoadout(weapons.loadout));
       p.inventory ??= { slots: [...p.loadout], ammo: [0, 0], equipped: null };
       const inventory = p.inventory;
       inventory.equipped =
@@ -495,7 +560,7 @@ export class Host {
         : null;
     if (change) {
       player.weaponRevision++;
-      if (!('purchase' in action)) this.broadcastWeaponDrops();
+      this.broadcastWeaponDrops();
     }
     this.sendTo(player, { t: 'weaponAction', revision: player.weaponRevision, change });
   }
@@ -503,25 +568,6 @@ export class Host {
   private applyWeaponAction(p: Player, action: WeaponAction): WeaponChange | null {
     const { pose, inventory } = p;
     if (!pose || !inventory) return null;
-    if ('purchase' in action) {
-      if (
-        this.now() >= this.buyUntil ||
-        !p.loadout ||
-        !p.kit ||
-        !canKitBuyWeapon(p.kit, action.purchase)
-      )
-        return null;
-      const weapon = action.purchase;
-      const slot = getWeaponSlot(weapon);
-      const ammo = WEAPON_MAG_SIZE[weapon];
-      p.loadout[slot] = weapon;
-      inventory.slots[slot] = weapon;
-      inventory.ammo[slot] = ammo;
-      inventory.equipped = weapon;
-      p.pose = { ...pose, weapon };
-      p.poseDirty = true;
-      return { slots: [...inventory.slots], equipped: weapon, pickedUp: { weapon, ammo } };
-    }
     let pickedUp: WeaponChange['pickedUp'] = null;
     if (action.targetId !== null) {
       const target = this.weaponDrops.get(action.targetId);
@@ -757,6 +803,7 @@ export class Host {
    * tests call it directly (with `manualPoseFlush`) after moving the injected clock.
    */
   tick(now: number = this.now()): void {
+    if (!this.stopped && this.phase === 'lobby') this.tickCountdown(now);
     if (this.stopped || this.phase !== 'playing') {
       this.lastTickAt = now;
       return;
@@ -1019,7 +1066,9 @@ export class Host {
     p.action = null;
   }
 
+  /** New life: (re)applies the player's chosen loadout, then refills the inventory. */
   private resetInventory(p: Player): void {
+    if (p.info.loadout) p.loadout = loadoutWeapons(p.info.loadout);
     const loadout = p.loadout;
     p.inventory = loadout
       ? {
@@ -1047,7 +1096,6 @@ export class Host {
       winner: null,
       reason: null,
     };
-    this.buyUntil = now + BUY_WINDOW_MS;
     const hadDrops = this.weaponDrops.size > 0;
     this.weaponDrops.clear();
     this.weaponDropOwners.clear();
@@ -1120,7 +1168,10 @@ export class Host {
   private endMatch(winner: TeamId, winnerId?: string): void {
     this.phase = 'ended';
     this.clearRespawns();
-    for (const p of this.players.values()) p.action = null;
+    for (const p of this.players.values()) {
+      p.action = null;
+      p.info.ready = false;
+    }
     this.broadcast({
       t: 'end',
       winner,
@@ -1284,7 +1335,37 @@ export class Host {
     return { x: s.x, y: s.y, z: s.z, yaw: s.yaw };
   }
 
+  /** Starts or cancels the auto-start countdown to match the lobby's readiness. */
+  private updateCountdown(): void {
+    if (this.phase !== 'lobby') {
+      this.countdownEndsAt = null;
+      return;
+    }
+    const lobby = this.lobby;
+    const go = canStartLobby(lobby) && lobby.players.every((p) => p.ready === true);
+    if (!go) this.countdownEndsAt = null;
+    else if (this.countdownEndsAt === null) {
+      this.countdownEndsAt = this.now() + LOBBY_COUNTDOWN_MS;
+      this.countdownSecond = Math.ceil(LOBBY_COUNTDOWN_MS / 1000);
+    }
+  }
+
+  private tickCountdown(now: number): void {
+    const endsAt = this.countdownEndsAt;
+    if (endsAt === null) return;
+    if (now >= endsAt) {
+      this.startMatch();
+      return;
+    }
+    const second = Math.ceil((endsAt - now) / 1000);
+    if (second !== this.countdownSecond) {
+      this.countdownSecond = second;
+      this.broadcast({ t: 'lobby', lobby: this.lobby });
+    }
+  }
+
   private broadcastLobby(): void {
+    this.updateCountdown();
     this.broadcast({ t: 'lobby', lobby: this.lobby });
   }
 

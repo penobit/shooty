@@ -48,7 +48,7 @@ describe('network validation', () => {
       parseClientMsg({
         t: 'pose',
         s: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, weapon: 'rifle' },
-        weapons: { revision: 1, kit: 'invalid', ammo: [10, 20] },
+        weapons: { revision: 1, loadout: 'invalid', ammo: [10, 20] },
       }),
     ).toBeNull();
   });
@@ -113,23 +113,38 @@ describe('network validation', () => {
     });
     expect(parseClientMsg({ t: 'pose', s, weapons: null })).toBeNull();
     expect(
-      parseClientMsg({ t: 'pose', s, weapons: { revision: 0, kit: 'assault', ammo: [1] } }),
+      parseClientMsg({
+        t: 'pose',
+        s,
+        weapons: {
+          revision: 0,
+          loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+          ammo: [1],
+        },
+      }),
     ).toBeNull();
     expect(
-      parseClientMsg({ t: 'pose', s, weapons: { revision: 0, kit: 'assault', ammo: [1, 2] } }),
+      parseClientMsg({
+        t: 'pose',
+        s,
+        weapons: {
+          revision: 0,
+          loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+          ammo: [1, 2],
+        },
+      }),
     ).toEqual({
       t: 'pose',
       s: expect.any(Object),
-      weapons: { revision: 0, kit: 'assault', ammo: [1, 2] },
+      weapons: {
+        revision: 0,
+        loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
+        ammo: [1, 2],
+      },
     });
 
-    expect(parseClientMsg({ t: 'weaponAction', revision: -1, purchase: 'pistol' })).toBeNull();
-    expect(parseClientMsg({ t: 'weaponAction', revision: 0, purchase: 'pistol' })).toEqual({
-      t: 'weaponAction',
-      revision: 0,
-      purchase: 'pistol',
-    });
-    expect(parseClientMsg({ t: 'weaponAction', revision: 0, purchase: 'knife' })).toBeNull();
+    // the buy menu is gone: purchase requests are no longer valid weapon actions
+    expect(parseClientMsg({ t: 'weaponAction', revision: 0, purchase: 'pistol' })).toBeNull();
     expect(parseClientMsg({ t: 'weaponAction', revision: 0 })).toBeNull();
     expect(
       parseClientMsg({ t: 'weaponAction', revision: 0, targetId: null, automatic: false }),
