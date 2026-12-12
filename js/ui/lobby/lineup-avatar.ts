@@ -28,6 +28,7 @@ const POLE_R = new THREE.Vector3(-0.2, -1, -0.3);
 const POLE_L = new THREE.Vector3(0.15, -1, -0.2);
 const LOW_YAW = 0.5; // muzzle angled across the body
 const LOW_PITCH = -0.62;
+const HELD_MAX_LENGTH = 1.15; // metres: longest a held firearm gets on the avatar
 const HEAD_OFFSET = new THREE.Vector3(0, 0.36, 0); // nameplate anchor above the neck pivot
 
 // High port (showcase): rifle diagonal across the chest, muzzle up and to the left shoulder.
@@ -164,6 +165,7 @@ export class LineupAvatar {
       return; // keep the rig's own default rifle
     }
     const held = this.u.gun.getObjectByName('heldFirearm');
+    if (held) this.fitHeldSize(held);
     // The held model shares materials with a cached template: clone them so fading stays local.
     held?.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
@@ -175,6 +177,25 @@ export class LineupAvatar {
       }
     });
     this.applyOpacity(this.fade);
+  }
+
+  /**
+   * The world firearm models are far bigger than a soldier would carry (an AR is as long as
+   * the body is tall), so shrink them to a believable length. The scale pivots on the right
+   * hand's grip so the hands keep holding the gun where they did.
+   */
+  private fitHeldSize(held: THREE.Object3D): void {
+    this.u.gun.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(held);
+    const length = bounds.max.z - bounds.min.z;
+    if (!(length > HELD_MAX_LENGTH)) return;
+    const k = HELD_MAX_LENGTH / length;
+    const grip = this.u.gripR.position;
+    _grip.copy(held.position).sub(grip).multiplyScalar(k).add(grip);
+    held.scale.multiplyScalar(k);
+    held.position.copy(_grip);
+    const muzzle = this.u.gun.getObjectByName('muzzle');
+    if (muzzle) muzzle.position.z *= k;
   }
 
   setPose(pose: AvatarPose, snap = false): void {
