@@ -39,6 +39,7 @@ function fakeRenderer(): MenuStageRenderer {
     canvas: document.createElement('canvas'),
     setVariant: vi.fn(),
     setTeam: vi.fn(),
+    setLayout: vi.fn(),
     setSlotCount: vi.fn(),
     setSize: vi.fn(),
     sync: vi.fn(),
@@ -202,5 +203,34 @@ describe('<menu-stage> with a renderer', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     expect(cancel).toHaveBeenCalledWith(7);
     hidden.mockRestore();
+  });
+});
+
+describe('team lobby layout', () => {
+  it('groups members by team on a teams layout and keeps the V for free for all', () => {
+    const stage = fakeRenderer();
+    setMenuStageFactory(() => stage);
+    const el = mountMenuStage();
+    el.setMode({
+      kind: 'lobby',
+      maxSlots: 4,
+      members: [member('me', { isMe: true }), member('a', { team: 1 }), member('b', { team: 0 })],
+    });
+    expect(stage.setLayout).toHaveBeenLastCalledWith('teams');
+    expect(stage.setTeam).toHaveBeenLastCalledWith(null);
+    expect(stage.setSlotCount).toHaveBeenLastCalledWith(4);
+    const slots = vi.mocked(stage.sync).mock.calls.at(-1)?.[1];
+    expect(slots?.get('me')).toBe(1);
+    expect(slots?.get('b')).toBe(2);
+    expect(slots?.get('a')).toBe(5);
+
+    el.setMode({
+      kind: 'lobby',
+      maxSlots: 4,
+      members: [member('me', { isMe: true, team: null }), member('a', { team: null })],
+    });
+    expect(stage.setLayout).toHaveBeenLastCalledWith('v');
+    const v = vi.mocked(stage.sync).mock.calls.at(-1)?.[1];
+    expect(v?.get('me')).toBe(0);
   });
 });

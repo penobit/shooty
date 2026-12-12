@@ -2,8 +2,10 @@
 // The game map is never visible behind menus; this stage replaces it:
 //  - 'showcase': the local player's operator up close in a dark lab hangar, holding the
 //                primary from the stored loadout (updates live when the loadout changes)
-//  - 'lobby':    the squad full-body in a loose V, local player front, joiners walking in,
-//                leavers fading out, with minimal nameplates (name + ready tick)
+//  - 'lobby':    everyone who joined, full-body, local player front, joiners walking in,
+//                leavers fading out, with minimal nameplates (name + ready tick). Team
+//                modes group each team in its own cluster (team 0 left, team 1 right);
+//                free for all / solo search stand in one V.
 //  - 'off':      hidden (in-match pause shows the game world behind the menu)
 // One WebGL renderer / context (LineupStage) is created on first use and reused for every
 // mode; switching between showcase and lobby fades through black. Without WebGL (jsdom,
@@ -11,7 +13,14 @@
 import { getLoadout, onStoreChange } from '../../storage/store.ts';
 import type { LineupMember } from './lineup.ts';
 import { createSilhouette, teamCss } from './lineup-plate.ts';
-import { assignSlots, slotsLeftToRight, visibleSlotCount } from './lineup-slots.ts';
+import {
+  assignSlots,
+  assignTeamSlots,
+  slotsLeftToRight,
+  teamSeatCount,
+  type SlotLayout,
+  type TeamSlotMember,
+} from './lineup-slots.ts';
 import type { LineupStage } from './lineup-stage.ts';
 import { isMenuStageActive, setMenuStageActive } from './menu-stage-state.ts';
 
@@ -20,7 +29,10 @@ export { isMenuStageActive };
 export type MenuStageMode =
   /** The local player's operator up close (loadout from js/storage/store.ts). */
   | { kind: 'showcase' }
-  /** The squad standing / walking in, like the CoD Warzone pre-game lobby. */
+  /**
+   * Everyone in the lobby. `maxSlots` is the total in a V (free for all) or the seats per
+   * team when members carry teams (grouped layout).
+   */
   | { kind: 'lobby'; members: readonly LineupMember[]; maxSlots: number; searching?: boolean }
   /** Stage hidden (in-match pause shows the game world behind a dark blur). */
   | { kind: 'off' };
@@ -38,6 +50,7 @@ export type MenuStageRenderer = Pick<
   | 'canvas'
   | 'setVariant'
   | 'setTeam'
+  | 'setLayout'
   | 'setSlotCount'
   | 'setSize'
   | 'sync'
@@ -69,6 +82,18 @@ function webglLikelyAvailable(): boolean {
     (typeof window.WebGL2RenderingContext !== 'undefined' ||
       typeof window.WebGLRenderingContext !== 'undefined')
   );
+}
+
+function isTeamLobby(members: readonly LineupMember[]): boolean {
+  return members.length > 0 && members.every((m) => m.team !== null);
+}
+
+function lobbyLayout(members: readonly LineupMember[]): SlotLayout {
+  return isTeamLobby(members) ? 'teams' : 'v';
+}
+
+function hasTeam(m: LineupMember): m is LineupMember & TeamSlotMember {
+  return m.team !== null;
 }
 
 function lobbyTeam(members: readonly LineupMember[]): LineupMember['team'] {
@@ -113,6 +138,7 @@ class MenuStage extends HTMLElement implements MenuStageElement {
   private currentRender: '3d' | '2d' | null = null;
   private loadRequested = false;
   private slots = new Map<string, number>();
+  private slotLayout: SlotLayout = 'v';
   private readonly plates = new Map<string, HTMLElement>();
   private readonly plateLayer: HTMLElement;
   private readonly fallback: HTMLElement;
@@ -280,6 +306,7 @@ class MenuStage extends HTMLElement implements MenuStageElement {
     }
     const stage = this.stage;
     const wasLobby = this.appliedKind === 'lobby';
+    const layout = mode.kind === 'lobby' ? lobbyLayout(mode.members) : 'v';
     if (mode.kind === 'showcase') {
       this.slots = new Map([[SHOWCASE_ID, 0]]);
       const me: LineupMember = {
@@ -299,16 +326,21 @@ class MenuStage extends HTMLElement implements MenuStageElement {
       this.syncPlates([]);
       this.removeAttribute('data-searching');
     } else {
-      if (!wasLobby) this.slots = new Map();
-      this.slots = assignSlots(this.slots, mode.members, mode.maxSlots);
+      if (!wasLobby || this.slotLayout !== layout) this.slots = new Map();
+      this.slotLayout = layout;
+      this.slots =
+        layout === 'teams'
+          ? assignTeamSlots(this.slots, mode.members.filter(hasTeam), mode.maxSlots)
+          : assignSlots(this.slots, mode.members, mode.maxSlots);
       const shown = mode.members.filter((m) => this.slots.has(m.id));
-      const team = lobbyTeam(mode.members);
+      const team = layout === 'teams' ? null : lobbyTeam(mode.members);
       this.style.setProperty('--stage-team', teamCss(team));
       this.toggleAttribute('data-searching', mode.searching === true);
       if (stage) {
         stage.setVariant('lobby');
+        stage.setLayout(layout);
         stage.setTeam(team);
-        stage.setSlotCount(visibleSlotCount(mode.maxSlots));
+        stage.setSlotCount(layout === 'teams' ? teamSeatCount(mode.maxSlots) : mode.maxSlots);
         stage.sync(shown, this.slots, wasLobby);
       }
       this.syncPlates(stage ? shown : []);
@@ -346,16 +378,17 @@ class MenuStage extends HTMLElement implements MenuStageElement {
     if (mode.kind === 'showcase') {
       figures.push(this.figure(true, null));
     } else {
-      const count = visibleSlotCount(mode.maxSlots);
+      const layout = lobbyLayout(mode.members);
+      const count = layout === 'teams' ? teamSeatCount(mode.maxSlots) : mode.maxSlots;
       const bySlot = new Map<number, LineupMember>();
       for (const member of mode.members) {
         const slot = this.slots.get(member.id);
         if (slot !== undefined) bySlot.set(slot, member);
       }
-      for (const slot of slotsLeftToRight(count)) {
+      for (const slot of slotsLeftToRight(count, layout)) {
         const member = bySlot.get(slot);
         if (!member) continue;
-        const fig = this.figure(slot === 0, member);
+        const fig = this.figure(layout === 'teams' ? member.isMe : slot === 0, member);
         fig.style.setProperty('--team', teamCss(member.team));
         figures.push(fig);
       }

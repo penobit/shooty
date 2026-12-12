@@ -61,11 +61,90 @@ export function assignSlots(
   return result;
 }
 
+/** 'v': one squad in a V (free for all / solo). 'teams': team 0 left, team 1 right. */
+export type SlotLayout = 'v' | 'teams';
+
+/** Pedestals per team in the 'teams' layout (slot = team * TEAM_SLOTS + seat). */
+export const TEAM_SLOTS = 4;
+// Seat order for a team's cluster: the two front-centre seats first, then the back ones.
+const SEAT_ORDER: readonly number[] = [1, 2, 0, 3];
+const TEAM_SEAT_X = [-1.43, -0.48, 0.48, 1.43]; // metres from the cluster centre
+const TEAM_SEAT_Z = [-0.45, 0, 0, -0.45];
+const TEAM_CENTER_X = 2.05;
+
+/** Team capacity (seats per team) clamped to 1..TEAM_SLOTS. */
+export function teamSeatCount(perTeam: number): number {
+  if (!Number.isFinite(perTeam)) return 1;
+  return Math.max(1, Math.min(TEAM_SLOTS, Math.floor(perTeam)));
+}
+
+export interface TeamSlotMember extends SlotMember {
+  team: 0 | 1;
+}
+
+/**
+ * Assign members to seats of their team's cluster (slot = team * TEAM_SLOTS + seat). Like
+ * assignSlots, members keep their previous slot so joins and leaves never reshuffle others; the
+ * local player is placed first so they get the front-centre seat of their cluster.
+ */
+export function assignTeamSlots(
+  previous: ReadonlyMap<string, number>,
+  members: readonly TeamSlotMember[],
+  perTeam: number,
+): Map<string, number> {
+  const seats = teamSeatCount(perTeam);
+  const allowed = SEAT_ORDER.filter((seat) => seat < seats);
+  const result = new Map<string, number>();
+  const taken = new Set<number>();
+  const seen = new Set<string>();
+  const unique = members.filter((m) => !seen.has(m.id) && seen.add(m.id));
+  const ordered = [...unique.filter((m) => m.isMe), ...unique.filter((m) => !m.isMe)];
+  const fits = (m: TeamSlotMember, slot: number): boolean =>
+    Math.floor(slot / TEAM_SLOTS) === m.team &&
+    allowed.includes(slot % TEAM_SLOTS) &&
+    !taken.has(slot);
+  for (const m of ordered) {
+    const slot = previous.get(m.id);
+    if (slot === undefined || !fits(m, slot)) continue;
+    result.set(m.id, slot);
+    taken.add(slot);
+  }
+  for (const m of ordered) {
+    if (result.has(m.id)) continue;
+    const seat = allowed.find((s) => !taken.has(m.team * TEAM_SLOTS + s));
+    if (seat === undefined) continue; // team full
+    const slot = m.team * TEAM_SLOTS + seat;
+    result.set(m.id, slot);
+    taken.add(slot);
+  }
+  return result;
+}
+
+/** Slots shown for a layout: `count` pedestals in 'v', `count` seats per team in 'teams'. */
+export function layoutSlots(layout: SlotLayout, count: number): number[] {
+  if (layout === 'v') return Array.from({ length: visibleSlotCount(count) }, (_, i) => i);
+  const seats = teamSeatCount(count);
+  const slots: number[] = [];
+  for (let slot = 0; slot < 2 * TEAM_SLOTS; slot++) if (slot % TEAM_SLOTS < seats) slots.push(slot);
+  return slots;
+}
+
+/** Team a slot belongs to in the 'teams' layout. */
+export function slotTeam(slot: number): 0 | 1 {
+  return slot >= TEAM_SLOTS ? 1 : 0;
+}
+
 /**
  * Pedestal position for a slot, CoD-style: slot 0 centre-front, then pairs fanned out to the
- * left (odd) and right (even), each pair a little further back.
+ * left (odd) and right (even), each pair a little further back. In the 'teams' layout each
+ * team stands in its own cluster, team 0 on the left and team 1 on the right.
  */
-export function slotPosition(slot: number): SlotPosition {
+export function slotPosition(slot: number, layout: SlotLayout = 'v'): SlotPosition {
+  if (layout === 'teams') {
+    const seat = Math.max(0, slot % TEAM_SLOTS);
+    const side = slotTeam(slot) === 0 ? -1 : 1;
+    return { x: side * TEAM_CENTER_X + (TEAM_SEAT_X[seat] ?? 0), z: TEAM_SEAT_Z[seat] ?? 0 };
+  }
   if (slot <= 0) return { x: 0, z: 0 };
   const rank = Math.ceil(slot / 2); // 1, 1, 2, 2, 3, 3, 4
   const side = slot % 2 === 1 ? -1 : 1;
@@ -73,19 +152,19 @@ export function slotPosition(slot: number): SlotPosition {
 }
 
 /** Slots 0..count-1 sorted left to right on screen (for the 2D fallback row). */
-export function slotsLeftToRight(count: number): number[] {
-  return Array.from({ length: visibleSlotCount(count) }, (_, i) => i).sort(
-    (a, b) => slotPosition(a).x - slotPosition(b).x,
+export function slotsLeftToRight(count: number, layout: SlotLayout = 'v'): number[] {
+  return layoutSlots(layout, count).sort(
+    (a, b) => slotPosition(a, layout).x - slotPosition(b, layout).x,
   );
 }
 
 /** Yaw (radians) that turns an avatar on a slot slightly toward the centre of the stage. */
-export function slotYaw(slot: number): number {
-  return -slotPosition(slot).x * 0.09;
+export function slotYaw(slot: number, layout: SlotLayout = 'v'): number {
+  return -slotPosition(slot, layout).x * 0.09;
 }
 
 /** Side an avatar walks in from for a slot: -1 left, 1 right, 0 from the back (centre). */
-export function slotEntrySide(slot: number): -1 | 0 | 1 {
-  const x = slotPosition(slot).x;
+export function slotEntrySide(slot: number, layout: SlotLayout = 'v'): -1 | 0 | 1 {
+  const x = slotPosition(slot, layout).x;
   return x < 0 ? -1 : x > 0 ? 1 : 0;
 }

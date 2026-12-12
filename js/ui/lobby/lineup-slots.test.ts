@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_VISIBLE_SLOTS,
+  TEAM_SLOTS,
+  type TeamSlotMember,
   assignSlots,
+  assignTeamSlots,
+  layoutSlots,
+  slotTeam,
+  teamSeatCount,
   slotEntrySide,
   slotPosition,
   slotYaw,
@@ -100,5 +106,56 @@ describe('slot layout', () => {
   it('orders slots left to right with the centre in the middle', () => {
     expect(slotsLeftToRight(5)).toEqual([3, 1, 0, 2, 4]);
     expect(slotsLeftToRight(1)).toEqual([0]);
+  });
+});
+
+describe('team layout', () => {
+  const t = (id: string, team: 0 | 1, isMe = false): TeamSlotMember => ({ id, team, isMe });
+
+  it('seats each team in its own cluster, the local player front-centre', () => {
+    const slots = assignTeamSlots(
+      new Map(),
+      [t('a', 0), t('me', 0, true), t('b', 1), t('c', 1), t('d', 0)],
+      4,
+    );
+    expect(slots.get('me')).toBe(1);
+    expect(slots.get('a')).toBe(2);
+    expect(slots.get('d')).toBe(0);
+    expect(slots.get('b')).toBe(TEAM_SLOTS + 1);
+    expect(slots.get('c')).toBe(TEAM_SLOTS + 2);
+    for (const [id, slot] of slots) {
+      const team = id === 'b' || id === 'c' ? 1 : 0;
+      expect(slotTeam(slot)).toBe(team);
+      expect(slotPosition(slot, 'teams').x * (team === 0 ? 1 : -1)).toBeLessThan(0);
+    }
+  });
+
+  it('keeps everyone where they were when others join or leave', () => {
+    const first = assignTeamSlots(new Map(), [t('me', 0, true), t('a', 0), t('b', 1)], 4);
+    const next = assignTeamSlots(first, [t('me', 0, true), t('b', 1), t('c', 0), t('d', 1)], 4);
+    expect(next.get('me')).toBe(first.get('me'));
+    expect(next.get('b')).toBe(first.get('b'));
+    expect(next.has('a')).toBe(false);
+    expect(next.get('c')).toBe(first.get('a'));
+  });
+
+  it('caps a team at its seat count and ignores duplicates', () => {
+    const slots = assignTeamSlots(new Map(), [t('a', 0), t('b', 0), t('c', 0), t('a', 0)], 2);
+    expect([...slots.keys()]).toEqual(['a', 'b']);
+    expect(teamSeatCount(99)).toBe(TEAM_SLOTS);
+    expect(teamSeatCount(0)).toBe(1);
+  });
+
+  it('lists the visible seats and orders them left to right', () => {
+    expect(layoutSlots('teams', 2)).toEqual([0, 1, 4, 5]);
+    expect(layoutSlots('v', 3)).toEqual([0, 1, 2]);
+    const order = slotsLeftToRight(4, 'teams');
+    expect(order).toHaveLength(8);
+    expect(order.slice(0, 4).every((slot) => slotTeam(slot) === 0)).toBe(true);
+    expect(slotPosition(1, 'teams').x).toBeLessThan(slotPosition(2, 'teams').x);
+    expect(slotYaw(0, 'teams')).toBeGreaterThan(0);
+    expect(slotYaw(TEAM_SLOTS, 'teams')).toBeLessThan(0);
+    expect(slotEntrySide(0, 'teams')).toBe(-1);
+    expect(slotEntrySide(TEAM_SLOTS + 3, 'teams')).toBe(1);
   });
 });

@@ -13,23 +13,27 @@ import { buildEnvironment, radialTexture, type StageEnvironment } from './lineup
 import { teamColor } from './lineup-plate.ts';
 import {
   MAX_VISIBLE_SLOTS,
+  layoutSlots,
   slotEntrySide,
   slotPosition,
+  slotTeam,
   slotYaw,
-  visibleSlotCount,
+  type SlotLayout,
 } from './lineup-slots.ts';
 
 export type StageVariant = 'lobby' | 'showcase';
 
 const FOV = 30;
 const SHOWCASE_ACCENT = 0x2fd6b4; // teal-green lab light
-const SHOWCASE_DISTANCE = 2.9;
-const SHOWCASE_EYE_Y = 1.36;
+const SHOWCASE_DISTANCE = 3.8;
+const SHOWCASE_EYE_Y = 1.2;
 const SHOWCASE_YAW = -0.22;
 const LOBBY_EYE_Y = 1.3;
 const LOBBY_LOOK_Y = 0.98;
 const FRAME_TOP = 2.35; // nameplates sit above the heads
 const FRAME_BOTTOM = -0.1;
+const WARM_WHITE = new THREE.Color(0xfff4e6);
+const TEAM_UI_MARGIN = 1.3; // metres of stage kept free on each side for the lobby UI
 const MAX_PIXELS = 2_600_000; // render-buffer budget for full-bleed use
 
 export interface ScreenPoint {
@@ -66,12 +70,17 @@ export class LineupStage {
   private readonly glowR: THREE.PointLight;
   private readonly disposables: { dispose(): void }[] = [];
   private readonly accent = new THREE.Color(SHOWCASE_ACCENT);
+  private readonly teamTint: readonly THREE.Color[] = [
+    new THREE.Color(teamColor(0)),
+    new THREE.Color(teamColor(1)),
+  ];
   private readonly accentTarget = new THREE.Color(SHOWCASE_ACCENT);
   private variant: StageVariant = 'lobby';
   private envHex = -1;
   private width = 1;
   private height = 1;
   private slotCount = 1;
+  private layout: SlotLayout = 'v';
   private lobbyDistance = 8;
   private time = 0;
   private snapCamera = true;
@@ -193,10 +202,29 @@ export class LineupStage {
     this.accentTarget.set(teamColor(team));
   }
 
+  /**
+   * Pedestal arrangement: 'v' (one squad) or 'teams' (team 0 left, team 1 right, rings tinted
+   * per team). Positions are applied immediately; avatars glide when `sync` re-targets them.
+   */
+  setLayout(layout: SlotLayout): void {
+    if (layout === this.layout) return;
+    this.layout = layout;
+    this.arrangeSlots();
+    this.applyAccent(true);
+  }
+
+  /** Pedestals shown: the total in 'v', seats per team in 'teams'. */
   setSlotCount(count: number): void {
-    this.slotCount = visibleSlotCount(count);
+    this.slotCount = count;
+    this.arrangeSlots();
+  }
+
+  private arrangeSlots(): void {
+    const shown = new Set(layoutSlots(this.layout, this.slotCount));
     this.slotProps.forEach((props, slot) => {
-      props.group.visible = slot < this.slotCount;
+      const at = slotPosition(slot, this.layout);
+      props.group.position.set(at.x, 0, at.z);
+      props.group.visible = shown.has(slot);
     });
     this.fitCamera();
   }
@@ -232,8 +260,8 @@ export class LineupStage {
       const x = this.camera.aspect > 1.4 ? Math.min(halfWidth * 0.06, 0.15) : 0;
       return { x, z: 0, yaw: SHOWCASE_YAW };
     }
-    const at = slotPosition(slot);
-    return { x: at.x, z: at.z, yaw: slotYaw(slot) };
+    const at = slotPosition(slot, this.layout);
+    return { x: at.x, z: at.z, yaw: slotYaw(slot, this.layout) };
   }
 
   /**
@@ -262,7 +290,7 @@ export class LineupStage {
           avatar.slot = slot;
           avatar.setTarget(at.x, at.z, at.yaw, true);
         } else {
-          const side = slotEntrySide(slot);
+          const side = slotEntrySide(slot, this.layout);
           const start = walk
             ? { x: at.x + side * 0.9, z: at.z - 5.5, yaw: 0 }
             : { x: at.x, z: at.z, yaw: at.yaw };
@@ -319,7 +347,7 @@ export class LineupStage {
     for (const avatar of this.avatars.values()) occupied.set(avatar.slot, avatar.fade);
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.4);
     this.slotProps.forEach((props, slot) => {
-      if (slot >= this.slotCount) return;
+      if (!props.group.visible) return;
       const want = occupied.get(slot) ?? 0;
       props.occupied += (want - props.occupied) * Math.min(1, dt * 4);
       const o = props.occupied;
@@ -354,7 +382,7 @@ export class LineupStage {
 
   /** Screen position of an empty pedestal's plate anchor (lobby only). */
   slotAnchor(slot: number): ScreenPoint {
-    const at = slotPosition(slot);
+    const at = slotPosition(slot, this.layout);
     const props = this.slotProps[slot];
     const alpha = this.variant === 'lobby' ? 1 - (props?.occupied ?? 0) : 0;
     return this.project(this.tmp.set(at.x, 1.45, at.z), alpha);
@@ -383,10 +411,12 @@ export class LineupStage {
     this.rimR.color.copy(this.accent);
     this.glowL.color.copy(this.accent);
     this.glowR.color.copy(this.accent);
-    for (const props of this.slotProps) {
-      props.ring.color.copy(this.accent);
-      props.pool.color.copy(this.accent).lerp(new THREE.Color(0xfff4e6), 0.7);
-    }
+    this.slotProps.forEach((props, slot) => {
+      const tint =
+        this.layout === 'teams' ? (this.teamTint[slotTeam(slot)] ?? this.accent) : this.accent;
+      props.ring.color.copy(tint);
+      props.pool.color.copy(tint).lerp(WARM_WHITE, 0.7);
+    });
     // the reflection environment (PMREM) is rebuilt only once the colour has settled
     if (this.accent.equals(this.accentTarget) && this.envHex !== this.accent.getHex()) {
       this.envHex = this.accent.getHex();
@@ -404,16 +434,19 @@ export class LineupStage {
     } else {
       let halfWidth = 0.9;
       let back = 0;
-      for (let slot = 0; slot < this.slotCount; slot++) {
-        const at = slotPosition(slot);
+      for (const slot of layoutSlots(this.layout, this.slotCount)) {
+        const at = slotPosition(slot, this.layout);
         halfWidth = Math.max(halfWidth, Math.abs(at.x) + 0.85);
         back = Math.min(back, at.z);
       }
+      // the roster (right) and match card (left) cover the screen edges in the team lobby
+      if (this.layout === 'teams') halfWidth += TEAM_UI_MARGIN;
       const byHeight = (FRAME_TOP - FRAME_BOTTOM) / 2 / tanV;
       const byWidth = halfWidth / (tanV * Math.max(this.camera.aspect, 0.3)) + back * 0.5;
       this.lobbyDistance = Math.max(byHeight, byWidth) + 0.6;
       this.wantPos.set(0, LOBBY_EYE_Y, this.lobbyDistance);
-      this.wantLook.set(0, LOBBY_LOOK_Y, -0.5);
+      // team lobby: stand lower on screen so the roster above the squad stays clear
+      this.wantLook.set(0, LOBBY_LOOK_Y + (this.layout === 'teams' ? 0.45 : 0), -0.5);
     }
     this.camera.updateProjectionMatrix();
   }
