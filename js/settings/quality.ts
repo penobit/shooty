@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { getSetting, initStore, onStoreChange, setSetting } from '../storage/store.ts';
 
-// Graphics quality presets: persisted choice, live application, and the menu row.
-// This module imports nothing from the game so core/, world/ and utils/ can import it
+// Graphics quality presets: persisted choice (IndexedDB store) and live application.
+// This module imports only the store (no game modules) so core/, world/ and utils/ can import it
 // without cycles. The renderer, scene, sun, lamps and env texture are handed over
 // via registerRenderTargets() by scene.js / lighting.js.
 
@@ -31,9 +32,10 @@ export interface RenderTargets {
   envTexture: THREE.Texture | null;
 }
 
-const QUALITY_KEY = 'fps.quality';
-const FPS_KEY = 'fps.showFps';
-const DEFAULT_QUALITY = 'medium';
+// Same key names as the legacy localStorage entries, which js/storage/store.ts migrates.
+export const QUALITY_KEY = 'fps.quality';
+export const FPS_KEY = 'fps.showFps';
+const DEFAULT_QUALITY: QualityName = 'medium';
 
 const SHADOW_NEAR = 10; // sun is ~50 m out; arena depth range is ~25..70 m
 const SHADOW_FAR = 90;
@@ -104,31 +106,41 @@ export const QUALITY_PRESETS: Record<QualityName, QualityPreset> = {
   },
 };
 
-function readStored(key: string): string | null {
+export const QUALITY_NAMES = Object.keys(QUALITY_PRESETS) as QualityName[];
+
+export function isQualityName(value: unknown): value is QualityName {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(QUALITY_PRESETS, value);
+}
+
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === 'boolean';
+}
+
+// The renderer (antialias) and the procedural textures (texSize) read the preset while the
+// modules evaluate, before IndexedDB has answered. A synchronous localStorage mirror of the
+// last chosen preset keeps them in line with the stored setting on the next page load.
+// The store stays the source of truth; the mirror is only the boot-time fallback.
+function readBootMirror(): QualityName | null {
   try {
-    return localStorage.getItem(key);
+    const v = localStorage.getItem(QUALITY_KEY);
+    return isQualityName(v) ? v : null;
   } catch {
     return null;
   }
 }
-function writeStored(key: string, value: string): void {
+function writeBootMirror(name: QualityName): void {
   try {
-    localStorage.setItem(key, value);
+    localStorage.setItem(QUALITY_KEY, name);
   } catch {
-    /* storage unavailable: keep in memory only */
+    /* storage unavailable: the store still keeps the choice */
   }
 }
 
-const storedQuality = readStored(QUALITY_KEY);
-let currentName: QualityName = Object.prototype.hasOwnProperty.call(
-  QUALITY_PRESETS,
-  storedQuality as string,
-)
-  ? (storedQuality as QualityName)
-  : DEFAULT_QUALITY;
-// The preset the renderer and textures were built with on this page load.
-const loadedName = currentName;
-let fpsShown: boolean = readStored(FPS_KEY) === '1';
+const bootName: QualityName = readBootMirror() ?? DEFAULT_QUALITY;
+// The preset the renderer and textures were built with on this page load (first getQuality()).
+let loadedName: QualityName | null = null;
+// The preset last pushed into the render targets, so store notifications only re-apply on change.
+let appliedName: QualityName | null = null;
 
 const targets: RenderTargets = {
   renderer: null,
@@ -144,34 +156,37 @@ export function setArenaHalf(half: number): void {
   arenaHalf = half;
 }
 
-export function getQuality(): QualityPreset {
-  return QUALITY_PRESETS[currentName];
+export function getQualityName(): QualityName {
+  return getSetting(QUALITY_KEY, isQualityName, bootName);
 }
 
-export function getQualityName(): QualityName {
-  return currentName;
+export function getQuality(): QualityPreset {
+  const name = getQualityName();
+  loadedName ??= name;
+  return QUALITY_PRESETS[name];
 }
 
 // True when the antialiasing or texture resolution differs from what is running now.
 export function needsReload(): boolean {
-  const a = QUALITY_PRESETS[currentName],
-    b = QUALITY_PRESETS[loadedName];
+  const current = getQualityName();
+  const a = QUALITY_PRESETS[current],
+    b = QUALITY_PRESETS[loadedName ?? current];
   return a.antialias !== b.antialias || a.texSize !== b.texSize;
 }
 
 export function isFpsShown(): boolean {
-  return fpsShown;
+  return getSetting(FPS_KEY, isBoolean, false);
 }
 
 export function setFpsShown(on: boolean): void {
-  fpsShown = !!on;
-  writeStored(FPS_KEY, fpsShown ? '1' : '0');
+  setSetting(FPS_KEY, !!on);
   syncFpsCounter();
 }
 
 function syncFpsCounter(): void {
+  if (typeof document === 'undefined') return;
   const el = document.getElementById('fpsCounter');
-  if (el) el.hidden = !fpsShown;
+  if (el) el.hidden = !isFpsShown();
 }
 
 // Scene objects that live outside this module. Anything passed here is optional.
@@ -181,14 +196,22 @@ export function registerRenderTargets(t: Partial<RenderTargets>): void {
 }
 
 export function setQuality(name: string): void {
-  if (!Object.prototype.hasOwnProperty.call(QUALITY_PRESETS, name)) return;
-  currentName = name as QualityName;
-  writeStored(QUALITY_KEY, name);
-  applyQuality();
+  if (!isQualityName(name)) return;
+  writeBootMirror(name);
+  setSetting(QUALITY_KEY, name);
+  // The store listener below normally applies it already; this covers a cleared listener set.
+  if (appliedName !== name) applyQuality();
+}
+
+/** Re-applies the stored preset and FPS counter if they changed (e.g. once the store has loaded). */
+export function applyStoredQuality(): void {
+  if (appliedName !== getQualityName()) applyQuality();
+  else syncFpsCounter();
 }
 
 // Pushes the current preset into the renderer, lights, scene and textures.
 export function applyQuality(): void {
+  appliedName = getQualityName();
   const q = getQuality();
   const { renderer, scene, sun, pointLights, envTexture } = targets;
 
@@ -264,58 +287,13 @@ function setAnisotropy(root: THREE.Object3D, aniso: number): void {
   });
 }
 
-// ---------- menu ----------
+// ---------- store sync ----------
 
-// Markup for the GRAPHICS row. hud.js drops this into showMenu().
-export function graphicsMenuHtml(): string {
-  const buttons = (Object.keys(QUALITY_PRESETS) as QualityName[])
-    .map((name) => {
-      const on = name === currentName;
-      return `<button class="qBtn${on ? ' active' : ''}" data-quality="${name}" aria-pressed="${on}">${QUALITY_PRESETS[name].label}</button>`;
-    })
-    .join('');
-  return (
-    '<div class="gfx">' +
-    '<div class="gfxLabel">GRAPHICS</div>' +
-    '<div class="qBtns">' +
-    buttons +
-    '</div>' +
-    `<button class="qToggle${fpsShown ? ' active' : ''}" aria-pressed="${fpsShown}">SHOW FPS: ${fpsShown ? 'ON' : 'OFF'}</button>` +
-    `<div class="qNote"${needsReload() ? '' : ' hidden'}>Antialiasing and texture resolution apply after reload</div>` +
-    '</div>'
-  );
-}
-
-// Re-highlights the menu controls without re-rendering the menu.
-function refreshGraphicsMenu(): void {
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#msg .qBtn')) {
-    const on = b.dataset.quality === currentName;
-    b.classList.toggle('active', on);
-    b.setAttribute('aria-pressed', String(on));
-  }
-  const t = document.querySelector<HTMLButtonElement>('#msg .qToggle');
-  if (t) {
-    t.classList.toggle('active', fpsShown);
-    t.setAttribute('aria-pressed', String(fpsShown));
-    t.textContent = 'SHOW FPS: ' + (fpsShown ? 'ON' : 'OFF');
-  }
-  const note = document.querySelector<HTMLElement>('#msg .qNote');
-  if (note) note.hidden = !needsReload();
-}
-
-// One listener on the persistent #msg container (the menu's innerHTML is rebuilt on every showMenu()).
-// Clicks here never reach the game-start handler, which only reacts to #menuBtn.
-document.getElementById('msg')?.addEventListener('click', (e: MouseEvent) => {
-  const qb = (e.target as Element).closest<HTMLElement>('.qBtn[data-quality]');
-  if (qb) {
-    setQuality(qb.dataset.quality as string);
-    refreshGraphicsMenu();
-    return;
-  }
-  if ((e.target as Element).closest('.qToggle')) {
-    setFpsShown(!fpsShown);
-    refreshGraphicsMenu();
-  }
+// Settings live in the IndexedDB store. Its values arrive asynchronously at boot (initStore()
+// is idempotent, main.ts awaits the same promise) and may change from the settings panel.
+onStoreChange((section) => {
+  if (section === 'settings') applyStoredQuality();
 });
+void initStore().then(applyStoredQuality, () => undefined);
 
 syncFpsCounter();

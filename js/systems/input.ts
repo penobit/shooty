@@ -20,7 +20,6 @@ import { camera } from '../core/scene.ts';
 import { getAds, HIP_FOV, supportsAds } from './ads.ts';
 import { hideSlideLegs } from '../models/slide-legs.ts';
 import { gunGroup, toggleWeaponHand } from '../models/weapons/viewmodel.ts';
-import { buyMenu } from '../ui/buy-menu.ts';
 import { pingAtCrosshair } from './pings.ts';
 import { isThirdPerson, toggleViewMode } from './view-mode.ts';
 import { toggleThirdPersonShoulder } from './third-person-camera.ts';
@@ -121,10 +120,6 @@ document.addEventListener('mousemove', (e: MouseEvent): void => {
 
 // Weapon switching / reload
 document.addEventListener('keydown', (e: KeyboardEvent): void => {
-  if (e.code === 'KeyB') {
-    if (!e.repeat) buyMenu?.toggle();
-    return;
-  }
   if (!input.pointerLocked || !game.started || game.gameOver || isLocalDead()) return;
   if (e.code === 'KeyZ') {
     if (!e.repeat) {
@@ -198,6 +193,6 @@ document.addEventListener('pointerlockchange', (): void => {
     updateWeaponPickupPrompt(false);
     endHoldAction();
     hideSlideLegs();
-    if (!game.gameOver && !buyMenu?.open) showMenu();
+    if (!game.gameOver) showMenu();
   }
 });

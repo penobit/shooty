@@ -1,7 +1,25 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./audio/audio.ts', () => ({ playNoise: vi.fn() }));
 vi.mock('./audio/sounds.ts', () => ({ sounds: {} }));
-import { createMagAmmo, createWeaponState, game, getEquippedWeapon, setKit } from './state.ts';
+import {
+  applyStoredLoadout,
+  createMagAmmo,
+  createWeaponState,
+  game,
+  getEquippedWeapon,
+  setKit,
+  storedLoadout,
+} from './state.ts';
+import * as store from './storage/store.ts';
+import { getLoadout, setLoadout } from './storage/store.ts';
+import { DEFAULT_LOADOUT } from './weapons/loadout.ts';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  setLoadout({ ...DEFAULT_LOADOUT });
+  game.started = false;
+  applyStoredLoadout();
+});
 
 describe('game state helpers', () => {
   it('creates magazine and weapon state from definitions', () => {
@@ -10,36 +28,56 @@ describe('game state helpers', () => {
     expect(createMagAmmo().ar).toBe(createWeaponState('ar').ammo);
   });
 
-  it('tracks kit changes and only returns equipped weapons in the loadout', () => {
-    const original = game.kit;
-    const originalSlots = [...game.weaponSlots] as typeof game.weaponSlots;
-    const originalKey = game.currentWeaponKey;
-    setKit('recon');
-    expect(game.kit).toBe('recon');
-    game.weaponSlots = ['sniper', 'pistol'];
+  it('starts with the default loadout before the store is loaded', () => {
+    expect(game.loadout).toEqual(DEFAULT_LOADOUT);
+    expect(game.kit).toBe(DEFAULT_LOADOUT.kit);
+    expect(game.weaponSlots).toEqual([DEFAULT_LOADOUT.secondary, DEFAULT_LOADOUT.primary]);
+  });
+
+  it('only returns equipped weapons that are in the inventory', () => {
+    game.weaponSlots = ['pistol', 'sniper'];
     game.currentWeaponKey = 'ar';
     expect(getEquippedWeapon()).toBeNull();
     game.currentWeaponKey = 'knife';
     expect(getEquippedWeapon()).toBe('knife');
-    setKit(original);
-    game.weaponSlots = originalSlots;
-    game.currentWeaponKey = originalKey;
+    game.currentWeaponKey = 'sniper';
+    expect(getEquippedWeapon()).toBe('sniper');
+  });
+});
+
+describe('active loadout', () => {
+  it('applies the stored loadout only when asked (next spawn)', () => {
+    game.started = true;
+    applyStoredLoadout();
+    setLoadout({ kit: 'engineer', primary: 'xm1014', secondary: 'glock' });
+    expect(game.loadout).toEqual(DEFAULT_LOADOUT);
+    expect(applyStoredLoadout()).toEqual({
+      kit: 'engineer',
+      primary: 'xm1014',
+      secondary: 'glock',
+    });
+    expect(game.loadout.primary).toBe('xm1014');
+    expect(game.kit).toBe('engineer');
   });
 
-  it('restores a saved kit and falls back when storage fails', async () => {
-    vi.stubGlobal('localStorage', { getItem: () => 'recon', setItem: vi.fn() });
-    vi.resetModules();
-    let loaded = await import('./state.ts');
-    expect(loaded.game.kit).toBe('recon');
-    vi.stubGlobal('localStorage', {
-      getItem: () => {
-        throw new Error('blocked');
-      },
-      setItem: vi.fn(),
+  it('repairs an invalid stored loadout', () => {
+    vi.spyOn(store, 'getLoadout').mockReturnValueOnce({
+      kit: 'recon',
+      primary: 'ar',
+      secondary: 'pistol',
     });
-    vi.resetModules();
-    loaded = await import('./state.ts');
-    expect(loaded.game.kit).toBe('assault');
-    vi.unstubAllGlobals();
+    expect(storedLoadout()).toEqual({ kit: 'recon', primary: 'sniper', secondary: 'pistol' });
+  });
+
+  it('setKit stores the kit and applies it immediately only outside a game', () => {
+    setLoadout({ kit: 'assault', primary: 'ak47', secondary: 'usp' });
+    setKit('medic');
+    expect(getLoadout()).toEqual({ kit: 'medic', primary: 'm249', secondary: 'usp' });
+    expect(game.kit).toBe('medic');
+
+    game.started = true;
+    setKit('recon');
+    expect(getLoadout().kit).toBe('recon');
+    expect(game.kit).toBe('medic');
   });
 });

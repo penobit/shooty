@@ -1,5 +1,7 @@
-import { WEAPONS, KITS } from './weapons/definitions.ts';
+import { WEAPONS } from './weapons/definitions.ts';
 import type { WeaponKey, KitKey } from './weapons/definitions.ts';
+import { loadoutWeapons, normalizeLoadout, withKit, type Loadout } from './weapons/loadout.ts';
+import { getLoadout, setLoadout } from './storage/store.ts';
 import type { WeaponSlots } from './weapons/inventory.ts';
 
 export interface WeaponState {
@@ -23,7 +25,10 @@ export interface WeaponState {
 export interface GameState {
   score: number;
   gameOver: boolean;
+  /** Kit of the active loadout (always game.loadout.kit). */
   kit: KitKey;
+  /** Loadout the player spawned with this life. */
+  loadout: Loadout;
   currentWeaponKey: WeaponKey;
   weaponSlots: WeaponSlots;
   weapon: WeaponState;
@@ -61,36 +66,36 @@ export function createMagAmmo(): Record<WeaponKey, number> {
   return mags;
 }
 
-const KIT_STORAGE_KEY = 'fps.kit';
-
-function loadKit(): KitKey {
-  try {
-    const v = localStorage.getItem(KIT_STORAGE_KEY);
-    if (v && v in KITS) return v as KitKey;
-  } catch {
-    /* storage unavailable */
-  }
-  return 'assault';
+// The active loadout is the one the player spawned with. Edits made in the menus go to the
+// store (js/storage/store.ts) and only take effect on the next spawn (solo start / mp
+// respawn) via applyStoredLoadout(), never mid-life.
+export function storedLoadout(): Loadout {
+  return normalizeLoadout(getLoadout());
 }
 
-// The kit is chosen in the menus before a game starts (solo or multiplayer)
+/** Makes the stored loadout the active one. Call right before a spawn. */
+export function applyStoredLoadout(): Loadout {
+  const loadout = storedLoadout();
+  game.loadout = loadout;
+  game.kit = loadout.kit;
+  return loadout;
+}
+
+/** Picks a kit in the menus (keeps the primary if the kit allows it). Applies on next spawn. */
 export function setKit(kit: KitKey): void {
-  game.kit = kit;
-  try {
-    localStorage.setItem(KIT_STORAGE_KEY, kit);
-  } catch {
-    /* ignore */
-  }
+  setLoadout(withKit(storedLoadout(), kit));
+  if (!game.started) applyStoredLoadout();
 }
 
-const initialKit = loadKit();
+const initialLoadout = storedLoadout();
 
 export const game: GameState = {
   score: 0,
   gameOver: false,
-  kit: initialKit,
+  kit: initialLoadout.kit,
+  loadout: initialLoadout,
   currentWeaponKey: 'pistol',
-  weaponSlots: [...KITS[initialKit].weapons],
+  weaponSlots: loadoutWeapons(initialLoadout),
   weapon: createWeaponState('pistol'),
   magAmmo: createMagAmmo(),
   started: false,

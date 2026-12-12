@@ -19,7 +19,7 @@ const f = vi.hoisted(() => ({
   cancelArmor: vi.fn(),
   applyMap: vi.fn(),
   hideLegs: vi.fn(),
-  beginBuy: vi.fn(),
+  applyLoadout: vi.fn(),
   resetLoadout: vi.fn(),
   clearDrops: vi.fn(),
   drop: vi.fn(),
@@ -49,6 +49,7 @@ vi.mock('../entities/player.ts', () => ({
 vi.mock('../state.ts', () => ({
   game: { started: false, gameOver: false, mode: 'solo', weapon: { ammo: 5 }, score: 0, armor: 2 },
   getEquippedWeapon: () => f.equipped(),
+  applyStoredLoadout: f.applyLoadout,
 }));
 vi.mock('./corpses.ts', () => ({ clearCorpses: f.clearCorpses, updateCorpses: f.updateCorpses }));
 vi.mock('./projectiles.ts', () => ({ updateImpacts: f.updateImpacts }));
@@ -71,7 +72,6 @@ vi.mock('./armor.ts', () => ({ resetArmor: f.resetArmor, cancelArmorUse: f.cance
 vi.mock('../world/map.ts', () => ({ applyMap: f.applyMap }));
 vi.mock('../models/slide-legs.ts', () => ({ hideSlideLegs: f.hideLegs }));
 vi.mock('./weapon-actions.ts', () => ({
-  beginBuyWindow: f.beginBuy,
   resetWeaponLoadout: f.resetLoadout,
 }));
 vi.mock('./weapon-drops.ts', () => ({
@@ -215,6 +215,10 @@ describe('solo game flow', () => {
     expect(game.armor).toBe(2);
     expect(f.applyMap).toHaveBeenCalledOnce();
     expect(f.spawn).toHaveBeenCalledOnce();
+    expect(f.applyLoadout).toHaveBeenCalledOnce();
+    expect(f.applyLoadout.mock.invocationCallOrder[0]).toBeLessThan(
+      f.resetLoadout.mock.invocationCallOrder[0] ?? 0,
+    );
     startGame();
     expect(game.started).toBe(true);
     expect(f.clearPings).toHaveBeenCalledOnce();

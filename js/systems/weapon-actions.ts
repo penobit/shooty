@@ -1,18 +1,15 @@
 import { player } from '../entities/player.ts';
 import { sounds } from '../audio/sounds.ts';
 import { createMagAmmo, createWeaponState, game, getEquippedWeapon } from '../state.ts';
-import { WEAPONS, KITS } from '../weapons/definitions.ts';
+import { WEAPONS } from '../weapons/definitions.ts';
 import type { WeaponKey } from '../weapons/definitions.ts';
+import { loadoutWeapons } from '../weapons/loadout.ts';
 import {
-  BUY_WINDOW_MS,
-  getWeaponSlot,
   type DroppedWeapon,
   type FirearmLoadout,
   type WeaponSlot,
   type WeaponSlots,
 } from '../weapons/inventory.ts';
-import type { FirearmKey } from '../weapons/catalog.ts';
-import { canKitBuyWeapon } from '../weapons/kits.ts';
 import { updateHUD } from '../ui/hud.ts';
 import {
   finishWeaponHandSwitch,
@@ -26,27 +23,6 @@ import { input } from './input.ts';
 export const SWITCH_TIME = 1.1;
 export const SWITCH_SWAP_TIME = 0.4;
 export const SWITCH_SHOW_TIME = 0.8;
-
-let buyUntil = 0;
-
-export function beginBuyWindow(): void {
-  buyUntil = performance.now() + BUY_WINDOW_MS;
-}
-
-export function getBuySeconds(): number {
-  return game.started && !game.gameOver
-    ? Math.max(0, Math.ceil((buyUntil - performance.now()) / 1000))
-    : 0;
-}
-
-export function buySoloWeapon(weapon: FirearmKey): boolean {
-  if (game.mode !== 'solo' || getBuySeconds() === 0 || !canKitBuyWeapon(game.kit, weapon))
-    return false;
-  const slots: WeaponSlots = [...game.weaponSlots];
-  slots[getWeaponSlot(weapon)] = weapon;
-  applyWeaponInventory(slots, weapon, { weapon, ammo: WEAPONS[weapon].magSize });
-  return true;
-}
 
 // Q toggles between two weapons: primary <-> secondary, falling back to the knife
 // when the other firearm slot is empty (and back to a firearm from the knife).
@@ -79,7 +55,9 @@ export function switchWeaponSlot(slot: WeaponSlot): void {
   if (key) switchWeapon(key);
 }
 
-export function resetWeaponLoadout(loadout: FirearmLoadout = KITS[game.kit].weapons): void {
+// Re-arms the player with the active loadout (game.loadout) or an explicit slot pair
+// (e.g. the host-assigned multiplayer spawn loadout).
+export function resetWeaponLoadout(loadout: FirearmLoadout = loadoutWeapons(game.loadout)): void {
   cancelWeaponInspect();
   finishWeaponHandSwitch();
   game.weaponSlots = [...loadout];

@@ -6,7 +6,6 @@ import {
   WEAPON_INTERACT_RANGE,
   WEAPON_WALKOVER_RADIUS,
   WEAPON_WALKOVER_HEIGHT,
-  BUY_WINDOW_MS,
 } from './inventory.ts';
 import { WEAPON_MAG_SIZE } from './types.ts';
 
@@ -33,6 +32,5 @@ describe('weapon inventory rules', () => {
   it('exposes usable interaction thresholds', () => {
     expect(WEAPON_INTERACT_RANGE).toBeGreaterThan(WEAPON_WALKOVER_RADIUS);
     expect(WEAPON_WALKOVER_HEIGHT).toBeGreaterThan(0);
-    expect(BUY_WINDOW_MS).toBe(25_000);
   });
 });

@@ -32,7 +32,10 @@ const f = vi.hoisted(() => {
     }),
     clearCorpses: vi.fn(),
     clearImpacts: vi.fn(),
-    canKitBuy: vi.fn(),
+    applyStoredLoadout: vi.fn(),
+    storedLoadout: vi.fn(() => ({ kit: 'recon', primary: 'scout', secondary: 'usp' })),
+    storeListeners: [] as ((section: string) => void)[],
+    setLoadout: vi.fn(),
     hit: vi.fn(),
     damage: vi.fn(),
     kill: vi.fn(),
@@ -54,8 +57,6 @@ const f = vi.hoisted(() => {
     resetArmor: vi.fn(),
     cancelArmor: vi.fn(),
     applyInventory: vi.fn(),
-    beginBuy: vi.fn(),
-    getBuySeconds: vi.fn(),
     resetLoadout: vi.fn(),
     clearDrops: vi.fn(),
     syncDrops: vi.fn(),
@@ -149,6 +150,7 @@ vi.mock('../state.ts', () => ({
     started: false,
     gameOver: false,
     kit: 'assault',
+    loadout: { kit: 'assault', primary: 'ar', secondary: 'pistol' },
     armor: 2,
     score: 0,
     mpScores: [0, 0],
@@ -158,8 +160,18 @@ vi.mock('../state.ts', () => ({
     magAmmo: { ar: 30, pistol: 17, knife: 0 },
   },
   getEquippedWeapon: f.getEquipped,
+  applyStoredLoadout: f.applyStoredLoadout,
+  storedLoadout: f.storedLoadout,
 }));
-vi.mock('../weapons/kits.ts', () => ({ canKitBuyWeapon: f.canKitBuy }));
+vi.mock('../storage/store.ts', () => ({
+  onStoreChange: (fn: (section: string) => void) => {
+    f.storeListeners.push(fn);
+    return () => {
+      const at = f.storeListeners.indexOf(fn);
+      if (at >= 0) f.storeListeners.splice(at, 1);
+    };
+  },
+}));
 vi.mock('../audio/sounds.ts', () => ({ sounds: { hit: f.hit, damage: f.damage, kill: f.kill } }));
 vi.mock('../models/slide-legs.ts', () => ({ hideSlideLegs: f.hideLegs }));
 vi.mock('../ui/hud.ts', () => ({
@@ -196,8 +208,6 @@ vi.mock('./armor.ts', () => ({
 }));
 vi.mock('./weapon-actions.ts', () => ({
   applyWeaponInventory: f.applyInventory,
-  beginBuyWindow: f.beginBuy,
-  getBuySeconds: f.getBuySeconds,
   resetWeaponLoadout: f.resetLoadout,
 }));
 vi.mock('./weapon-drops.ts', () => ({
@@ -264,7 +274,6 @@ import {
   isLocalDead,
   isMultiplayerWeaponActionPending,
   leaveMultiplayer,
-  mpBuyOpeningWeapon,
   mpInteractWithDroppedWeapon,
   mpRegisterHit,
   mpReportShot,
@@ -321,6 +330,7 @@ function makeSession(opts: SessionOptions = {}) {
       };
     },
     setTeam: f.setTeam,
+    setLoadout: f.setLoadout,
     startMatch: f.startMatch,
     sendPose: f.sendPose,
     sendWeaponAction: f.sendWeaponAction,
@@ -385,8 +395,6 @@ beforeEach(() => {
   f.getMapHalf.mockReturnValue(50);
   f.collides.mockReturnValue(false);
   f.ground.mockReturnValue(0);
-  f.getBuySeconds.mockReturnValue(0);
-  f.canKitBuy.mockReturnValue(false);
   f.getAvatarTeam.mockReturnValue(1);
   f.getAvatarPosition.mockReturnValue(null);
   f.getAvatarWeapon.mockReturnValue('pistol');
@@ -448,7 +456,6 @@ describe('queries without a session', () => {
     expect(getMultiplayerOpponents()).toEqual([]);
     sendMultiplayerPing({ kind: 'place', x: 0, y: 0, z: 0 });
     mpInteractWithDroppedWeapon(2);
-    expect(mpBuyOpeningWeapon('ar')).toBe(false);
     expect(isMultiplayerWeaponActionPending()).toBe(false);
     mpReportShot('ar', { x: 0, y: 0, z: 0 } as never, { x: 0, y: 0, z: -1 } as never);
     mpRegisterHit('foe', 10);
@@ -481,7 +488,7 @@ describe('starting a match', () => {
     expect(f.clearCorpses).toHaveBeenCalledOnce();
     expect(f.clearImpacts).toHaveBeenCalledOnce();
     expect(f.resetArmor).toHaveBeenCalledOnce();
-    expect(f.beginBuy).toHaveBeenCalledOnce();
+    expect(f.applyStoredLoadout).toHaveBeenCalledOnce();
     expect(f.applyMap).toHaveBeenCalledWith('foundry');
     expect(f.resetLoadout).toHaveBeenCalledOnce();
     expect(game.mode).toBe('mp');
@@ -752,24 +759,28 @@ describe('weapon actions and requests', () => {
     expect(isMultiplayerWeaponActionPending()).toBe(false);
   });
 
-  it('buys the opening weapon only in the buy window with a compatible kit', () => {
+  it('announces the pose loadout and forwards loadout edits to the host for the next spawn', () => {
     const fake = begin();
+    updateMultiplayer(1, false);
+    const weapons = f.sendPose.mock.calls.at(-1)?.[1] as { loadout: unknown } | undefined;
+    expect(weapons?.loadout).toEqual({ kit: 'assault', primary: 'ar', secondary: 'pistol' });
 
-    expect(mpBuyOpeningWeapon('ar')).toBe(false);
+    f.resetLoadout.mockClear();
+    for (const fn of f.storeListeners) fn('profile');
+    expect(f.setLoadout).not.toHaveBeenCalled();
+    for (const fn of f.storeListeners) fn('loadout');
+    expect(f.setLoadout).toHaveBeenCalledWith({ kit: 'recon', primary: 'scout', secondary: 'usp' });
+    // the local weapons only change on respawn
+    expect(f.resetLoadout).not.toHaveBeenCalled();
 
-    f.getBuySeconds.mockReturnValue(10);
-    f.canKitBuy.mockReturnValue(false);
-    expect(mpBuyOpeningWeapon('ar')).toBe(false);
+    fake.emit('kill', { victim: 'me', killer: 'foe', scores: [0, 1] });
+    f.applyStoredLoadout.mockClear();
+    fake.emit('respawn', { id: 'me', x: 0, y: 0, z: 0, yaw: 0, weaponRevision: 1 });
+    expect(f.applyStoredLoadout).toHaveBeenCalledOnce();
+    expect(f.resetLoadout).toHaveBeenCalledOnce();
 
-    f.canKitBuy.mockReturnValue(true);
-    expect(mpBuyOpeningWeapon('ar')).toBe(true);
-    expect(f.canKitBuy).toHaveBeenCalledWith('assault', 'ar');
-    expect(f.sendWeaponAction).toHaveBeenCalledWith(0, { purchase: 'ar' });
-
-    f.getBuySeconds.mockReturnValue(0);
-    expect(mpBuyOpeningWeapon('ar')).toBe(false);
-    expect(f.sendWeaponAction).toHaveBeenCalledTimes(1);
-    void fake;
+    stopMultiplayerMatch();
+    expect(f.storeListeners).toHaveLength(0);
   });
 
   it('expires the pending weapon-action window after the timeout', () => {

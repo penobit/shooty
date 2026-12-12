@@ -34,9 +34,6 @@ import { input } from './input.ts';
 import { gunGroup } from '../models/weapons/viewmodel.ts';
 import {
   applyWeaponInventory,
-  beginBuyWindow,
-  buySoloWeapon,
-  getBuySeconds,
   resetWeaponLoadout,
   startReload,
   switchWeapon,
@@ -51,6 +48,7 @@ describe('weapon actions', () => {
     game.gameOver = false;
     game.mode = 'solo';
     game.kit = 'assault';
+    game.loadout = { kit: 'assault', primary: 'ar', secondary: 'pistol' };
     resetWeaponLoadout(['pistol', 'ar']);
     game.weapon.switching = false;
     input.adsHeld = false;
@@ -173,16 +171,12 @@ describe('weapon actions', () => {
     expect(f.switchSound).not.toHaveBeenCalled();
   });
 
-  it('opens a timed buy window and equips an allowed gun', () => {
-    vi.spyOn(performance, 'now').mockReturnValue(1000);
-    expect(getBuySeconds()).toBe(0);
-    beginBuyWindow();
-    expect(getBuySeconds()).toBeGreaterThan(0);
-    expect(buySoloWeapon('ak47')).toBe(true);
-    expect(game.currentWeaponKey).toBe('ak47');
-    game.mode = 'mp';
-    expect(buySoloWeapon('ak47')).toBe(false);
-    game.gameOver = true;
-    expect(getBuySeconds()).toBe(0);
+  it('re-arms with the active loadout by default', () => {
+    game.loadout = { kit: 'engineer', primary: 'xm1014', secondary: 'glock' };
+    resetWeaponLoadout();
+    expect(game.weaponSlots).toEqual(['glock', 'xm1014']);
+    expect(game.currentWeaponKey).toBe('xm1014');
+    expect(game.weapon.ammo).toBeGreaterThan(0);
+    game.loadout = { kit: 'assault', primary: 'ar', secondary: 'pistol' };
   });
 });

@@ -21,7 +21,6 @@ const f = vi.hoisted(() => ({
   hideLegs: vi.fn(),
   toggleHand: vi.fn(),
   ping: vi.fn(),
-  buy: vi.fn(),
   adsSupported: vi.fn(() => true),
   weapon: vi.fn<() => 'ar' | 'knife'>(() => 'ar'),
 }));
@@ -65,11 +64,9 @@ vi.mock('../core/scene.ts', () => ({ camera: new PerspectiveCamera(75) }));
 vi.mock('./ads.ts', () => ({ getAds: f.ads, HIP_FOV: 75, supportsAds: f.adsSupported }));
 vi.mock('../models/slide-legs.ts', () => ({ hideSlideLegs: f.hideLegs }));
 vi.mock('../models/weapons/viewmodel.ts', () => ({ toggleWeaponHand: f.toggleHand }));
-vi.mock('../ui/buy-menu.ts', () => ({ buyMenu: { toggle: f.buy, open: false } }));
 vi.mock('./pings.ts', () => ({ pingAtCrosshair: f.ping }));
 import { player } from '../entities/player.ts';
 import { game } from '../state.ts';
-import { buyMenu } from '../ui/buy-menu.ts';
 import { msgEl } from '../ui/hud.ts';
 import { input } from './input.ts';
 import { setLocalDownedFlag } from './downed-state.ts';
@@ -80,8 +77,6 @@ import {
   setHoldActionSender,
   type HoldActionCandidate,
 } from './hold-action.ts';
-
-const menuState = buyMenu as unknown as { open: boolean };
 
 describe('input handlers', () => {
   beforeEach(() => {
@@ -102,7 +97,6 @@ describe('input handlers', () => {
     f.pending.mockReturnValue(false);
     f.weapon.mockReturnValue('ar');
     f.adsSupported.mockReturnValue(true);
-    menuState.open = false;
     game.currentWeaponKey = 'ar';
     game.weapon.ammo = 0;
   });
@@ -150,7 +144,6 @@ describe('input handlers', () => {
     input.adsHeld = true;
     input.secondaryDown = true;
     game.gameOver = false;
-    menuState.open = false;
     document.dispatchEvent(new Event('pointerlockchange'));
     expect(input.pointerLocked).toBe(false);
     expect(input.adsHeld).toBe(false);
@@ -161,10 +154,6 @@ describe('input handlers', () => {
     expect(f.showMenu).toHaveBeenCalledOnce();
 
     vi.clearAllMocks();
-    menuState.open = true;
-    document.dispatchEvent(new Event('pointerlockchange'));
-    expect(f.showMenu).not.toHaveBeenCalled();
-    menuState.open = false;
     game.gameOver = true;
     document.dispatchEvent(new Event('pointerlockchange'));
     expect(f.showMenu).not.toHaveBeenCalled();
@@ -217,12 +206,10 @@ describe('input handlers', () => {
   });
 
   it('ignores repeated weapon action presses and obeys reload guards', () => {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', repeat: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', code: 'KeyH', repeat: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', repeat: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', code: 'KeyG', repeat: true }));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', repeat: true }));
-    expect(f.buy).not.toHaveBeenCalled();
     expect(f.toggleHand).not.toHaveBeenCalled();
     expect(f.drop).not.toHaveBeenCalled();
     expect(f.interact).not.toHaveBeenCalled();
@@ -290,7 +277,7 @@ describe('input handlers', () => {
     expect(input.adsHeld).toBe(false);
   });
 
-  it('routes weapon, armor, ping, and buy keys', () => {
+  it('routes weapon, armor and ping keys and ignores the removed buy key', () => {
     for (const [key, code] of [
       ['q', 'KeyQ'],
       ['1', 'Digit1'],
@@ -302,7 +289,6 @@ describe('input handlers', () => {
       ['h', 'KeyH'],
       ['f', 'KeyF'],
       ['g', 'KeyG'],
-      ['b', 'KeyB'],
     ]) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key, code }));
     }
@@ -314,7 +300,16 @@ describe('input handlers', () => {
     expect(f.toggleHand).toHaveBeenCalledOnce();
     expect(f.interact).toHaveBeenCalledOnce();
     expect(f.drop).toHaveBeenCalledOnce();
-    expect(f.buy).toHaveBeenCalledOnce();
+    vi.clearAllMocks();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB' }));
+    expect(f.switchWeapon).not.toHaveBeenCalled();
+    expect(f.slot).not.toHaveBeenCalled();
+    expect(f.useArmor).not.toHaveBeenCalled();
+    expect(f.reload).not.toHaveBeenCalled();
+    expect(f.inspect).not.toHaveBeenCalled();
+    expect(f.toggleHand).not.toHaveBeenCalled();
+    expect(f.interact).not.toHaveBeenCalled();
+    expect(f.drop).not.toHaveBeenCalled();
     document.dispatchEvent(new MouseEvent('mousedown', { button: 1, buttons: 4 }));
     expect(f.ping).toHaveBeenCalledOnce();
   });

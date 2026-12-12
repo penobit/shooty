@@ -4,10 +4,9 @@ import { player } from '../entities/player.ts';
 import { clearCorpses } from './corpses.ts';
 import { enemies } from '../entities/enemies.ts';
 import { clearImpacts } from '../entities/impacts.ts';
-import { game, getEquippedWeapon } from '../state.ts';
+import { applyStoredLoadout, game, getEquippedWeapon, storedLoadout } from '../state.ts';
+import { onStoreChange } from '../storage/store.ts';
 import type { FiringHand, WeaponKey } from '../weapons/types.ts';
-import type { FirearmKey } from '../weapons/catalog.ts';
-import { canKitBuyWeapon } from '../weapons/kits.ts';
 import { sounds } from '../audio/sounds.ts';
 import { hideSlideLegs } from '../models/slide-legs.ts';
 import {
@@ -24,12 +23,7 @@ import { applyMap, getActiveMap, getMapHalf } from '../world/map.ts';
 import { input } from './input.ts';
 import { startDeathCam, updateDeathCam, resetDeathCam, isDeathCamComplete } from './death-cam.ts';
 import { resetArmor, cancelArmorUse, setPlateAppliedHandler } from './armor.ts';
-import {
-  applyWeaponInventory,
-  beginBuyWindow,
-  getBuySeconds,
-  resetWeaponLoadout,
-} from './weapon-actions.ts';
+import { applyWeaponInventory, resetWeaponLoadout } from './weapon-actions.ts';
 import { clearDroppedWeapons, syncDroppedWeapons } from './weapon-drops.ts';
 import {
   STATE_HZ,
@@ -169,14 +163,6 @@ export function mpInteractWithDroppedWeapon(targetId: number | null): void {
   requestWeaponAction({ targetId, automatic: false });
 }
 
-export function mpBuyOpeningWeapon(weapon: FirearmKey): boolean {
-  return (
-    getBuySeconds() > 0 &&
-    canKitBuyWeapon(game.kit, weapon) &&
-    requestWeaponAction({ purchase: weapon })
-  );
-}
-
 export function isMultiplayerWeaponActionPending(): boolean {
   return session !== null && !dead && performance.now() - weaponRequestAt < WEAPON_REQUEST_TIMEOUT;
 }
@@ -184,13 +170,12 @@ export function isMultiplayerWeaponActionPending(): boolean {
 function requestWeaponAction(action: WeaponAction): boolean {
   const s = session;
   const now = performance.now();
-  const buying = 'purchase' in action;
-  if (!s || dead || game.gameOver || (!buying && !input.pointerLocked)) return false;
+  if (!s || dead || game.gameOver || !input.pointerLocked) return false;
   if (isMultiplayerWeaponActionPending()) return false;
   const equipped = getEquippedWeapon();
-  if (!buying && action.targetId === null && (!equipped || equipped === 'knife')) return false;
+  if (action.targetId === null && (!equipped || equipped === 'knife')) return false;
   weaponRequestAt = now;
-  sendLocalPose(s, !buying && action.targetId !== null && !action.automatic);
+  sendLocalPose(s, action.targetId !== null && !action.automatic);
   s.sendWeaponAction(weaponRevision, action);
   return true;
 }
@@ -364,7 +349,7 @@ function sendLocalPose(s: Session, alignToCrosshair = false): void {
     },
     {
       revision: weaponRevision,
-      kit: game.kit,
+      loadout: game.loadout,
       ammo: [ammoFor(game.weaponSlots[0]), ammoFor(game.weaponSlots[1])],
     },
   );
@@ -456,6 +441,11 @@ function beginSpectate(s: Session): void {
 
 function bind(s: Session): void {
   unsubs.push(
+    // Loadout edits during a match (menu while dead / paused) apply on the next respawn:
+    // tell the host now, swap the local weapons only when the respawn arrives.
+    onStoreChange((section) => {
+      if (section === 'loadout') s.setLoadout(storedLoadout());
+    }),
     // downed/revive wiring (systems/downed.ts); its unsubscribe resets the downed state
     bindDowned(s, getMyTeam, () => s.lobby.config.mode === 'bomb'),
     s.on('lobby', () => syncAvatars(s)),
@@ -531,9 +521,10 @@ function bind(s: Session): void {
         placePlayer(m.x, m.y, m.z, m.yaw);
         resetLocalVitals();
         game.armor = START_PLATES;
-        beginBuyWindow();
         weaponRevision = m.weaponRevision;
         weaponRequestAt = -Infinity;
+        // Loadout edits made while dead apply now; the host's slots win if it sent them.
+        applyStoredLoadout();
         resetWeaponLoadout(m.loadout);
         sendLocalPose(s);
         updateHUD();
@@ -565,7 +556,6 @@ export function startMultiplayerMatch(s: Session): void {
   game.mode = 'mp';
   game.started = true;
   game.gameOver = false;
-  beginBuyWindow();
 
   // Build the arena the host picked before spawns are resolved.
   applyMap(s.lobby.config.map);
@@ -580,6 +570,7 @@ export function startMultiplayerMatch(s: Session): void {
   game.armor = START_PLATES;
   game.score = 0; // my kills
   game.mpScores = [0, 0];
+  applyStoredLoadout();
   resetWeaponLoadout();
   clearImpacts();
   resetArmor();

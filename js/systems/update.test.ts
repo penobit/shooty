@@ -17,7 +17,6 @@ const f = vi.hoisted(() => ({
   drops: vi.fn(),
   prompt: vi.fn(),
   cancelInspect: vi.fn(),
-  buy: vi.fn(),
   pings: vi.fn(),
   avatar: vi.fn(),
   hideAvatar: vi.fn(),
@@ -59,7 +58,6 @@ vi.mock('./weapon-drops.ts', () => ({
   updateWeaponPickupPrompt: f.prompt,
 }));
 vi.mock('./weapon-inspect.ts', () => ({ cancelWeaponInspect: f.cancelInspect }));
-vi.mock('../ui/buy-menu.ts', () => ({ buyMenu: { update: f.buy } }));
 vi.mock('./pings.ts', () => ({ updatePings: f.pings }));
 vi.mock('./third-person-avatar.ts', () => ({
   updateThirdPersonAvatar: f.avatar,
@@ -105,7 +103,6 @@ describe('frame update dispatch', () => {
   it('updates menus and pings even before a match starts', () => {
     game.started = false;
     update(0.1);
-    expect(f.buy).toHaveBeenCalledOnce();
     expect(f.pings).toHaveBeenCalledOnce();
     expect(f.player).not.toHaveBeenCalled();
   });

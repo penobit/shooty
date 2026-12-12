@@ -7,6 +7,11 @@ async function freshQualityModule(): Promise<typeof import('./quality.ts')> {
   return import('./quality.ts');
 }
 
+// The store instance shared with the most recently imported quality module.
+function currentStore(): Promise<typeof import('../storage/store.ts')> {
+  return import('../storage/store.ts');
+}
+
 describe('graphics quality settings', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -15,7 +20,7 @@ describe('graphics quality settings', () => {
     vi.stubGlobal('innerHeight', 720);
   });
 
-  it('uses medium by default and restores a valid saved preset', async () => {
+  it('uses medium by default and restores a valid saved preset from the boot mirror', async () => {
     let quality = await freshQualityModule();
     expect(quality.getQualityName()).toBe('medium');
     expect(quality.needsReload()).toBe(false);
@@ -29,11 +34,47 @@ describe('graphics quality settings', () => {
 
   it('ignores unknown preset names without changing the saved or active choice', async () => {
     const quality = await freshQualityModule();
+    const store = await currentStore();
+    expect(quality.getQuality().label).toBe('MEDIUM');
     quality.setQuality('ultra');
     quality.setQuality('cinematic');
     expect(quality.getQualityName()).toBe('ultra');
+    expect(store.getSetting('fps.quality', quality.isQualityName, 'low')).toBe('ultra');
     expect(localStorage.getItem('fps.quality')).toBe('ultra');
     expect(quality.needsReload()).toBe(true);
+  });
+
+  it('applies stored settings once the store has loaded and on later store changes', async () => {
+    localStorage.setItem('fps.showFps', '1');
+    const counter = document.createElement('div');
+    counter.id = 'fpsCounter';
+    counter.hidden = true;
+    document.body.append(counter);
+    const quality = await freshQualityModule();
+    const store = await currentStore();
+    const pixelRatios: number[] = [];
+    const renderer = {
+      shadowMap: { enabled: false, type: THREE.BasicShadowMap },
+      setPixelRatio: (ratio: number) => pixelRatios.push(ratio),
+      setSize: () => undefined,
+    } as unknown as THREE.WebGLRenderer;
+    quality.registerRenderTargets({ renderer });
+    expect(pixelRatios).toEqual([1]);
+
+    await store.initStore();
+    await Promise.resolve();
+    expect(quality.isFpsShown()).toBe(true);
+    expect(counter.hidden).toBe(false);
+
+    store.setSetting('fps.quality', 'low');
+    expect(quality.getQualityName()).toBe('low');
+    expect(pixelRatios).toEqual([1, 0.75]);
+    store.setSetting('fps.showFps', false);
+    expect(counter.hidden).toBe(true);
+    expect(pixelRatios).toHaveLength(2);
+    store.setSetting('fps.quality', 'bogus');
+    expect(quality.getQualityName()).toBe('medium');
+    counter.remove();
   });
 
   it('applies live quality settings to registered render targets', async () => {
@@ -68,7 +109,6 @@ describe('graphics quality settings', () => {
     expect(decor.visible).toBe(true);
     quality.setQuality('ultra');
     expect(pixelRatios.at(-1)).toBe(2);
-    expect(quality.graphicsMenuHtml()).toContain('data-quality="ultra"');
   });
 
   it('persists and synchronizes the FPS counter visibility', async () => {
@@ -76,12 +116,14 @@ describe('graphics quality settings', () => {
     counter.id = 'fpsCounter';
     document.body.append(counter);
     const quality = await freshQualityModule();
+    const store = await currentStore();
+    const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
     quality.setFpsShown(true);
     expect(quality.isFpsShown()).toBe(true);
-    expect(localStorage.getItem('fps.showFps')).toBe('1');
+    expect(store.getSetting('fps.showFps', isBool, false)).toBe(true);
     expect(counter.hidden).toBe(false);
     quality.setFpsShown(false);
-    expect(localStorage.getItem('fps.showFps')).toBe('0');
+    expect(store.getSetting('fps.showFps', isBool, true)).toBe(false);
     expect(counter.hidden).toBe(true);
     counter.remove();
   });
@@ -128,32 +170,6 @@ describe('graphics quality settings', () => {
     quality.setQuality('high');
     expect(texture.anisotropy).toBe(8);
     expect(texture.version).toBe(version + 1);
-  });
-
-  it('renders and updates graphics controls through the persistent menu listener', async () => {
-    const msg = document.createElement('div');
-    msg.id = 'msg';
-    const counter = document.createElement('div');
-    counter.id = 'fpsCounter';
-    document.body.append(msg, counter);
-    const quality = await freshQualityModule();
-    msg.innerHTML = quality.graphicsMenuHtml();
-    expect(msg.querySelector('.qBtn.active')?.getAttribute('data-quality')).toBe('medium');
-    (msg.querySelector('[data-quality="high"]') as HTMLButtonElement).click();
-    expect(quality.getQualityName()).toBe('high');
-    expect(msg.querySelector('.qBtn.active')?.getAttribute('data-quality')).toBe('high');
-    expect(msg.querySelector<HTMLElement>('.qNote')?.hidden).toBe(false);
-    (msg.querySelector('.qToggle') as HTMLButtonElement).click();
-    expect(quality.isFpsShown()).toBe(true);
-    expect(counter.hidden).toBe(false);
-    expect(msg.querySelector('.qToggle')?.textContent).toBe('SHOW FPS: ON');
-    expect(quality.graphicsMenuHtml()).toContain('SHOW FPS: ON');
-    msg.querySelector('.qToggle')?.remove();
-    msg.querySelector('.qNote')?.remove();
-    (msg.querySelector('[data-quality="low"]') as HTMLButtonElement).click();
-    msg.click();
-    msg.remove();
-    counter.remove();
   });
 
   it('continues with in-memory choices when storage is unavailable', async () => {

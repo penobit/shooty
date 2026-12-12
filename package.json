@@ -13,6 +13,7 @@
     "format": "bun fmt"
   },
   "dependencies": {
+    "dexie": "^4.4.7",
     "peerjs": "^1.5.5",
     "three": "0.160.0"
   },
@@ -20,6 +21,7 @@
     "@types/bun": "^1.4.5",
     "@types/three": "0.160",
     "@vitest/coverage-v8": "5.1.2",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",

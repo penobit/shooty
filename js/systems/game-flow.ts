@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { player } from '../entities/player.ts';
-import { game, getEquippedWeapon } from '../state.ts';
+import { applyStoredLoadout, game, getEquippedWeapon } from '../state.ts';
 import { clearCorpses, updateCorpses } from './corpses.ts';
 import { updateImpacts } from './projectiles.ts';
 import { updateGlass } from '../entities/glass.ts';
@@ -13,7 +13,7 @@ import { updateHUD, msgEl, showMenu } from '../ui/hud.ts';
 import { resetArmor, cancelArmorUse } from './armor.ts';
 import { applyMap } from '../world/map.ts';
 import { hideSlideLegs } from '../models/slide-legs.ts';
-import { beginBuyWindow, resetWeaponLoadout } from './weapon-actions.ts';
+import { resetWeaponLoadout } from './weapon-actions.ts';
 import { clearDroppedWeapons, dropSoloDeathWeapon } from './weapon-drops.ts';
 import { resetViewModeForSolo } from './view-mode.ts';
 import { resetMovementState } from './movement-physics.ts';
@@ -86,6 +86,8 @@ export function resetGame(): void {
   setLocalDownedVisual(false);
   resetVitalsEffects();
 
+  // A new run spawns with the loadout currently saved in the menus.
+  applyStoredLoadout();
   resetWeaponLoadout();
 
   clearImpacts();
@@ -94,7 +96,6 @@ export function resetGame(): void {
   game.score = 0;
   game.armor = START_PLATES;
   game.gameOver = false;
-  beginBuyWindow();
   clearCorpses();
   spawnEnemies();
   updateHUD();

@@ -18,7 +18,6 @@ export interface DroppedWeapon {
 export const WEAPON_INTERACT_RANGE = 2.8;
 export const WEAPON_WALKOVER_RADIUS = 0.65;
 export const WEAPON_WALKOVER_HEIGHT = 0.75;
-export const BUY_WINDOW_MS = 25_000;
 
 export function getDualPistolHand(ammo: number): FiringHand {
   return (FIREARM_CATALOG.elites.magazine - ammo) % 2 === 0 ? 'right' : 'left';

@@ -1,22 +1,13 @@
-// The arena chosen in the menus. Persisted so the same map is offered next time.
-import { DEFAULT_MAP, isMapKey, type MapKey } from './definitions.ts';
-
-const MAP_KEY = 'fps.map';
+// The arena chosen in the menus. Persisted (prefs.map in the player store) so the same
+// map is offered next time.
+import { getPrefs, updatePrefs } from '../storage/store.ts';
+import { isMapKey, type MapKey } from './definitions.ts';
 
 export function getSelectedMapKey(): MapKey {
-  try {
-    const v = localStorage.getItem(MAP_KEY);
-    if (isMapKey(v)) return v;
-  } catch {
-    /* storage unavailable */
-  }
-  return DEFAULT_MAP;
+  return getPrefs().map;
 }
 
 export function setSelectedMap(key: MapKey): void {
-  try {
-    localStorage.setItem(MAP_KEY, key);
-  } catch {
-    /* ignore */
-  }
+  if (!isMapKey(key) || getPrefs().map === key) return;
+  updatePrefs({ map: key });
 }

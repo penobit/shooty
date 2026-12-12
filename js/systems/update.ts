@@ -20,7 +20,6 @@ import {
   updateWeaponPickupPrompt,
 } from './weapon-drops.ts';
 import { cancelWeaponInspect } from './weapon-inspect.ts';
-import { buyMenu } from '../ui/buy-menu.ts';
 import { updatePings } from './pings.ts';
 import { hideThirdPersonAvatar, updateThirdPersonAvatar } from './third-person-avatar.ts';
 
@@ -63,7 +62,6 @@ function updateMp(dt: number): void {
 }
 
 export function update(dt: number): void {
-  buyMenu?.update();
   updatePings();
   if (!game.started) return;
   if (game.mode === 'mp') {

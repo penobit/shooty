@@ -5,8 +5,8 @@
 
 import type { MapKey } from '../maps/definitions.ts';
 import type { DroppedWeapon, FirearmLoadout, WeaponSlots } from '../weapons/inventory.ts';
-import type { KitKey } from '../weapons/kits.ts';
-import type { FirearmKey, FiringHand, WeaponKey } from '../weapons/types.ts';
+import type { Loadout } from '../weapons/loadout.ts';
+import type { FiringHand, WeaponKey } from '../weapons/types.ts';
 import type { TraversalKind } from '../systems/traversal.ts';
 
 export type TeamId = 0 | 1; // 0 = RED, 1 = BLUE
@@ -116,6 +116,8 @@ export interface RoomConfig {
   maxPlayers: number; // <= MAX_PLAYERS
   map: MapKey; // arena both teams play on
   camera: CameraMode; // camera rule chosen by the room creator
+  /** public rooms are listed for quick match / server browser; private rooms join by code only. */
+  visibility?: 'public' | 'private';
 }
 
 export interface PlayerInfo {
@@ -126,6 +128,8 @@ export interface PlayerInfo {
   deaths: number;
   alive: boolean;
   downed?: boolean; // bomb mode: knocked down (alive but crawling, can be revived)
+  ready?: boolean; // lobby ready-up state
+  loadout?: Loadout; // pre-match loadout, shown on lobby avatars
 }
 
 // Pose of one player, sent client->host at STATE_HZ and relayed host->others.
@@ -152,13 +156,11 @@ export interface PoseState {
 
 export interface WeaponPose {
   revision: number;
-  kit: KitKey;
+  loadout: Loadout; // validated by the host (isValidLoadout)
   ammo: [number, number];
 }
 
-export type WeaponAction =
-  | { targetId: number | null; automatic: boolean }
-  | { purchase: FirearmKey };
+export type WeaponAction = { targetId: number | null; automatic: boolean };
 
 export interface WeaponChange {
   slots: WeaponSlots;
@@ -176,12 +178,26 @@ export interface LobbyState {
   scores: [number, number]; // team kills (tdm) / rounds won (bomb) / unused (ffa)
   phase: 'lobby' | 'playing' | 'ended';
   round?: RoundState | null; // bomb mode only
+  /** ms left on the auto-start countdown (everyone ready) at broadcast time; null/absent = none. */
+  countdownMs?: number | null;
+}
+
+/** Auto-start countdown once every player in a startable lobby is ready. */
+export const LOBBY_COUNTDOWN_MS = 10_000;
+
+/** ffa: at least 2 players; team modes: at least 2 players with one on each team. */
+export function canStartLobby(l: LobbyState): boolean {
+  if (l.phase !== 'lobby' || l.players.length < 2) return false;
+  if (l.config.mode === 'ffa') return true;
+  return l.players.some((p) => p.team === 0) && l.players.some((p) => p.team === 1);
 }
 
 // client -> host
 export type ClientMsg =
   | { t: 'join'; name: string; team?: TeamId }
   | { t: 'setTeam'; team: TeamId }
+  | { t: 'ready'; ready: boolean }
+  | { t: 'loadout'; loadout: Loadout }
   | { t: 'pose'; s: PoseState; weapons?: WeaponPose }
   | ({ t: 'weaponAction'; revision: number } & WeaponAction)
   | {
@@ -288,6 +304,10 @@ export interface RoomListing {
   map: MapKey;
   camera: CameraMode;
   phase: LobbyState['phase'];
+  /** Which network the room is reachable on (the server registry holds both). Defaults to 'lan'. */
+  net?: NetMode;
+  /** Only public rooms are listed; always 'public' in listRooms() results. */
+  visibility?: 'public' | 'private';
 }
 
 export interface SessionEvents {
@@ -318,7 +338,11 @@ export interface Session {
   readonly lobby: LobbyState; // latest known
   on<K extends keyof SessionEvents>(ev: K, fn: SessionEvents[K]): () => void; // returns unsubscribe
   setTeam(team: TeamId): void;
+  setReady(ready: boolean): void; // lobby ready-up
+  setLoadout(loadout: Loadout): void; // lobby: announce the chosen loadout
   startMatch(): void; // host only
+  /** host only: after the match ended, bring everyone back to the ready-up lobby. */
+  returnToLobby?(): void;
   sendPose(s: PoseState, weapons: WeaponPose): void; // call at STATE_HZ while playing
   sendWeaponAction(revision: number, action: WeaponAction): void;
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;
@@ -333,12 +357,14 @@ export interface Session {
 // Entry points (js/net/session.ts) — all async, throw Error with a user-readable message.
 //   createRoom(mode, playerName, config)  -> Session (caller is host, auto-joined to a team)
 //   joinRoom(mode, playerName, code)      -> Session
-//   listRooms(mode)                       -> RoomListing[]   ('lan': GET /lan/rooms; 'internet': returns [], codes are shared out-of-band)
+//   listRooms(mode)                       -> RoomListing[]   (public rooms: GET /lan/rooms?net=<mode>)
+//   findMatch(...) (js/net/matchmaking.ts) -> quick match: join a listed public room or create one
 // Multiplayer server contract (implemented in server/lan-server.ts; Vite proxies /net and /lan in development):
 //   Both modes use PeerJS signalling at path '/net' on the SAME origin/port as the page
 //   (client: {host: location.hostname, port: Number(location.port)||80/443, path:'/net', secure: location.protocol==='https:', config:{iceServers:[]}}).
 //   Internet room codes only work for players connected to that same server. Without
 //   STUN/TURN, peers must be directly reachable for WebRTC to connect across networks.
-//   GET    /lan/rooms            -> RoomListing[]  (entries expire 8s after last heartbeat)
-//   PUT    /lan/rooms/:code      body RoomListing JSON -> heartbeat/upsert (host calls every 3s)
+//   GET    /lan/rooms[?net=lan|internet] -> RoomListing[]  (default net=lan; entries expire 8s after last heartbeat)
+//   PUT    /lan/rooms/:code      body RoomListing JSON (net + visibility:'public') -> heartbeat/upsert (host calls every 3s)
 //   DELETE /lan/rooms/:code      -> remove
+//   Only PUBLIC rooms are registered (both modes); private rooms are joined by code only.
