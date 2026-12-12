@@ -75,17 +75,21 @@ describe('format helpers', () => {
 });
 
 describe('lobby view', () => {
-  it('shows my team on the lineup (everyone in free for all) with capacity per team', () => {
+  it('puts everyone on the stage, me first, with capacity per team', () => {
     const l = lobby([
       player('a', 1),
       player('tfps-CODE', 0, { ready: true }),
       player('me', 0, { loadout }),
     ]);
     const members = lineupMembers(l, 'me', 'CODE');
-    expect(members.map((m) => m.id)).toEqual(['me', 'tfps-CODE']);
+    expect(members.map((m) => [m.id, m.team])).toEqual([
+      ['me', 0],
+      ['a', 1],
+      ['tfps-CODE', 0],
+    ]);
     expect(members[0]).toMatchObject({ isMe: true, team: 0, loadout, ready: false });
-    expect(members[1]).toMatchObject({ isHost: true, ready: true });
-    expect(members[1]).not.toHaveProperty('loadout');
+    expect(members[2]).toMatchObject({ isHost: true, ready: true });
+    expect(members[2]).not.toHaveProperty('loadout');
     expect(teamCapacity(l)).toBe(4);
     expect(teamCapacity({ ...l, config: { ...l.config, maxPlayers: 5 } })).toBe(3);
 

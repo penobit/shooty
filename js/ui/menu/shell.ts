@@ -1,7 +1,8 @@
 // <menu-shell>: the frame every menu screen lives in (top nav + player card, title block,
 // content stage, optional side column, bottom action bar). Rendered into the #msg overlay,
 // which sits transparently above the live 3D canvas.
-import type { MenuAction, MenuScreen, MenuTab } from './types.ts';
+import { mountMenuStage } from '../lobby/menu-stage.ts';
+import type { MenuAction, MenuLayout, MenuScreen, MenuTab } from './types.ts';
 import './player-card.ts';
 
 export interface MenuShellElement extends HTMLElement {
@@ -65,6 +66,9 @@ function el<K extends keyof HTMLElementTagNameMap>(
 class MenuShell extends HTMLElement implements MenuShellElement {
   private actions: MenuAction[] = [];
   private actionBar: HTMLElement = el('div', 'msActions');
+  private ctaHost: HTMLElement | null = null;
+  private buttons: HTMLButtonElement[] = [];
+  private layout: MenuLayout = 'panel';
   private statusEl: HTMLElement = el('div', 'msStatus');
   private shownAt = 0;
 
@@ -83,6 +87,8 @@ class MenuShell extends HTMLElement implements MenuShellElement {
     if (screen.tab !== null) top.append(this.buildNav(screen.tab));
     top.append(el('span', 'msTopSpacer'), document.createElement('player-card'));
 
+    this.layout = screen.layout ?? 'panel';
+    this.dataset['layout'] = this.layout;
     const titleBlock = el('div', 'msTitleBlock');
     if (screen.kicker) titleBlock.append(el('div', 'msKicker', screen.kicker));
     titleBlock.append(el('h1', 'msTitle', screen.title));
@@ -90,16 +96,24 @@ class MenuShell extends HTMLElement implements MenuShellElement {
 
     const stage = el('div', 'msStage');
     stage.append(...screen.content);
-    const main = el('section', 'msMain');
-    main.append(titleBlock, stage);
-
     const body = el('div', 'msBody');
-    body.append(main);
-    if (screen.side && screen.side.length > 0) {
-      body.classList.add('hasSide');
-      const side = el('aside', 'msSide');
-      side.append(...screen.side);
-      body.append(side);
+    const overStage = this.layout !== 'panel';
+    if (this.layout === 'lobby') {
+      // title top-left, status top-centre, roster top-right (the squad stands in between)
+      body.classList.add('msLobbyBody');
+      const side = el('aside', 'msRoster');
+      side.append(...(screen.side ?? []));
+      body.append(titleBlock, stage, side);
+    } else {
+      const main = el('section', 'msMain');
+      main.append(titleBlock, stage);
+      body.append(main);
+      if (!overStage && screen.side && screen.side.length > 0) {
+        body.classList.add('hasSide');
+        const side = el('aside', 'msSide');
+        side.append(...screen.side);
+        body.append(side);
+      }
     }
 
     const bottom = el('footer', 'msBottom');
@@ -107,7 +121,27 @@ class MenuShell extends HTMLElement implements MenuShellElement {
     this.statusEl.setAttribute('role', 'status');
     this.statusEl.hidden = true;
     this.actionBar = el('div', 'msActions');
-    bottom.append(this.statusEl, this.actionBar);
+    if (overStage) {
+      const left = el('div', 'msBottomLeft');
+      if (screen.bottomLeft && screen.bottomLeft.length > 0) {
+        const card = el('div', 'msCorner');
+        card.append(...screen.bottomLeft);
+        left.append(card);
+      }
+      left.append(this.statusEl, this.actionBar);
+      const dock = el('div', 'msCtaDock');
+      if (screen.ctaInfo && screen.ctaInfo.length > 0) {
+        const info = el('div', 'msCtaInfo');
+        info.append(...screen.ctaInfo);
+        dock.append(info);
+      }
+      this.ctaHost = el('div', 'msCtaHost');
+      dock.append(this.ctaHost);
+      bottom.append(left, dock);
+    } else {
+      this.ctaHost = null;
+      bottom.append(this.statusEl, this.actionBar);
+    }
 
     this.replaceChildren(fx, top, body, bottom);
     this.setActions(screen.actions);
@@ -134,26 +168,29 @@ class MenuShell extends HTMLElement implements MenuShellElement {
 
   setActions(actions: MenuAction[]): void {
     this.actions = actions;
-    this.actionBar.replaceChildren(
-      ...actions.map((action) => {
-        const button = el('button', 'msAction');
-        button.type = 'button';
-        button.dataset['action'] = action.id;
-        if (action.elementId) button.id = action.elementId;
-        if (action.primary) button.classList.add('primary');
-        button.disabled = action.disabled === true;
-        if (action.key) {
-          const kbd = el('kbd', 'msKey', normalizeKey(action.key));
-          button.append(kbd);
-          button.setAttribute('aria-keyshortcuts', normalizeKey(action.key));
-        }
-        button.append(el('span', 'msLabel', action.label));
-        button.addEventListener('click', () => {
-          if (!button.disabled) action.onSelect();
-        });
-        return button;
-      }),
-    );
+    const cta = this.ctaHost ? actions.findIndex((a) => a.primary === true) : -1;
+    this.buttons = actions.map((action, index) => {
+      const button = el('button', 'msAction');
+      button.type = 'button';
+      button.dataset['action'] = action.id;
+      if (action.elementId) button.id = action.elementId;
+      if (action.primary) button.classList.add('primary');
+      if (index === cta) button.classList.add('msCta');
+      button.disabled = action.disabled === true;
+      if (action.key) {
+        const kbd = el('kbd', 'msKey', normalizeKey(action.key));
+        button.append(kbd);
+        button.setAttribute('aria-keyshortcuts', normalizeKey(action.key));
+      }
+      button.append(el('span', 'msLabel', action.label));
+      button.addEventListener('click', () => {
+        if (!button.disabled) action.onSelect();
+      });
+      return button;
+    });
+    const cur = this.buttons[cta];
+    this.ctaHost?.replaceChildren(...(cur ? [cur] : []));
+    this.actionBar.replaceChildren(...this.buttons.filter((_, index) => index !== cta));
   }
 
   setStatus(text: string, kind: 'info' | 'error' = 'info'): void {
@@ -176,7 +213,7 @@ class MenuShell extends HTMLElement implements MenuShellElement {
     if (name === 'ESC' && performance.now() - this.shownAt < ESC_GRACE_MS) return true;
     // Click the button rather than calling onSelect directly, so delegated listeners on #msg
     // (game-flow.ts reacts to #menuBtn / #quitBtn) see keyboard activation too.
-    const button = this.actionBar.querySelectorAll<HTMLButtonElement>('.msAction')[index];
+    const button = this.buttons[index];
     if (button) button.click();
     else action.onSelect();
     return true;
@@ -201,9 +238,31 @@ export function getActiveShell(): MenuShellElement | null {
   return active;
 }
 
+let hostObserver: MutationObserver | null = null;
+let observedHost: HTMLElement | null = null;
+
+function overlayHidden(host: HTMLElement): boolean {
+  return host.hasAttribute('hidden') || host.classList.contains('hidden');
+}
+
+// Whoever hides the overlay (match start, resume ...) wants the game world back, so the stage
+// follows: it goes 'off' the moment #msg is hidden, whichever module hid it.
+function watchOverlay(host: HTMLElement): void {
+  if (observedHost === host) return;
+  hostObserver?.disconnect();
+  observedHost = host;
+  hostObserver = new MutationObserver(() => {
+    if (!overlayHidden(host)) return;
+    const stage = mountMenuStage();
+    if (stage.modeKind !== 'off') stage.setMode({ kind: 'off' });
+  });
+  hostObserver.observe(host, { attributes: true, attributeFilter: ['class', 'hidden'] });
+}
+
 /** Render a screen into the #msg overlay (replacing what is there) and show the overlay. */
 export function showMenuScreen(screen: MenuScreen): MenuShellElement {
   const host = overlayHost();
+  watchOverlay(host);
   const existing = host.firstElementChild;
   const shell =
     existing instanceof MenuShell && host.childElementCount === 1
@@ -213,6 +272,7 @@ export function showMenuScreen(screen: MenuScreen): MenuShellElement {
   shell.render(screen);
   host.classList.remove('hidden');
   host.hidden = false;
+  mountMenuStage().setMode(screen.stage ?? { kind: 'showcase' });
   active = shell;
   return shell;
 }

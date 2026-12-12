@@ -545,6 +545,155 @@ player-card .pcHint {
   border-color: #ff7a1a;
 }
 
+/* ---- over the 3D stage: the operator / squad is the background, so the overlay only darkens
+   the edges and drops the blur ---- */
+body.menu-stage-on #msg:has(> menu-shell) {
+  background:
+    linear-gradient(90deg, rgba(4, 6, 10, 0.55) 0%, transparent 32%),
+    linear-gradient(
+      180deg,
+      rgba(4, 6, 10, 0.6) 0%,
+      transparent 16%,
+      transparent 70%,
+      rgba(4, 6, 10, 0.8) 100%
+    );
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.menu-stage-on #msg menu-shell .msVignette,
+body.menu-stage-on #msg menu-shell .msSweep {
+  display: none;
+}
+/* panel screens (loadout, settings, hub) sit on a glass sheet so the operator behind stays calm */
+body.menu-stage-on #msg menu-shell[data-layout='panel'] .msBody {
+  background: linear-gradient(90deg, rgba(4, 6, 10, 0.78), rgba(4, 6, 10, 0.5));
+}
+
+/* ---- home layout (CoD home): compact column left, big PLAY bottom-right ---- */
+#msg menu-shell[data-layout='home'] .msBody {
+  grid-template-columns: minmax(0, 420px);
+  align-content: start;
+  padding-top: 24px;
+  overflow: hidden;
+}
+#msg menu-shell[data-layout='home'] .msTitle {
+  font-size: clamp(28px, 3.4vw, 44px);
+}
+#msg menu-shell[data-layout='home'] .msStage {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 12px;
+}
+#msg menu-shell[data-layout='home'] .msPanel {
+  flex: none;
+  max-width: none;
+}
+
+/* ---- lobby layout (CoD pre-game lobby): status top-centre, roster right ---- */
+#msg menu-shell[data-layout='lobby'] .msBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(240px, 320px);
+  align-items: start;
+  gap: 24px;
+  padding-top: 24px;
+  overflow: hidden;
+}
+#msg menu-shell[data-layout='lobby'] .msTitle {
+  font-size: clamp(24px, 2.6vw, 36px);
+}
+#msg menu-shell[data-layout='lobby'] .msStage {
+  justify-content: center;
+}
+#msg menu-shell .msRoster {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+/* ---- bottom dock over the stage: thin link bar left, mode card + big button right ---- */
+#msg menu-shell[data-layout='home'] .msBottom,
+#msg menu-shell[data-layout='lobby'] .msBottom {
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  background: none;
+  border-top: 0;
+}
+#msg menu-shell .msBottomLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+#msg menu-shell .msCorner {
+  max-width: 340px;
+}
+#msg menu-shell .msCtaDock {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  flex: 0 0 min(340px, 34vw);
+}
+#msg menu-shell .msCtaInfo {
+  padding: 10px 16px;
+  background: var(--ms-panel);
+  border: 1px solid var(--ms-panel-edge);
+}
+#msg menu-shell .msModeCard {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#msg menu-shell .msModeLabel,
+#msg menu-shell .msModeDetail {
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  color: var(--ms-muted);
+}
+#msg menu-shell .msModeName {
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  color: #fff;
+}
+#msg menu-shell .msCtaHost {
+  display: flex;
+  flex-direction: column;
+}
+#msg menu-shell .msAction.msCta {
+  justify-content: center;
+  min-height: 76px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  clip-path: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5) inset;
+}
+#msg menu-shell .msAction.msCta .msKey {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 10px;
+}
+#msg menu-shell .msAction.msCta {
+  position: relative;
+}
+/* thin link bar: text links separated by hairlines, like the CoD footer */
+#msg menu-shell[data-layout='home'] .msActions,
+#msg menu-shell[data-layout='lobby'] .msActions {
+  gap: 4px 6px;
+}
+#msg menu-shell[data-layout='home'] .msAction:not(.msCta),
+#msg menu-shell[data-layout='lobby'] .msAction:not(.msCta) {
+  min-height: 34px;
+  background: rgba(0, 0, 0, 0.45);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
 /* ---- responsive (down to ~1000px and a little below) ---- */
 @media (max-width: 1200px) {
   #msg menu-shell .msTop,
@@ -565,6 +714,16 @@ player-card .pcHint {
   }
 }
 @media (max-width: 900px) {
+  #msg menu-shell[data-layout='lobby'] .msBody {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 280px);
+  }
+  #msg menu-shell[data-layout='lobby'] .msStage {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  #msg menu-shell .msCtaDock {
+    flex-basis: 260px;
+  }
   #msg menu-shell .msLogoTag,
   player-card .pcHint {
     display: none;

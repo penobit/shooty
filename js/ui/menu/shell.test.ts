@@ -4,6 +4,22 @@ import type { MenuAction, MenuScreen } from './types.ts';
 
 vi.mock('./player-card.ts', () => ({}));
 
+const stage = vi.hoisted(() => ({
+  kind: 'off' as string,
+  setMode: vi.fn(),
+}));
+vi.mock('../lobby/menu-stage.ts', () => ({
+  mountMenuStage: () => ({
+    get modeKind() {
+      return stage.kind;
+    },
+    setMode: (mode: { kind: string }) => {
+      stage.kind = mode.kind;
+      stage.setMode(mode);
+    },
+  }),
+}));
+
 document.body.innerHTML = '<canvas></canvas><div id="msg" class="hidden"></div>';
 const shell = await import('./shell.ts');
 const msg = document.getElementById('msg') as HTMLElement;
@@ -255,5 +271,93 @@ describe('key names', () => {
     expect(shell.eventKeyName(new KeyboardEvent('keydown', { key: ' ', code: 'Space' }))).toBe(
       'SPACE',
     );
+  });
+});
+
+describe('layouts over the 3D stage', () => {
+  const nodes = (...texts: string[]): HTMLElement[] =>
+    texts.map((t) => Object.assign(document.createElement('div'), { textContent: t }));
+  const bar = (): MenuAction[] => [
+    { id: 'link', label: 'LINK', key: 'L', onSelect: vi.fn() },
+    {
+      id: 'go',
+      label: 'PLAY',
+      key: 'ENTER',
+      primary: true,
+      elementId: 'menuBtn',
+      onSelect: vi.fn(),
+    },
+  ];
+
+  beforeEach(() => {
+    stage.kind = 'off';
+    stage.setMode.mockClear();
+  });
+
+  it('shows the showcase stage by default and the screen stage when given', () => {
+    shell.showMenuScreen(screen());
+    expect(stage.setMode).toHaveBeenLastCalledWith({ kind: 'showcase' });
+    shell.showMenuScreen(screen({ stage: { kind: 'off' } }));
+    expect(stage.setMode).toHaveBeenLastCalledWith({ kind: 'off' });
+  });
+
+  it('turns the stage off when the overlay is hidden by anyone', async () => {
+    shell.showMenuScreen(screen());
+    expect(stage.kind).toBe('showcase');
+    msg.classList.add('hidden');
+    await Promise.resolve();
+    expect(stage.kind).toBe('off');
+  });
+
+  it('home: compact column, mode card, and the primary action as the big button', () => {
+    shell.showMenuScreen(
+      screen({ layout: 'home', content: nodes('MAP'), ctaInfo: nodes('MODE'), actions: bar() }),
+    );
+    const el = msg.querySelector('menu-shell') as HTMLElement;
+    expect(el.dataset['layout']).toBe('home');
+    expect(el.querySelector('.msMain .msStage')?.textContent).toBe('MAP');
+    expect(el.querySelector('.msCtaInfo')?.textContent).toBe('MODE');
+    const cta = el.querySelector('.msCtaHost .msCta') as HTMLButtonElement;
+    expect(cta.id).toBe('menuBtn');
+    expect(cta.textContent).toContain('PLAY');
+    expect(el.querySelectorAll('#menuBtn')).toHaveLength(1);
+    expect([...el.querySelectorAll('.msActions .msAction')].map((b) => b.textContent)).toEqual([
+      'LLINK',
+    ]);
+  });
+
+  it('home: ENTER still runs the big button and keys of the link bar keep working', () => {
+    const actions = bar();
+    shell.showMenuScreen(screen({ layout: 'home', actions }));
+    press('Enter', 'Enter');
+    press('l', 'KeyL');
+    expect(actions[1]?.onSelect).toHaveBeenCalledTimes(1);
+    expect(actions[0]?.onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('lobby: status top-centre, roster right, match card bottom-left; setActions re-docks the button', () => {
+    const view = shell.showMenuScreen(
+      screen({
+        layout: 'lobby',
+        content: nodes('STATUS'),
+        side: nodes('ROSTER'),
+        bottomLeft: nodes('CARD'),
+        actions: [{ id: 'leave', label: 'LEAVE', key: 'ESC', onSelect: vi.fn() }],
+      }),
+    );
+    const el = msg.querySelector('menu-shell') as HTMLElement;
+    expect(el.querySelector('.msLobbyBody .msStage')?.textContent).toBe('STATUS');
+    expect(el.querySelector('.msRoster')?.textContent).toBe('ROSTER');
+    expect(el.querySelector('.msCorner')?.textContent).toBe('CARD');
+    expect(el.querySelector('.msCtaHost')?.children).toHaveLength(0);
+    view.setActions(bar());
+    expect(el.querySelector('.msCtaHost .msCta')?.textContent).toContain('PLAY');
+  });
+
+  it('panel layout keeps the primary action in the bar', () => {
+    shell.showMenuScreen(screen({ actions: bar() }));
+    const el = msg.querySelector('menu-shell') as HTMLElement;
+    expect(el.querySelector('.msCtaHost')).toBeNull();
+    expect(el.querySelectorAll('.msActions .msAction')).toHaveLength(2);
   });
 });

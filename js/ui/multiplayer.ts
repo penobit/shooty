@@ -4,7 +4,7 @@ import { registerTabHandler, showMenuScreen, type MenuShellElement } from './men
 import type { MenuAction, MenuScreen } from './menu/types.ts';
 import { buildLoadoutSummary, openLoadoutDialog } from './menu/loadout-panel.ts';
 import { openSettingsDialog } from './menu/settings-panel.ts';
-import { createLobbyLineup, type LobbyLineupElement } from './lobby/lineup.ts';
+import { mountMenuStage, type MenuStageMode } from './lobby/menu-stage.ts';
 import { buildMapPicker } from './map-picker.ts';
 import {
   BOMB_ROUNDS,
@@ -122,9 +122,9 @@ let screenActions: () => MenuAction[] = () => [];
 let screenRoot: HTMLElement | null = null;
 
 // lobby widgets, built once per lobby and updated in place on every roster change
-let lineup: LobbyLineupElement | null = null;
 let lobbyStatus: LobbyStatusElement | null = null;
 let lobbySide: HTMLElement | null = null;
+let lobbyCard: HTMLElement | null = null;
 
 // ---------- helpers ----------
 function button(label: string, cls: string, onClick: () => void): HTMLButtonElement {
@@ -482,10 +482,28 @@ function startQuickMatch(): void {
   present(
     {
       tab: null,
+      layout: 'lobby',
+      stage: {
+        kind: 'lobby',
+        members: [
+          {
+            id: 'me',
+            name: playerName(),
+            team: null,
+            isHost: false,
+            isMe: true,
+            ready: false,
+            loadout: { ...getLoadout() },
+          },
+        ],
+        maxSlots: 4,
+        searching: true,
+      },
       kicker: netLabel(net) + ' · QUICK MATCH',
       title: 'SEARCHING FOR MATCH',
       subtitle: GAME_MODE_NAMES[prefs.gameMode],
-      content: [panel],
+      content: [],
+      side: [panel],
     },
     () => [
       { id: 'cancel', label: 'CANCEL', key: 'ESC', primary: true, onSelect: cancelQuickMatch },
@@ -535,7 +553,7 @@ function renderCreate(): void {
   busy = false;
   const net = netMode();
   let gameMode = getPrefs().gameMode;
-  let visibility: 'public' | 'private' = 'private';
+  let visibility: 'public' | 'private' = net === 'lan' ? 'public' : 'private';
 
   const roomIn = input('text', playerName() + "'s room", 24);
   const scoreIn = numInput(defaultScoreFor(gameMode), 5, 200);
@@ -808,18 +826,28 @@ function lobbyActions(): MenuAction[] {
   return actions;
 }
 
+/** The 3D stage for the lobby: every joined player, grouped by team in team modes. */
+function lobbyStage(s: Session): MenuStageMode {
+  return {
+    kind: 'lobby',
+    members: lineupMembers(s.lobby, s.myId, s.code),
+    maxSlots: teamCapacity(s.lobby),
+  };
+}
+
 function renderLobby(): void {
   const s = session;
   if (!s) return;
   const l = s.lobby;
   const m = modeOf(l.config);
-  lineup = createLobbyLineup();
-  lineup.classList.add('mm-lineup');
   lobbyStatus = createLobbyStatus();
   lobbySide = el('div', 'mm-lobbySide');
+  lobbyCard = el('div', 'mm-lobbyCard');
   present(
     {
       tab: null,
+      layout: 'lobby',
+      stage: lobbyStage(s),
       kicker:
         netLabel(s.mode) +
         ' · ' +
@@ -828,8 +856,9 @@ function renderLobby(): void {
         (MAPS[l.config.map]?.name ?? l.config.map),
       title: l.config.name,
       subtitle: goalText(m, l.config.maxScore),
-      content: [lobbyStatus, lineup],
+      content: [lobbyStatus],
       side: [lobbySide],
+      bottomLeft: [lobbyCard],
     },
     lobbyActions,
   );
@@ -838,13 +867,13 @@ function renderLobby(): void {
 
 function updateLobby(): void {
   const s = session;
-  if (!s || screen !== 'lobby' || !lineup || !lobbyStatus || !lobbySide) return;
+  if (!s || screen !== 'lobby' || !lobbyStatus || !lobbySide || !lobbyCard) return;
   const l = s.lobby;
-  lineup.setMembers(lineupMembers(l, s.myId, s.code), teamCapacity(l));
+  mountMenuStage().setMode(lobbyStage(s));
   lobbyStatus.update(l);
-  lobbySide.replaceChildren(
+  lobbySide.replaceChildren(buildRoster(l, s.myId, s.code));
+  lobbyCard.replaceChildren(
     buildMatchCard({ lobby: l, code: s.code, net: s.mode, onCopy: copyInvite }),
-    buildRoster(l, s.myId, s.code),
   );
   refreshActions();
 }
@@ -862,7 +891,7 @@ function backToLobby(): void {
 }
 
 function clearLobbyWidgets(): void {
-  lineup = null;
+  lobbyCard = null;
   lobbyStatus = null;
   lobbySide = null;
 }
@@ -925,6 +954,7 @@ function renderPause(): void {
       title: 'PAUSED',
       subtitle: 'Match still running',
       content,
+      stage: { kind: 'off' },
     },
     () => [
       {

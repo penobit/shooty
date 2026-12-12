@@ -166,6 +166,23 @@ function menuPanel(label: string, ...nodes: Node[]): HTMLElement {
   return panel;
 }
 
+// The card above the big PLAY button: what will be played ("GAME MODES · SOLO SURVIVAL").
+function modeCard(label: string, name: string, detail: string): HTMLElement {
+  const card = document.createElement('section');
+  card.className = 'msModeCard';
+  const heading = document.createElement('span');
+  heading.className = 'msModeLabel';
+  heading.textContent = label;
+  const title = document.createElement('strong');
+  title.className = 'msModeName';
+  title.textContent = name;
+  const sub = document.createElement('span');
+  sub.className = 'msModeDetail';
+  sub.textContent = detail;
+  card.append(heading, title, sub);
+  return card;
+}
+
 function statBlock(label: string, value: string): HTMLElement {
   const block = document.createElement('div');
   block.className = 'msStat';
@@ -223,11 +240,13 @@ export function showMenu(): void {
       kicker: '// SOLO OPERATION',
       title: 'SURVIVE THE WAVES',
       subtitle: 'Hold the line against endless enemy waves.',
+      layout: 'home',
       content: [menuPanel('MAP', buildMapPicker()), menuPanel('LOADOUT', buildLoadoutSummary())],
+      ctaInfo: [modeCard('GAME MODE', 'SOLO SURVIVAL', 'Endless waves')],
       actions: [
         {
           id: 'start',
-          label: 'START GAME',
+          label: 'PLAY',
           key: 'ENTER',
           primary: true,
           elementId: 'menuBtn',
@@ -246,6 +265,7 @@ export function showMenu(): void {
       title: 'PAUSED',
       subtitle: solo ? 'Score: ' + game.score : 'Match in progress',
       content: [],
+      stage: { kind: 'off' },
       actions: [
         {
           id: 'resume',

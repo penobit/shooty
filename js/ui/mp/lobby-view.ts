@@ -23,19 +23,20 @@ export function hostIdOf(code: string): string {
   return ROOM_PREFIX + code;
 }
 
-/** Lineup slots: one team's share in team modes, everyone in free for all. */
+/** Stage seats: per team in team modes, everyone in free for all. */
 export function teamCapacity(l: LobbyState): number {
   const max = Math.max(1, l.config.maxPlayers);
   return modeOf(l.config) === 'ffa' ? max : Math.ceil(max / 2);
 }
 
-/** Players shown on the 3D lineup: my team (everyone in free for all), me first. */
+/**
+ * Everyone in the lobby for the 3D stage, me first. Team modes carry each player's team so the
+ * stage groups them per team; free for all carries `null` (one squad).
+ */
 export function lineupMembers(l: LobbyState, myId: string, code: string): LineupMember[] {
   const ffa = modeOf(l.config) === 'ffa';
-  const me = l.players.find((p) => p.id === myId);
   const hostId = hostIdOf(code);
-  const shown = ffa || !me ? l.players : l.players.filter((p) => p.team === me.team);
-  return [...shown]
+  return [...l.players]
     .sort((a, b) => Number(b.id === myId) - Number(a.id === myId))
     .map((p) => {
       const m: LineupMember = {

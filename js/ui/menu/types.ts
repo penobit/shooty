@@ -15,37 +15,16 @@ export interface MenuAction {
 
 import type { MenuStageMode } from '../lobby/menu-stage.ts';
 
-/** A feature tile in the home layout's left column (CoD "GEAR UP / LOADOUTS" style cards). */
-export interface MenuTile {
-  id: string;
-  title: string;
-  subtitle?: string;
-  /** Small corner flag, e.g. 'NEW', 'LAN'. */
-  badge?: string;
-  /** Optional icon / thumbnail node (SVG, weapon icon ...). */
-  icon?: Node;
-  key?: string;
-  disabled?: boolean;
-  onSelect: () => void;
-}
-
-/** The big call-to-action card (CoD yellow "PLAY · FIND A MATCH"). */
-export interface MenuCta {
-  id: string;
-  label: string;
-  sublabel?: string;
-  key?: string;
-  disabled?: boolean;
-  elementId?: string;
-  onSelect: () => void;
-}
-
 /**
  * Layout of a screen over the 3D stage:
- * - 'home'  : CoD home (ref images 1-2): operator centre, tiles left column, mode card + big CTA bottom-right.
- * - 'lobby' : CoD pre-game lobby (ref image 3): squad on stage, roster top-left, status top-centre,
- *             mode/map card bottom-left.
+ * - 'home'  : CoD home: the operator stands in the centre; `content` is a compact column on the
+ *             left, `ctaInfo` and the primary action (big PLAY button) sit bottom-right.
+ * - 'lobby' : CoD pre-game lobby: everyone on stage; `content` is the status block top-centre,
+ *             `side` the roster on the right, `bottomLeft` an info card, `ctaInfo` and the
+ *             primary action bottom-right.
  * - 'panel' : a translucent full-width panel for dense content (loadout editor, settings, browser).
+ * In 'home' and 'lobby' the first primary action becomes the big button and the other actions
+ * form a thin link bar along the bottom.
  */
 export type MenuLayout = 'home' | 'lobby' | 'panel';
 
@@ -67,16 +46,8 @@ export interface MenuScreen {
   layout?: MenuLayout;
   /** 3D backdrop. Default { kind: 'showcase' }. */
   stage?: MenuStageMode;
-  /** home: left column tiles. */
-  tiles?: MenuTile[];
-  /** home: big call-to-action card bottom-right. */
-  cta?: MenuCta;
-  /** home: card above the CTA (e.g. "GAME MODES · SELECT GAME MODE"). */
+  /** home / lobby: card above the big button (e.g. the selected mode and map). */
   ctaInfo?: Node[];
-  /** lobby: top-left roster panel ("3 / 8 WAITING IN LOBBY" + player rows). */
-  topLeft?: Node[];
-  /** lobby: top-centre status ("MATCH BEGINNING IN: 5"). */
-  topCenter?: Node[];
-  /** lobby: bottom-left mode/map card. */
+  /** lobby: card in the bottom-left corner (match details). */
   bottomLeft?: Node[];
 }

@@ -97,7 +97,7 @@ it('updates HUD values, crosshair, and temporary feedback', () => {
 
 it('renders solo menus and tracks directional damage', () => {
   hud.showMenu();
-  expect(hud.msgEl.textContent).toContain('START GAME');
+  expect(hud.msgEl.textContent).toContain('PLAY');
   hud.showDamageDirection(new THREE.Vector3(1, 0, 0));
   hud.showDamageDirection(new THREE.Vector3(1.5, 0, 0));
   expect(document.querySelectorAll('.dmgArc')).toHaveLength(1);
@@ -176,8 +176,12 @@ it('shows unarmed and infinite-reserve formatting', () => {
 });
 
 const shell = (): HTMLElement => hud.msgEl.querySelector('menu-shell') as HTMLElement;
-const actionLabels = (): string[] =>
-  [...shell().querySelectorAll('.msAction .msLabel')].map((l) => l.textContent ?? '');
+// The big PLAY / RESUME button (.msCta) lives in the bottom-right dock; list it first.
+const actionLabels = (): string[] => {
+  const labels = (sel: string): string[] =>
+    [...shell().querySelectorAll(sel)].map((l) => l.textContent ?? '');
+  return [...labels('.msCta .msLabel'), ...labels('.msAction:not(.msCta) .msLabel')];
+};
 const action = (id: string): HTMLButtonElement =>
   shell().querySelector(`[data-action="${id}"]`) as HTMLButtonElement;
 
@@ -192,7 +196,7 @@ it('renders the solo start screen on the play tab with map, loadout and bottom a
   expect(shell().querySelector('.msTab.active')?.getAttribute('data-tab')).toBe('play');
   expect(shell().querySelector('.msStage #mapPicker')).not.toBeNull();
   expect(shell().querySelector('.msStage #loadoutSummary')).not.toBeNull();
-  expect(actionLabels()).toEqual(['START GAME', 'LOADOUT', 'SETTINGS']);
+  expect(actionLabels()).toEqual(['PLAY', 'LOADOUT', 'SETTINGS']);
   const start = action('start');
   expect(start.id).toBe('menuBtn');
   expect(start.classList.contains('primary')).toBe(true);
@@ -208,10 +212,10 @@ it('opens the loadout and settings tabs and returns with BACK', () => {
   expect(shell().querySelector('#settingsPanel')).not.toBeNull();
   expect(shell().querySelector('.msTab.active')?.getAttribute('data-tab')).toBe('settings');
   shell().querySelector<HTMLElement>('.msTab[data-tab="play"]')?.click();
-  expect(actionLabels()[0]).toBe('START GAME');
+  expect(actionLabels()[0]).toBe('PLAY');
   action('settings').click();
   action('back').click();
-  expect(actionLabels()[0]).toBe('START GAME');
+  expect(actionLabels()[0]).toBe('PLAY');
 });
 
 it('renders the game-over and paused menus without the nav', () => {
@@ -255,7 +259,7 @@ it('lets a registered menu override take over and adds extra bottom-bar actions'
 
   hud.registerMenuHooks(() => false, extraActions);
   hud.showMenu();
-  expect(actionLabels()).toEqual(['START GAME', 'EXTRA', 'LOADOUT', 'SETTINGS']);
+  expect(actionLabels()).toEqual(['PLAY', 'EXTRA', 'LOADOUT', 'SETTINGS']);
   action('mp-x').click();
   expect(extra).toHaveBeenCalledOnce();
 

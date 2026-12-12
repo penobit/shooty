@@ -7,6 +7,7 @@ import { Emitter } from '../net/emitter.ts';
 import type { LobbyState, RoomConfig, Session, SessionEvents } from '../net/protocol.ts';
 import type { MenuAction, MenuScreen, MenuTab } from './menu/types.ts';
 import type { LineupMember } from './lobby/lineup.ts';
+import type { MenuStageMode } from './lobby/menu-stage.ts';
 import type { RoundHudElement } from './round-hud.ts';
 import {
   leaveMultiplayer,
@@ -84,7 +85,10 @@ vi.mock('./menu/shell.ts', () => {
       side.append(...(screen.side ?? []));
       const bar = document.createElement('div');
       bar.className = 'bar';
-      msg.replaceChildren(title, sub, content, side, bar);
+      const corner = document.createElement('div');
+      corner.className = 'corner';
+      corner.append(...(screen.bottomLeft ?? []));
+      msg.replaceChildren(title, sub, content, side, corner, bar);
       msg.classList.remove('hidden');
       renderBar(msg);
       return Object.assign(document.createElement('div'), {
@@ -109,17 +113,14 @@ vi.mock('./menu/loadout-panel.ts', () => ({
   },
 }));
 vi.mock('./menu/settings-panel.ts', () => ({ openSettingsDialog: vi.fn() }));
-vi.mock('./lobby/lineup.ts', () => ({
-  createLobbyLineup: () => {
-    const e = Object.assign(document.createElement('div'), {
-      setMembers: (m: readonly LineupMember[], max: number) => {
-        lineupState.members = m;
-        lineupState.maxSlots = max;
-      },
-    });
-    e.className = 'lineup';
-    return e;
-  },
+vi.mock('./lobby/menu-stage.ts', () => ({
+  mountMenuStage: () => ({
+    setMode: (mode: MenuStageMode) => {
+      if (mode.kind !== 'lobby') return;
+      lineupState.members = mode.members;
+      lineupState.maxSlots = mode.maxSlots;
+    },
+  }),
 }));
 vi.mock('../storage/store.ts', () => ({
   getProfile: () => store.profile,
@@ -566,7 +567,7 @@ it('reports quick match failures and enters the lobby on success', async () => {
   expect(session.setLoadout).toHaveBeenCalledWith(store.loadout);
 });
 
-it('runs a host team lobby: lineup, roster, ready, team switch, copy and start gating', async () => {
+it('runs a host team lobby: stage, roster, ready, team switch, copy and start gating', async () => {
   vi.useFakeTimers();
   const { session, events } = makeSession({
     lobby: {
@@ -642,14 +643,18 @@ it('runs a host team lobby: lineup, roster, ready, team switch, copy and start g
   expect(shellState.status.text).toBe('ROOM CODE WXYZ');
   vi.unstubAllGlobals();
 
-  // players join; the lineup only shows my team, the roster both
+  // players join; the stage and the roster show everyone (the stage groups them by team)
   session.lobby.players = [
     { ...session.lobby.players[0]!, ready: true },
     { id: 'red-2', name: '<b>Mate</b>', team: 0, kills: 0, deaths: 0, alive: true },
     { id: 'blue-1', name: 'Blue', team: 1, kills: 0, deaths: 0, alive: true, ready: true },
   ];
   events.emit('lobby', session.lobby);
-  expect(lineupState.members.map((m) => m.id)).toEqual(['tfps-WXYZ', 'red-2']);
+  expect(lineupState.members.map((m) => [m.id, m.team])).toEqual([
+    ['tfps-WXYZ', 0],
+    ['red-2', 0],
+    ['blue-1', 1],
+  ]);
   expect(menu.querySelectorAll('.mm-rosterTeam')).toHaveLength(2);
   expect(menu.querySelector('.mm-roster b')).toBeNull();
   expect(menu.querySelectorAll('.mm-rosterRow.ready')).toHaveLength(2);
