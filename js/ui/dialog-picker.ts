@@ -29,29 +29,42 @@ class ChoicePickerElement<K extends string = string> extends HTMLElement {
     const dialog = document.createElement('dialog');
     dialog.className = 'choiceDialog';
     dialog.setAttribute('aria-label', config.label);
+    const header = document.createElement('header');
+    header.className = 'choiceDialogHeader';
+    const kicker = document.createElement('span');
+    kicker.className = 'choiceDialogKicker';
+    kicker.textContent = 'MISSION CONFIGURATION';
     const heading = document.createElement('h2');
     heading.className = 'choiceDialogTitle';
     heading.textContent = config.label;
+    header.append(kicker, heading);
     const options = document.createElement('div');
     options.className = 'choiceOptions';
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'choiceDialogClose';
-    close.textContent = 'CLOSE';
+    close.textContent = 'BACK';
     close.addEventListener('click', () => dialog.close());
 
     const optionButtons = new Map<K, HTMLButtonElement>();
-    for (const item of config.options) {
+    for (const [index, item] of config.options.entries()) {
       const option = document.createElement('button');
       option.type = 'button';
       option.className = 'choiceOption';
+      const number = document.createElement('span');
+      number.className = 'choiceOptionNumber';
+      number.setAttribute('aria-hidden', 'true');
+      number.textContent = String(index + 1).padStart(2, '0');
       const name = document.createElement('span');
       name.className = 'choiceName';
       name.textContent = item.name;
       const description = document.createElement('span');
       description.className = 'choiceDescription';
       description.textContent = item.description;
-      option.append(name, description);
+      const details = document.createElement('span');
+      details.className = 'choiceOptionDetails';
+      details.append(name, description);
+      option.append(number, details);
       option.addEventListener('click', () => {
         config.onSelect(item.key);
         renderSelection();
@@ -60,8 +73,14 @@ class ChoicePickerElement<K extends string = string> extends HTMLElement {
       optionButtons.set(item.key, option);
       options.append(option);
     }
-    dialog.append(heading, options, close);
-    button.addEventListener('click', () => dialog.showModal());
+    const footer = document.createElement('footer');
+    footer.className = 'choiceDialogFooter';
+    footer.append(close);
+    dialog.append(header, options, footer);
+    button.addEventListener('click', () => {
+      renderSelection();
+      dialog.showModal();
+    });
     dialog.addEventListener('click', (event) => {
       if (event.target === dialog) dialog.close();
     });
@@ -73,6 +92,9 @@ class ChoicePickerElement<K extends string = string> extends HTMLElement {
       const item = config.options.find((option) => option.key === selected) ?? config.options[0];
       if (!item) return;
       button.replaceChildren();
+      const label = document.createElement('span');
+      label.className = 'choiceCurrentLabel';
+      label.textContent = config.label;
       const name = document.createElement('span');
       name.className = 'choiceName';
       name.textContent = item.name;
@@ -81,8 +103,8 @@ class ChoicePickerElement<K extends string = string> extends HTMLElement {
       description.textContent = item.description;
       const prompt = document.createElement('span');
       prompt.className = 'choicePrompt';
-      prompt.textContent = 'CLICK TO CHANGE';
-      button.append(name, description, prompt);
+      prompt.textContent = 'CHANGE  ↗';
+      button.append(label, name, description, prompt);
       button.setAttribute('aria-label', `Current selection: ${item.name}. ${config.label}`);
       for (const [key, option] of optionButtons) {
         option.classList.toggle('selected', key === selected);

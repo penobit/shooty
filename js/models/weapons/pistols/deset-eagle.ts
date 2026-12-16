@@ -83,6 +83,7 @@ export function buildPistol(viewmodel = true): THREE.Group {
 
   // ---- grip, magwell flare, magazine ----
   const grip = rbox(0.078, 0.18, 0.118, M.grip, 0.03);
+  grip.name = 'pistolGrip';
   grip.position.set(0, -0.13, -0.02);
   grip.rotation.x = gripRot;
   g.add(grip);
@@ -93,7 +94,8 @@ export function buildPistol(viewmodel = true): THREE.Group {
 
   const magOpts = { w: 0.062, h: 0.19, d: 0.082, r: 0.018, mat: M.mag, baseMat: M.polymer };
   const mag = buildMag(magOpts);
-  mag.position.set(0, -0.23, -0.02);
+  // Seat the base plate flush with the bottom of the grip, rather than below it.
+  mag.position.set(0, -0.12, -0.02);
   mag.rotation.x = gripRot;
   g.add(mag);
   const newMag = buildMag(magOpts);

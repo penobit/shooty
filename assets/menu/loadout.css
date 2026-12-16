@@ -354,6 +354,9 @@ loadout-weapon-preview::after {
 
 /* ---- dialog ---- */
 .loadoutDialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   width: min(1180px, 94vw);
   height: min(760px, 90vh);
   max-width: none;

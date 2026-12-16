@@ -6,6 +6,7 @@ import { WEAPONS } from '../../weapons/definitions.ts';
 import type { FiringHand } from '../../weapons/types.ts';
 import { buildAug } from './assault/aug.ts';
 import { buildAR } from './assault/m4a1.ts';
+import { buildAK47 } from './assault/ak47.ts';
 import { buildPistol } from './pistols/deset-eagle.ts';
 import { buildMP5 } from './smg/mp5.ts';
 import { buildSniper, buildSniperScope } from './snipe/awp.ts';
@@ -14,6 +15,7 @@ import { getWeaponMaterials } from './weapon-materials.ts';
 
 const existingModels = {
   ar: buildAR,
+  ak47: buildAK47,
   aug: buildAug,
   pistol: buildPistol,
   mp5: buildMP5,
@@ -38,7 +40,6 @@ const shapes: Record<NewFirearm, [number, number, number, 'black' | 'olive' | 'w
     p90: [0.62, 0.74, 0.25, 'olive'],
     galil: [0.66, 1.1, 0.4, 'black'],
     famas: [0.68, 0.98, 0.38, 'black'],
-    ak47: [0.55, 1.11, 0.42, 'wood'],
     sg552: [0.56, 1.04, 0.38, 'olive'],
     scout: [0.63, 1.5, 0.43, 'olive'],
     sg550: [0.68, 1.39, 0.43, 'olive'],
@@ -101,6 +102,13 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
     ),
   );
   model.add(receiver);
+
+  if (pistol) {
+    // The fixed frame connects the grip and lower rail to the moving slide.
+    const frame = at(rbox(width * 0.9, 0.065, 0.16, furniture, 0.012), 0, -0.023, -0.045);
+    frame.name = 'pistolFrame';
+    model.add(frame);
+  }
 
   const grip = at(rbox(0.067, 0.145, 0.102, furniture, 0.021), 0, -0.112, 0.025);
   grip.rotation.x = -0.24;
@@ -195,7 +203,7 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
     key === 'p90' ? 0.111 : -0.143,
     pistol ? 0.025 : bullpup ? 0.22 : -0.2,
   );
-  magazine.rotation.x = key === 'ak47' ? -0.29 : key === 'galil' ? -0.2 : 0;
+  magazine.rotation.x = key === 'galil' ? -0.2 : 0;
   if (!shotgun) model.add(magazine);
 
   let pair: { right: THREE.Group; left: THREE.Group } | undefined;

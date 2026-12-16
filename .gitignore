@@ -30,3 +30,6 @@ coverage/coverage-summary.json
 
 # Playwright MCP artifacts
 .playwright-mcp/
+
+# Graphify generated output
+graphify-out/

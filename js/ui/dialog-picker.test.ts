@@ -62,6 +62,24 @@ it('closes through the close button and the dialog backdrop', () => {
   picker.remove();
 });
 
+it('refreshes the current selection when reopened after an external change', () => {
+  let selected = 'a';
+  const picker = buildDialogPicker({
+    label: 'Choose',
+    getSelected: () => selected,
+    onSelect: () => undefined,
+    options: [
+      { key: 'a', name: 'Alpha', description: 'First' },
+      { key: 'b', name: 'Beta', description: 'Second' },
+    ],
+  });
+  document.body.append(picker);
+  selected = 'b';
+  picker.querySelector<HTMLButtonElement>('.dialogPickerCurrent')?.click();
+  expect(picker.querySelector('.dialogPickerCurrent')?.textContent).toContain('Beta');
+  expect(picker.querySelectorAll('.choiceOption')[1]?.getAttribute('aria-current')).toBe('true');
+});
+
 it('renders nothing when the configured options list is empty', () => {
   const picker = buildDialogPicker({
     label: 'Empty',
