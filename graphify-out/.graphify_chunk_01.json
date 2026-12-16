@@ -1,0 +1,360 @@
+{
+  "nodes": [
+    {
+      "id": "readme_shooty",
+      "label": "Shooty",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/README.md",
+      "source_location": "L1-L15"
+    },
+    {
+      "id": "readme_solo_arena_combat",
+      "label": "Solo arena combat",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/README.md",
+      "source_location": "L7"
+    },
+    {
+      "id": "readme_arenas",
+      "label": "Five arenas",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/README.md",
+      "source_location": "L9"
+    },
+    {
+      "id": "readme_camera_modes",
+      "label": "First- and third-person cameras",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/README.md",
+      "source_location": "L13"
+    },
+    {
+      "id": "readme_multiplayer",
+      "label": "Shooty multiplayer",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/README.md",
+      "source_location": "L70-L74"
+    },
+    {
+      "id": "multiplayer_multiplayer_networking",
+      "label": "Multiplayer networking",
+      "file_type": "document",
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L1-L10"
+    },
+    {
+      "id": "multiplayer_peerjs_signalling",
+      "label": "PeerJS signalling",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L3-L6"
+    },
+    {
+      "id": "multiplayer_webrtc_star_topology",
+      "label": "Host-hub WebRTC star topology",
+      "file_type": "rationale",
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L5-L10",
+      "rationale": "Direct WebRTC channels require a reachable path between players and host; no STUN or TURN service is configured."
+    },
+    {
+      "id": "multiplayer_room_directory",
+      "label": "In-memory public room directory",
+      "file_type": "rationale",
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L12-L20",
+      "rationale": "Browsers cannot scan the network, so public room discovery goes through the server; entries expire after eight seconds without a heartbeat."
+    },
+    {
+      "id": "multiplayer_private_rooms",
+      "label": "Private rooms",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L14"
+    },
+    {
+      "id": "multiplayer_quick_match",
+      "label": "Quick match",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L21-L22"
+    },
+    {
+      "id": "multiplayer_lobby_loadouts",
+      "label": "Lobby loadouts and spawn inventory",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L24-L28"
+    },
+    {
+      "id": "multiplayer_lobby_ready_up",
+      "label": "Lobby ready-up and countdown",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L29-L31"
+    },
+    {
+      "id": "agents_strict_typescript",
+      "label": "Strict TypeScript",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/AGENTS.md",
+      "source_location": "L3-L6"
+    },
+    {
+      "id": "agents_web_components",
+      "label": "Web Components UI",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/AGENTS.md",
+      "source_location": "L6"
+    },
+    {
+      "id": "agents_vitest_tests",
+      "label": "Vitest tests for new behavior and bug fixes",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/AGENTS.md",
+      "source_location": "L13-L16"
+    },
+    {
+      "id": "assets_readme_static_assets",
+      "label": "Static game assets",
+      "file_type": "document",
+      "source_file": "/var/www/shooty/assets/README.md",
+      "source_location": "L1-L9"
+    },
+    {
+      "id": "assets_readme_procedural_models",
+      "label": "Procedural character and weapon models",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/assets/README.md",
+      "source_location": "L5-L6"
+    },
+    {
+      "id": "assets_readme_generated_textures",
+      "label": "Runtime-generated textures",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/assets/README.md",
+      "source_location": "L7"
+    },
+    {
+      "id": "assets_readme_synthesized_audio",
+      "label": "Synthesized audio",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/assets/README.md",
+      "source_location": "L8"
+    },
+    {
+      "id": "assets_audio_readme_audio_files",
+      "label": "Audio files",
+      "file_type": "document",
+      "source_file": "/var/www/shooty/assets/audio/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "assets_models_characters_readme_character_models",
+      "label": "Character models",
+      "file_type": "document",
+      "source_file": "/var/www/shooty/assets/models/characters/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "assets_models_weapons_readme_weapon_models",
+      "label": "Weapon models",
+      "file_type": "document",
+      "source_file": "/var/www/shooty/assets/models/weapons/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "assets_textures_readme_texture_files",
+      "label": "Texture files",
+      "file_type": "document",
+      "source_file": "/var/www/shooty/assets/textures/README.md",
+      "source_location": "L1"
+    },
+    {
+      "id": "index_game_shell",
+      "label": "Shooty HTML game shell",
+      "file_type": "code",
+      "source_file": "/var/www/shooty/index.html",
+      "source_location": "L1-L15"
+    },
+    {
+      "id": "index_game_components",
+      "label": "Game HUD, scope, menu and FPS counter",
+      "file_type": "concept",
+      "source_file": "/var/www/shooty/index.html",
+      "source_location": "L9-L12"
+    }
+  ],
+  "edges": [
+    {
+      "source": "readme_shooty",
+      "target": "readme_solo_arena_combat",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/README.md",
+      "source_location": "L3-L7",
+      "weight": 1.0
+    },
+    {
+      "source": "readme_shooty",
+      "target": "readme_arenas",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/README.md",
+      "source_location": "L9",
+      "weight": 1.0
+    },
+    {
+      "source": "readme_shooty",
+      "target": "readme_camera_modes",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/README.md",
+      "source_location": "L13",
+      "weight": 1.0
+    },
+    {
+      "source": "readme_multiplayer",
+      "target": "multiplayer_multiplayer_networking",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/README.md",
+      "source_location": "L74",
+      "weight": 1.0
+    },
+    {
+      "source": "multiplayer_multiplayer_networking",
+      "target": "multiplayer_peerjs_signalling",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L5-L6",
+      "weight": 1.0
+    },
+    {
+      "source": "multiplayer_multiplayer_networking",
+      "target": "multiplayer_webrtc_star_topology",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L5-L10",
+      "weight": 1.0
+    },
+    {
+      "source": "multiplayer_quick_match",
+      "target": "multiplayer_room_directory",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L20-L21",
+      "weight": 1.0
+    },
+    {
+      "source": "multiplayer_private_rooms",
+      "target": "multiplayer_room_directory",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L14-L15",
+      "weight": 1.0
+    },
+    {
+      "source": "multiplayer_lobby_ready_up",
+      "target": "multiplayer_lobby_loadouts",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/MULTIPLAYER.md",
+      "source_location": "L24-L30",
+      "weight": 1.0
+    },
+    {
+      "source": "assets_readme_static_assets",
+      "target": "assets_readme_procedural_models",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/assets/README.md",
+      "source_location": "L5-L6",
+      "weight": 1.0
+    },
+    {
+      "source": "assets_readme_static_assets",
+      "target": "assets_readme_generated_textures",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/assets/README.md",
+      "source_location": "L7",
+      "weight": 1.0
+    },
+    {
+      "source": "assets_readme_static_assets",
+      "target": "assets_readme_synthesized_audio",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/assets/README.md",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "index_game_shell",
+      "target": "index_game_components",
+      "relation": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/index.html",
+      "source_location": "L9-L12",
+      "weight": 1.0
+    },
+    {
+      "source": "index_game_components",
+      "target": "agents_web_components",
+      "relation": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "source_file": "/var/www/shooty/index.html",
+      "source_location": "L9-L12",
+      "weight": 1.0
+    }
+  ],
+  "hyperedges": [
+    {
+      "id": "multiplayer_hosted_match_flow",
+      "label": "Hosted multiplayer match flow",
+      "nodes": [
+        "multiplayer_peerjs_signalling",
+        "multiplayer_webrtc_star_topology",
+        "multiplayer_room_directory",
+        "multiplayer_quick_match",
+        "multiplayer_lobby_ready_up"
+      ],
+      "relation": "participate_in",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "/var/www/shooty/MULTIPLAYER.md"
+    }
+  ],
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "coverage": {
+    "/var/www/shooty/AGENTS.md": 57,
+    "/var/www/shooty/MULTIPLAYER.md": 31,
+    "/var/www/shooty/README.md": 111,
+    "/var/www/shooty/assets/README.md": 9,
+    "/var/www/shooty/assets/audio/README.md": 1,
+    "/var/www/shooty/assets/models/characters/README.md": 1,
+    "/var/www/shooty/assets/models/weapons/README.md": 1,
+    "/var/www/shooty/assets/textures/README.md": 1,
+    "/var/www/shooty/index.html": 15
+  }
+}
