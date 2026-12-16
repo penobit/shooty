@@ -43,6 +43,14 @@ describe('pistol frames', () => {
         const bounds = new THREE.Box3().setFromObject(frame);
         expect(bounds.max.y).toBeGreaterThan(0);
         expect(bounds.min.y).toBeLessThan(-0.05);
+        const receiver = frame.parent?.children.find(
+          (child) => child instanceof THREE.Group && child.children.length === 2,
+        );
+        expect(receiver).toBeDefined();
+        const slide = new THREE.Box3().setFromObject(receiver!.children[0]!);
+        const rail = new THREE.Box3().setFromObject(receiver!.children[1]!);
+        expect(rail.max.y).toBeGreaterThan(slide.min.y);
+        expect(rail.max.y - rail.min.y).toBeCloseTo(0.031);
       }
     },
   );

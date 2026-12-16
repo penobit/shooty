@@ -97,7 +97,7 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
     at(
       rbox(width * 0.91, 0.031, receiverLength * 0.68, furniture, 0.011),
       0,
-      -0.035,
+      pistol ? -0.015 : -0.035,
       -receiverLength * 0.34,
     ),
   );
