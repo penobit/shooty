@@ -22,6 +22,22 @@ export const MENU_TABS: ReadonlyArray<{ tab: MenuTab; label: string }> = [
 // gesture; ignore ESC this long after a render so that press can't also trigger an action.
 const ESC_GRACE_MS = 300;
 
+/** Keep the menu's desktop-sized controls proportional to both viewport dimensions. */
+export function menuScale(width: number, height: number): number {
+  return Math.max(0.01, Math.min(width / 1280, height / 900));
+}
+
+function updateMenuScale(): void {
+  const viewport = window.visualViewport;
+  const width = viewport?.width ?? window.innerWidth;
+  const height = viewport?.height ?? window.innerHeight;
+  document.documentElement.style.setProperty('--menu-scale', String(menuScale(width, height)));
+}
+
+updateMenuScale();
+window.addEventListener('resize', updateMenuScale);
+window.visualViewport?.addEventListener('resize', updateMenuScale);
+
 const tabHandlers = new Map<MenuTab, () => void>();
 
 /** Top-nav tab handlers; the shell calls them when a tab is clicked. */

@@ -52,6 +52,12 @@ afterEach(() => {
 });
 
 describe('<menu-shell>', () => {
+  it('scales the menu to fit both viewport dimensions', () => {
+    expect(shell.menuScale(1280, 900)).toBe(1);
+    expect(shell.menuScale(320, 900)).toBe(0.25);
+    expect(shell.menuScale(1280, 450)).toBe(0.5);
+    expect(shell.menuScale(2560, 1800)).toBe(2);
+  });
   it('renders the frame into #msg and unhides it', () => {
     const content = document.createElement('p');
     content.textContent = 'stage';

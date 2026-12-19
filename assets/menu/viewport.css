@@ -1,0 +1,197 @@
+/* One logical menu canvas, scaled uniformly to fit even very short or narrow screens. */
+#msg menu-shell {
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 100%;
+  zoom: var(--menu-scale, 1);
+  overflow: clip;
+}
+
+#msg menu-shell .msBody,
+#msg menu-shell .msRoster,
+#msg menu-shell .msActions:has([data-action='again']) {
+  overflow: visible;
+}
+
+#msg menu-shell .msActions:has([data-action='again']) {
+  flex-wrap: wrap;
+}
+
+#msg menu-shell .msMain {
+  min-height: 0;
+}
+#msg menu-shell .msStage {
+  min-height: 0;
+}
+#msg .mm-createForm {
+  width: 100%;
+  box-sizing: border-box;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Use the wide layout inside the scaled canvas, regardless of physical screen width. */
+#msg menu-shell .msBody.hasSide {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+}
+#msg menu-shell[data-layout='lobby'] .msBody {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(240px, 320px);
+}
+#msg menu-shell[data-layout='lobby'] .msStage {
+  grid-column: auto;
+  grid-row: auto;
+}
+#msg menu-shell[data-dock-primary] > .msCtaDock {
+  width: 340px;
+}
+#msg menu-shell[data-dock-primary] .msBottom {
+  padding-right: 400px;
+}
+
+loadout-panel {
+  grid-template-columns: minmax(190px, 0.9fr) minmax(260px, 1.3fr) minmax(280px, 1.4fr);
+  overflow: visible;
+}
+.loadoutColumn {
+  overflow: visible;
+}
+#msg menu-shell:has(loadout-panel:not(.is-customizing)) .msMain {
+  gap: 12px;
+}
+#msg menu-shell:has(loadout-panel:not(.is-customizing)) .msTitle {
+  font-size: 40px;
+}
+#msg menu-shell:has(loadout-panel:not(.is-customizing)) .msStage {
+  flex: 1;
+  align-items: stretch;
+}
+loadout-panel:not(.is-customizing) .loadoutTile {
+  grid-template-rows: 28px auto auto;
+  padding: 3px;
+}
+loadout-panel:not(.is-customizing) .loadoutTileIcon,
+loadout-panel:not(.is-customizing) .loadoutTileIcon img,
+loadout-panel:not(.is-customizing) .loadoutTileIcon .mpFeedWeapon {
+  width: 28px;
+  height: 28px;
+}
+loadout-panel:not(.is-customizing) .loadoutStats {
+  gap: 2px;
+}
+loadout-panel:not(.is-customizing) loadout-weapon-preview {
+  min-height: 60px;
+  flex-basis: 80px;
+}
+loadout-panel:not(.is-customizing) .loadoutCustomize {
+  padding: 7px;
+}
+.loadoutKitList {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.loadoutKit {
+  flex: 1;
+  min-height: 82px;
+}
+settings-panel,
+.settingsPanel {
+  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr) minmax(200px, 300px);
+}
+.setCats {
+  flex-direction: column;
+  overflow: visible;
+}
+.setCat {
+  flex: initial;
+  text-align: left;
+}
+.setCat::before {
+  top: 0;
+  right: auto;
+  width: 3px;
+  height: auto;
+}
+.setBody {
+  max-height: none;
+  overflow: visible;
+}
+.setRow {
+  flex-wrap: nowrap;
+}
+.setBindGroups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.setBind {
+  min-height: 28px;
+  padding: 3px 6px;
+  gap: 4px;
+}
+.setBind .setLabel,
+.setBind .setKey {
+  font-size: 10px;
+}
+.setBind .setKey {
+  min-width: 0;
+  padding: 2px 3px;
+}
+
+#msg .mm-roomList {
+  max-height: none;
+  overflow: visible;
+}
+#msg .mm-roomPages {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  padding: 8px;
+}
+#msg .mm-roomRow {
+  grid-template-columns: minmax(0, 2.4fr) 1fr 1fr 0.7fr 0.9fr 84px;
+}
+#msg .mm-roomHead {
+  display: grid;
+}
+#msg .mm-roomCell.mode,
+#msg .mm-roomCell.map,
+#msg .mm-roomCell.phase {
+  display: block;
+}
+#msg .mm-roomCell.players,
+#msg .mm-roomCell.join {
+  grid-column: auto;
+  grid-row: auto;
+}
+
+/* Dialogs are in the top layer, outside the scaled shell. */
+.loadoutDialog,
+.settingsDialog,
+.pcDialog {
+  zoom: var(--menu-scale, 1);
+}
+.loadoutDialog {
+  width: 1180px;
+  height: 760px;
+}
+.settingsDialog {
+  width: 1200px;
+  max-height: none;
+}
+.pcDialog {
+  width: 440px;
+  max-height: none;
+  overflow: visible;
+}
+loadout-panel.is-customizing > .gunsmith {
+  width: calc(100vw / var(--menu-scale, 1));
+  height: calc(100dvh / var(--menu-scale, 1));
+  overflow: hidden;
+}
+.loadoutDialog:has(loadout-panel.is-customizing) {
+  width: calc(100vw / var(--menu-scale, 1));
+  height: calc(100dvh / var(--menu-scale, 1));
+}
+.gunsmithStage {
+  min-height: 330px;
+}

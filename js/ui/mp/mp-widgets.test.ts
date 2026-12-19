@@ -204,6 +204,24 @@ describe('<mp-match-search>', () => {
 });
 
 describe('<mp-room-browser>', () => {
+  it('paginates rooms and keeps the selected page across refreshes', () => {
+    const browser = createRoomBrowser({ load: async () => [], onJoin: vi.fn(), intervalMs: 1000 });
+    document.body.append(browser);
+    const rooms = Array.from({ length: 8 }, (_, i) => room(`ROOM${i}`, 1));
+    browser.render(rooms);
+    expect(browser.querySelectorAll('.mm-room')).toHaveLength(6);
+    const buttons = browser.querySelectorAll<HTMLButtonElement>('.mm-roomPages button');
+    expect(buttons[0]?.disabled).toBe(true);
+    buttons[1]?.click();
+    expect(browser.querySelectorAll('.mm-room')).toHaveLength(2);
+    expect(browser.textContent).toContain('ROOM6');
+    browser.render(rooms);
+    expect(browser.textContent).toContain('2 / 2');
+    browser.render(rooms.slice(0, 1));
+    expect(browser.textContent).toContain('ROOM0');
+    expect(browser.querySelector('.mm-roomPages')?.textContent).toBe('');
+    browser.remove();
+  });
   it('polls while connected, renders rooms safely and stops when removed', async () => {
     vi.useFakeTimers();
     const load = vi.fn(async () => [

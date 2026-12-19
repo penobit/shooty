@@ -4,6 +4,7 @@
 @import './menu/loadout.css';
 @import './menu/character.css';
 @import './menu/settings.css';
+@import './menu/viewport.css';
 * {
   margin: 0;
   padding: 0;

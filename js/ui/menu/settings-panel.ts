@@ -254,8 +254,10 @@ export class SettingsPanelElement extends HTMLElement {
         ),
       );
     } else {
+      const groups = el('div', 'setBindGroups');
       for (const group of KEYBIND_GROUPS) {
-        body.append(el('div', 'setSub', group.title));
+        const section = el('section', 'setBindGroup');
+        section.append(el('div', 'setSub', group.title));
         for (const bind of group.binds) {
           const row = el('div', 'setRow setBind');
           const keys = el('span', 'setKeys');
@@ -265,9 +267,11 @@ export class SettingsPanelElement extends HTMLElement {
           }
           row.append(el('span', 'setLabel', bind.action.toUpperCase()), keys);
           this.hoverInfo(row, { title: bind.action.toUpperCase(), text: `Bound to ${bind.keys}.` });
-          body.append(row);
+          section.append(row);
         }
+        groups.append(section);
       }
+      body.append(groups);
     }
     this.refresh();
   }
