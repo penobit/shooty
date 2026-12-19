@@ -75,7 +75,6 @@ export function findMatch(
 ): MatchSearch {
   const d: MatchmakingDeps = { ...defaultDeps, ...deps };
   const startedAt = d.now();
-  const tried = new Set<string>();
   let timer: TimerHandle | null = null;
   let finished = false;
   let resolveDone: (s: Session) => void = () => undefined;
@@ -113,25 +112,27 @@ export function findMatch(
   const poll = async (): Promise<void> => {
     timer = null;
     if (finished) return;
-    let rooms: RoomListing[] = [];
-    try {
-      rooms = await d.listRooms(net);
-    } catch {
-      rooms = []; // directory unreachable: keep searching, eventually host
-    }
-    if (finished) return;
-    status({ phase: 'searching', elapsedMs: d.now() - startedAt, roomsSeen: rooms.length });
-
-    for (const room of rankRooms(rooms, prefs)) {
+    let roomsSeen = 0;
+    for (const roomNet of ['lan', 'internet'] as const) {
       if (finished) return;
-      if (tried.has(room.code)) continue;
-      tried.add(room.code);
-      status({ phase: 'joining', room });
+      let rooms: RoomListing[] = [];
       try {
-        settle(await d.joinRoom(net, playerName, room.code));
-        return;
+        rooms = await d.listRooms(roomNet);
       } catch {
-        // full / started / unreachable: try the next candidate
+        // Continue with the other category if this directory request fails.
+      }
+      if (finished) return;
+      roomsSeen += rooms.length;
+      status({ phase: 'searching', elapsedMs: d.now() - startedAt, roomsSeen });
+      for (const room of rankRooms(rooms, prefs)) {
+        if (finished) return;
+        status({ phase: 'joining', room });
+        try {
+          settle(await d.joinRoom(roomNet, playerName, room.code));
+          return;
+        } catch {
+          // Full, started, or unreachable: try the next candidate.
+        }
       }
     }
     if (finished) return;

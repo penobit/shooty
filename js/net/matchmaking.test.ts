@@ -81,8 +81,57 @@ describe('rankRooms', () => {
 });
 
 describe('findMatch', () => {
+  it.each(['lan', 'internet'] as const)(
+    'prioritizes LAN rooms regardless of selected %s mode',
+    async (selected) => {
+      const listRooms = vi.fn(async (net: 'lan' | 'internet') => [
+        room(net === 'lan' ? 'LOCAL' : 'ONLINE', { net }),
+      ]);
+      const joinRoom = vi.fn(async (_net: 'lan' | 'internet', _name: string, code: string) =>
+        fakeSession(code),
+      );
+      const search = findMatch(
+        selected,
+        'Me',
+        { mode: 'any' },
+        fallback,
+        () => undefined,
+        deps({ listRooms, joinRoom }),
+      );
+      expect((await search.done).code).toBe('LOCAL');
+      expect(joinRoom).toHaveBeenCalledWith('lan', 'Me', 'LOCAL');
+      expect(listRooms).not.toHaveBeenCalledWith('internet');
+    },
+  );
+
+  it('tries online rooms after LAN candidates fail', async () => {
+    const listRooms = vi.fn(async (net: 'lan' | 'internet') => [
+      room(net === 'lan' ? 'LOCAL' : 'ONLINE', { net }),
+    ]);
+    const joinRoom = vi.fn(async (net: 'lan' | 'internet', _name: string, code: string) => {
+      if (net === 'lan') throw new Error('Room unavailable');
+      return fakeSession(code);
+    });
+    const search = findMatch(
+      'lan',
+      'Me',
+      { mode: 'any' },
+      fallback,
+      () => undefined,
+      deps({ listRooms, joinRoom }),
+    );
+    expect((await search.done).code).toBe('ONLINE');
+    expect(joinRoom.mock.calls.map(([net]) => net)).toEqual(['lan', 'internet']);
+  });
+
   it('joins the best room and reports progress', async () => {
-    const d = deps({ listRooms: vi.fn(async () => [room('AAAA'), room('BBBB', { players: 3 })]) });
+    const d = deps({
+      listRooms: vi.fn(async (net) =>
+        net === 'lan'
+          ? [room('AAAA', { net: 'lan' }), room('BBBB', { net: 'lan', players: 3 })]
+          : [],
+      ),
+    });
     const statuses: MatchmakingStatus[] = [];
     const search = findMatch(
       'internet',
@@ -94,7 +143,8 @@ describe('findMatch', () => {
     );
     const session = await search.done;
     expect(session.code).toBe('BBBB');
-    expect(d.listRooms).toHaveBeenCalledWith('internet');
+    expect(d.listRooms).toHaveBeenCalledWith('lan');
+    expect(d.joinRoom).toHaveBeenCalledWith('lan', 'Me', 'BBBB');
     expect(statuses[0]).toEqual({ phase: 'searching', elapsedMs: 0, roomsSeen: 2 });
     expect(statuses[1]).toMatchObject({ phase: 'joining', room: { code: 'BBBB' } });
   });
@@ -113,8 +163,34 @@ describe('findMatch', () => {
     expect(joinRoom.mock.calls.map((c) => c[2])).toEqual(['BBBB', 'AAAA']);
   });
 
+  it('retries a room on the next poll after a transient join failure', async () => {
+    const joinRoom = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('temporary connection failure'))
+      .mockResolvedValueOnce(fakeSession('AAAA'));
+    const createRoom = vi.fn(async () => fakeSession('HOST'));
+    const search = findMatch(
+      'lan',
+      'Me',
+      { mode: 'tdm' },
+      fallback,
+      () => undefined,
+      deps({
+        listRooms: vi.fn(async (net) => (net === 'lan' ? [room('AAAA', { net: 'lan' })] : [])),
+        joinRoom,
+        createRoom,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(SEARCH_POLL_MS);
+    expect((await search.done).code).toBe('AAAA');
+    expect(joinRoom).toHaveBeenCalledTimes(2);
+    expect(createRoom).not.toHaveBeenCalled();
+  });
+
   it('polls, then creates a public room of the preferred mode after the timeout', async () => {
-    const listRooms = vi.fn(async () => [room('FFA1', { mode: 'ffa' })]);
+    const listRooms = vi.fn(async (net) =>
+      net === 'lan' ? [room('FFA1', { net: 'lan', mode: 'ffa' })] : [],
+    );
     const createRoom = vi.fn(async () => fakeSession('HOST'));
     const statuses: MatchmakingStatus[] = [];
     const search = findMatch(
@@ -126,8 +202,8 @@ describe('findMatch', () => {
       deps({ listRooms, createRoom }),
     );
     await vi.advanceTimersByTimeAsync(SEARCH_POLL_MS);
-    expect(listRooms).toHaveBeenCalledTimes(2);
-    expect(statuses[1]).toEqual({
+    expect(listRooms).toHaveBeenCalledTimes(4);
+    expect(statuses[2]).toEqual({
       phase: 'searching',
       elapsedMs: SEARCH_POLL_MS,
       roomsSeen: 1,
@@ -173,7 +249,7 @@ describe('findMatch', () => {
     search.cancel();
     await result;
     await vi.advanceTimersByTimeAsync(SEARCH_CREATE_AFTER_MS * 2);
-    expect(listRooms).toHaveBeenCalledTimes(1);
+    expect(listRooms).toHaveBeenCalledTimes(2);
     search.cancel(); // idempotent
   });
 
