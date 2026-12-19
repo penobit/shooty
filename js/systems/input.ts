@@ -29,6 +29,7 @@ import { beginHoldAction, endHoldAction, isHoldActionActive } from './hold-actio
 import { consumeLoadoutUnlock, isLoadoutPickerOpen, openRespawnLoadout } from './loadout-window.ts';
 import { consumeTouchSniperShot } from './touch-shot.ts';
 import { cancelGrenadeThrow, prepareGrenade, throwGrenade } from './grenades.ts';
+import { interactGrenadeDrop } from './grenade-drops.ts';
 
 export interface InputState {
   keys: Record<string, boolean>;
@@ -74,7 +75,7 @@ document.addEventListener('keyup', (e: KeyboardEvent): void => {
   // Releasing F cancels a revive / plant / defuse hold (systems/hold-action.ts).
   if (e.code === 'KeyF') endHoldAction();
   if (input.pointerLocked && game.started && !game.gameOver) {
-    if (e.code === 'KeyE') throwGrenade('he');
+    if (e.code === 'KeyE') throwGrenade('explosive');
     if (e.code === 'KeyT') throwGrenade(game.loadout.grenade ?? 'flash');
   }
 });
@@ -158,6 +159,7 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
       // Hold F: revive / plant / defuse take priority over a weapon pickup tap.
       if (isLocalDowned() || beginHoldAction()) return;
       if (game.mode === 'mp') {
+        if (interactGrenadeDrop()) return;
         const target = getTargetedWeaponDrop();
         if (target) mpInteractWithDroppedWeapon(target.id);
       } else handleSoloWeaponInteract();
@@ -167,7 +169,7 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
   // Downed or busy with a hold action: no pickups, drops, switching, reloads, plates or inspect.
   if (isLocalDowned() || isHoldActionActive()) return;
   if (!e.repeat && (e.code === 'KeyE' || e.code === 'KeyT')) {
-    prepareGrenade(e.code === 'KeyE' ? 'he' : (game.loadout.grenade ?? 'flash'));
+    prepareGrenade(e.code === 'KeyE' ? 'explosive' : (game.loadout.grenade ?? 'flash'));
     return;
   }
   if (e.code === 'KeyG') {

@@ -130,7 +130,8 @@ export class TouchControls extends HTMLElement {
         if (action.startsWith('grenade-')) {
           if (this.grenadePointer !== null || !input.pointerLocked) return;
           event.preventDefault();
-          const kind = action === 'grenade-primary' ? 'he' : (game.loadout.grenade ?? 'flash');
+          const kind =
+            action === 'grenade-primary' ? 'explosive' : (game.loadout.grenade ?? 'flash');
           if (!prepareGrenade(kind)) return;
           this.grenadePointer = event.pointerId;
           this.grenadeKind = kind;

@@ -8,7 +8,7 @@ const f = vi.hoisted(() => ({
     mode: 'solo' as 'solo' | 'mp',
     loadout: { grenade: 'flash' as 'flash' | 'smoke' },
     weapon: { reloading: false, switching: false },
-    grenades: { he: 1, flash: 2, smoke: 1 },
+    grenades: { explosive: 1, flash: 2, smoke: 1 },
   },
   enemies: [] as THREE.Group[],
   usingArmor: vi.fn(() => false),
@@ -102,20 +102,20 @@ describe('grenade loadout and throwing', () => {
 
   it('readies on press, displays a trajectory, and consumes only on release', async () => {
     const { scene } = await import('../core/scene.ts');
-    expect(prepareGrenade('he')).toBe(true);
+    expect(prepareGrenade('explosive')).toBe(true);
     updateGrenades(0.3);
-    expect(f.game.grenades.he).toBe(2);
+    expect(f.game.grenades.explosive).toBe(2);
     expect(scene.children.some((child) => child.type === 'Mesh' && child.visible)).toBe(true);
-    expect(throwGrenade('he')).toBe(true);
-    expect(f.game.grenades.he).toBe(1);
+    expect(throwGrenade('explosive')).toBe(true);
+    expect(f.game.grenades.explosive).toBe(1);
     expect(f.mpThrow).toHaveBeenCalledOnce();
-    expect(throwGrenade('he')).toBe(false);
+    expect(throwGrenade('explosive')).toBe(false);
   });
 
   it('only carries the selected secondary and refills both slots on spawn', () => {
     f.game.loadout.grenade = 'smoke';
     refillGrenades();
-    expect(f.game.grenades).toEqual({ he: 2, flash: 0, smoke: 2 });
+    expect(f.game.grenades).toEqual({ explosive: 2, flash: 0, smoke: 2 });
     expect(prepareGrenade('flash')).toBe(false);
     expect(prepareGrenade('smoke')).toBe(true);
     expect(throwGrenade('smoke')).toBe(true);

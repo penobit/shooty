@@ -9,11 +9,14 @@ import { updateArmorViewmodel, hideArmorViewmodel } from '../models/armor-viewmo
 import { setArmorBar, hideArmorBar } from '../ui/armor-bar.ts';
 import { isThirdPerson } from './view-mode.ts';
 import { applyPlate } from './vitals.ts';
+import { createGrenadeMesh } from './grenade-effects.ts';
+import { GRENADES } from '../weapons/grenades.ts';
 
 export interface ArmorPickup {
   mesh: THREE.Object3D;
   floorY: number;
   phase: number;
+  kind: 'armor' | 'primary' | 'secondary';
 }
 
 const MAX_ARMOR = 5;
@@ -51,11 +54,15 @@ export function registerKill(position: THREE.Vector3): void {
 }
 
 function spawnPickup(position: THREE.Vector3): void {
-  const mesh = createArmorPickupMesh();
+  const kind = (['armor', 'primary', 'secondary'] as const)[Math.floor(Math.random() * 3)]!;
+  const mesh =
+    kind === 'armor'
+      ? createArmorPickupMesh()
+      : createGrenadeMesh(kind === 'primary' ? 'explosive' : (game.loadout.grenade ?? 'flash'));
   const floorY = position.y;
   mesh.position.set(position.x, floorY + PICKUP_HOVER, position.z);
   scene.add(mesh);
-  pickups.push({ mesh, floorY, phase: Math.random() * Math.PI * 2 });
+  pickups.push({ mesh, floorY, phase: Math.random() * Math.PI * 2, kind });
 }
 
 // Called after a plate is applied locally (multiplayer forwards it to the authoritative host).
@@ -189,9 +196,17 @@ export function updateArmor(dt: number): void {
 function collectPickup(index: number): void {
   const [p] = pickups.splice(index, 1) as [ArmorPickup];
   scene.remove(p.mesh);
-  game.armor = Math.min(MAX_ARMOR, game.armor + 1);
+  if (p.kind === 'armor') {
+    game.armor = Math.min(MAX_ARMOR, game.armor + 1);
+    flashMessage(game.armor >= MAX_ARMOR ? 'ARMOR +1 (MAX)' : 'ARMOR +1');
+  } else {
+    const kind = p.kind === 'primary' ? 'explosive' : (game.loadout.grenade ?? 'flash');
+    game.grenades[kind] = Math.min(GRENADES[kind].perLife, game.grenades[kind] + 1);
+    flashMessage(
+      `${p.kind === 'primary' ? 'PRIMARY' : 'SECONDARY'} GRENADE +1${game.grenades[kind] >= GRENADES[kind].perLife ? ' (MAX)' : ''}`,
+    );
+  }
   sounds.switchWeapon();
-  flashMessage(game.armor >= MAX_ARMOR ? 'ARMOR +1 (MAX)' : 'ARMOR +1');
   updateHUD();
 }
 

@@ -1,8 +1,8 @@
 // Throwable utility grenades. Pure data shared by gameplay (systems/grenades.ts) and the
 // multiplayer host, which enforces the same per-life counts.
 
-export type GrenadeKind = 'he' | 'flash' | 'smoke';
-export const GRENADE_KINDS: readonly GrenadeKind[] = ['he', 'flash', 'smoke'];
+export type GrenadeKind = 'explosive' | 'flash' | 'smoke';
+export const GRENADE_KINDS: readonly GrenadeKind[] = ['explosive', 'flash', 'smoke'];
 
 export interface GrenadeDef {
   name: string;
@@ -13,7 +13,7 @@ export interface GrenadeDef {
 }
 
 export const GRENADES: Record<GrenadeKind, GrenadeDef> = {
-  he: { name: 'PRIMARY GRENADE', short: 'PRIMARY', key: 'e', perLife: 2, fuse: 1.6 },
+  explosive: { name: 'PRIMARY GRENADE', short: 'PRIMARY', key: 'e', perLife: 2, fuse: 1.6 },
   flash: { name: 'FLASHBANG', short: 'FLASH', key: 't', perLife: 2, fuse: 1.5 },
   smoke: { name: 'SMOKE GRENADE', short: 'SMOKE', key: 't', perLife: 2, fuse: 1.8 },
 };
@@ -21,11 +21,11 @@ export const GRENADES: Record<GrenadeKind, GrenadeDef> = {
 export type GrenadeCounts = Record<GrenadeKind, number>;
 
 export function createGrenadeCounts(): GrenadeCounts {
-  return { he: 2, flash: 2, smoke: 0 };
+  return { explosive: 2, flash: 2, smoke: 0 };
 }
 
 export function isGrenadeKind(v: unknown): v is GrenadeKind {
-  return v === 'he' || v === 'flash' || v === 'smoke';
+  return v === 'explosive' || v === 'flash' || v === 'smoke';
 }
 
 // Throw and blast tuning (metres, seconds).

@@ -11,7 +11,7 @@ export interface Loadout {
   kit: KitKey; // class (ASSAULT / RECON / ENGINEER / MEDIC)
   primary: FirearmKey; // must be allowed for the kit (see kitPrimaries)
   secondary: FirearmKey; // a pistol
-  grenade?: Exclude<GrenadeKind, 'he'>; // secondary grenade; absent on older loadouts means flash
+  grenade?: Exclude<GrenadeKind, 'explosive'>; // secondary grenade; absent on older loadouts means flash
   customization?: Partial<Record<'primary' | 'secondary', WeaponCustomization>>;
 }
 
@@ -75,7 +75,7 @@ export function isValidLoadout(value: unknown): value is Loadout {
     isFirearmKey(v.secondary) &&
     isKitPrimary(v.kit, v.primary) &&
     isSecondaryOption(v.secondary) &&
-    (v.grenade === undefined || (isGrenadeKind(v.grenade) && v.grenade !== 'he')) &&
+    (v.grenade === undefined || (isGrenadeKind(v.grenade) && v.grenade !== 'explosive')) &&
     (v.customization === undefined ||
       (typeof v.customization === 'object' &&
         v.customization !== null &&
@@ -110,7 +110,7 @@ export function normalizeLoadout(value: unknown): Loadout {
         ? v.secondary
         : fallback.secondary,
   };
-  if (isGrenadeKind(v.grenade) && v.grenade !== 'he') result.grenade = v.grenade;
+  if (isGrenadeKind(v.grenade) && v.grenade !== 'explosive') result.grenade = v.grenade;
   if (typeof v.customization === 'object' && v.customization !== null) {
     const builds = v.customization as Record<string, unknown>;
     const customization: NonNullable<Loadout['customization']> = {};

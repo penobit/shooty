@@ -35,7 +35,7 @@ function getPuffTexture(): THREE.Texture {
 
 const fireballGeo = new THREE.IcosahedronGeometry(1, 1);
 const grenadeMats: Record<GrenadeKind, THREE.MeshStandardMaterial> = {
-  he: new THREE.MeshStandardMaterial({ color: 0x4d5a2c, roughness: 0.7, metalness: 0.2 }),
+  explosive: new THREE.MeshStandardMaterial({ color: 0x4d5a2c, roughness: 0.7, metalness: 0.2 }),
   flash: new THREE.MeshStandardMaterial({ color: 0x8d949c, roughness: 0.4, metalness: 0.6 }),
   smoke: new THREE.MeshStandardMaterial({ color: 0x5f6f73, roughness: 0.6, metalness: 0.4 }),
 };
@@ -51,7 +51,7 @@ const leverGeo = new THREE.BoxGeometry(0.02, 0.09, 0.015);
 /** Small procedural grenade model (world or viewmodel use). */
 export function createGrenadeMesh(kind: GrenadeKind): THREE.Group {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(kind === 'he' ? heBodyGeo : canBodyGeo, grenadeMats[kind]);
+  const body = new THREE.Mesh(kind === 'explosive' ? heBodyGeo : canBodyGeo, grenadeMats[kind]);
   body.castShadow = true;
   const lever = new THREE.Mesh(leverGeo, leverMat);
   lever.position.set(0.045, 0.04, 0);

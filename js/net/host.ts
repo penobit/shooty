@@ -18,7 +18,7 @@ import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types.ts';
 import { type WeaponCustomization } from '../weapons/customization.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import { GRENADE_MAX_SPEED, HE_MAX_DAMAGE } from '../weapons/grenades.ts';
-import type { GrenadeThrow } from './protocol.ts';
+import type { GrenadeDrop, GrenadeThrow } from './protocol.ts';
 import {
   getWeaponSlot,
   WEAPON_INTERACT_RANGE,
@@ -133,7 +133,7 @@ interface Player {
   conn: HostConn | null; // null = host's own local player
   hitTimes: number[];
   lastHitHeadshot: boolean;
-  grenadeCount: { he: number; secondary: number };
+  grenadeCount: { explosive: number; secondary: number };
   grenadeKind: 'flash' | 'smoke';
   lastHeAt: number;
   respawnTimer: ReturnType<typeof setTimeout> | null;
@@ -242,6 +242,8 @@ export class Host {
   private readonly isWeaponDropVisible: NonNullable<HostOptions['isWeaponDropVisible']>;
   private readonly isWeaponDropTargeted: NonNullable<HostOptions['isWeaponDropTargeted']>;
   private readonly weaponDrops = new Map<number, DroppedWeapon>();
+  private readonly grenadeDrops = new Map<number, GrenadeDrop>();
+  private nextGrenadeDropId = 0;
   private readonly weaponDropOwners = new Map<number, string>();
   private nextWeaponDropId = 1;
   private readonly sites: BombSite[];
@@ -445,6 +447,9 @@ export class Host {
       case 'grenade':
         this.grenade(id, msg);
         break;
+      case 'grenadePickup':
+        this.pickupGrenade(id, msg.id, msg.automatic);
+        break;
       case 'ping':
         this.ping(id, msg.target);
         break;
@@ -559,6 +564,7 @@ export class Host {
     this.scores = [0, 0];
     this.clearRespawns();
     this.weaponDrops.clear();
+    this.grenadeDrops.clear();
     this.weaponDropOwners.clear();
     for (const p of this.players.values()) {
       p.info.kills = 0;
@@ -604,6 +610,7 @@ export class Host {
     this.scores = [0, 0];
     this.lastTickAt = now;
     this.weaponDrops.clear();
+    this.grenadeDrops.clear();
     this.weaponDropOwners.clear();
     for (const p of this.players.values()) {
       p.info.kills = 0;
@@ -774,6 +781,65 @@ export class Host {
     this.broadcast({ t: 'weaponDrops', drops: [...this.weaponDrops.values()] });
   }
 
+  private addGrenadeDrop(
+    kind: GrenadeDrop['kind'],
+    count: number,
+    x: number,
+    y: number,
+    z: number,
+  ): void {
+    if (count <= 0) return;
+    if (this.grenadeDrops.size >= 128) {
+      const oldest = this.grenadeDrops.keys().next().value;
+      if (oldest !== undefined) this.grenadeDrops.delete(oldest);
+    }
+    const id = this.nextGrenadeDropId++;
+    this.grenadeDrops.set(id, { id, kind, count, x, y, z });
+  }
+
+  private broadcastGrenadeDrops(): void {
+    this.broadcast({ t: 'grenadeDrops', drops: [...this.grenadeDrops.values()] });
+  }
+
+  pickupGrenade(id: string, dropId: number, automatic: boolean): void {
+    const p = this.players.get(id);
+    const drop = this.grenadeDrops.get(dropId);
+    const pose = p?.pose;
+    if (
+      !p ||
+      !pose ||
+      !drop ||
+      this.phase !== 'playing' ||
+      !p.info.alive ||
+      p.info.downed ||
+      this.round?.phase === 'pre' ||
+      Math.hypot(pose.x - drop.x, pose.z - drop.z) >= 1.5 ||
+      Math.abs(pose.y - drop.y) >= 1.5
+    )
+      return;
+    const secondary = drop.kind !== 'explosive';
+    const matches = !secondary || drop.kind === p.grenadeKind;
+    if (!matches && automatic) return;
+    const slot = secondary ? 'secondary' : 'explosive';
+    if (matches && p.grenadeCount[slot] >= 2) return;
+    if (!matches && secondary) {
+      this.addGrenadeDrop(p.grenadeKind, p.grenadeCount.secondary, drop.x, drop.y, drop.z);
+      p.grenadeKind = drop.kind as 'flash' | 'smoke';
+      p.grenadeCount.secondary = 0;
+    }
+    const taken = Math.min(2 - p.grenadeCount[slot], drop.count);
+    p.grenadeCount[slot] += taken;
+    drop.count -= taken;
+    if (drop.count === 0) this.grenadeDrops.delete(drop.id);
+    this.sendTo(p, {
+      t: 'grenadeInventory',
+      explosive: p.grenadeCount.explosive,
+      secondary: p.grenadeCount.secondary,
+      kind: p.grenadeKind,
+    });
+    this.broadcastGrenadeDrops();
+  }
+
   shot(id: string, m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void {
     const p = this.players.get(id);
     if (!p || this.phase !== 'playing' || !p.info.alive || p.info.downed) return;
@@ -802,13 +868,13 @@ export class Host {
       this.round?.phase === 'pre'
     )
       return;
-    const slot = g.kind === 'he' ? 'he' : 'secondary';
-    if (p.grenadeCount[slot] <= 0 || (g.kind !== 'he' && g.kind !== p.grenadeKind)) return;
+    const slot = g.kind === 'explosive' ? 'explosive' : 'secondary';
+    if (p.grenadeCount[slot] <= 0 || (g.kind !== 'explosive' && g.kind !== p.grenadeKind)) return;
     if (Math.hypot(g.vx, g.vy, g.vz) > GRENADE_MAX_SPEED) return;
     if (p.pose && Math.hypot(g.ox - p.pose.x, g.oy - getPoseEyeY(p.pose), g.oz - p.pose.z) > 3)
       return;
     p.grenadeCount[slot]--;
-    if (g.kind === 'he') p.lastHeAt = this.now();
+    if (g.kind === 'explosive') p.lastHeAt = this.now();
     const out: HostMsg = {
       t: 'grenade',
       id,
@@ -1254,6 +1320,12 @@ export class Host {
     target.downedBy = null;
     if (this.dropPlayerWeapon(target, target.inventory?.equipped ?? null, false))
       this.broadcastWeaponDrops();
+    if (target.pose) {
+      const { x, y, z } = target.pose;
+      this.addGrenadeDrop('explosive', target.grenadeCount.explosive, x - 0.3, y, z);
+      this.addGrenadeDrop(target.grenadeKind, target.grenadeCount.secondary, x + 0.3, y, z);
+      this.broadcastGrenadeDrops();
+    }
     target.pose = null;
     target.poseDirty = false;
     target.info.deaths++;
@@ -1330,7 +1402,7 @@ export class Host {
 
   /** New life: (re)applies the player's chosen loadout, then refills the inventory. */
   private resetInventory(p: Player): void {
-    p.grenadeCount = { he: 2, secondary: 2 };
+    p.grenadeCount = { explosive: 2, secondary: 2 };
     p.grenadeKind = p.info.loadout?.grenade ?? 'flash';
     p.lastHeAt = -Infinity;
     if (p.info.loadout) p.loadout = loadoutWeapons(p.info.loadout);
@@ -1371,7 +1443,9 @@ export class Host {
       reason: null,
     };
     const hadDrops = this.weaponDrops.size > 0;
+    const hadGrenadeDrops = this.grenadeDrops.size > 0;
     this.weaponDrops.clear();
+    this.grenadeDrops.clear();
     this.weaponDropOwners.clear();
     if (round > 1) {
       for (const p of this.players.values()) {
@@ -1384,6 +1458,7 @@ export class Host {
       }
     }
     if (hadDrops) this.broadcastWeaponDrops();
+    if (hadGrenadeDrops) this.broadcastGrenadeDrops();
     this.broadcastRound(now);
     this.broadcastLobby();
     this.spawnAll();
@@ -1504,6 +1579,7 @@ export class Host {
     for (const p of this.players.values()) if (p.conn) p.conn.close();
     this.players.clear();
     this.weaponDrops.clear();
+    this.grenadeDrops.clear();
     this.weaponDropOwners.clear();
     this.events.clear();
   }
@@ -1522,7 +1598,7 @@ export class Host {
       conn,
       hitTimes: [],
       lastHitHeadshot: false,
-      grenadeCount: { he: 2, secondary: 2 },
+      grenadeCount: { explosive: 2, secondary: 2 },
       grenadeKind: 'flash',
       lastHeAt: -Infinity,
       respawnTimer: null,
@@ -1696,6 +1772,12 @@ export class Host {
         break;
       case 'weaponDrops':
         e.emit('weaponDrops', m.drops);
+        break;
+      case 'grenadeDrops':
+        e.emit('grenadeDrops', m.drops);
+        break;
+      case 'grenadeInventory':
+        e.emit('grenadeInventory', m);
         break;
       case 'weaponAction':
         e.emit('weaponAction', m);

@@ -49,12 +49,12 @@ it('aims and throws both grenade types on release, and cancels interrupted touch
     button.dispatchEvent(event);
   };
   pointer(primary, 'pointerdown', 1);
-  expect(state.prepareGrenade).toHaveBeenLastCalledWith('he');
+  expect(state.prepareGrenade).toHaveBeenLastCalledWith('explosive');
   expect(state.throwGrenade).not.toHaveBeenCalled();
   pointer(primary, 'pointermove', 1, 10);
   expect(lookBy).toHaveBeenCalledWith(15, 0);
   pointer(primary, 'pointerup', 1);
-  expect(state.throwGrenade).toHaveBeenLastCalledWith('he');
+  expect(state.throwGrenade).toHaveBeenLastCalledWith('explosive');
   pointer(secondary, 'pointerdown', 2);
   expect(state.prepareGrenade).toHaveBeenLastCalledWith('smoke');
   pointer(secondary, 'pointercancel', 2);

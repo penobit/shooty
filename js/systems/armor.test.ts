@@ -5,6 +5,7 @@ const deps = vi.hoisted(() => ({
   add: vi.fn(),
   remove: vi.fn(),
   make: vi.fn(() => new Group()),
+  grenade: vi.fn(() => new Group()),
   updateView: vi.fn(),
   hideView: vi.fn(),
   setBar: vi.fn(),
@@ -27,7 +28,16 @@ vi.mock('../entities/player.ts', () => ({
   },
 }));
 vi.mock('../entities/armor-pickups.ts', () => ({ createArmorPickupMesh: deps.make }));
-vi.mock('../state.ts', () => ({ game: { started: true, gameOver: false, armor: 2 } }));
+vi.mock('./grenade-effects.ts', () => ({ createGrenadeMesh: deps.grenade }));
+vi.mock('../state.ts', () => ({
+  game: {
+    started: true,
+    gameOver: false,
+    armor: 2,
+    grenades: { explosive: 0, flash: 0, smoke: 0 },
+    loadout: { grenade: 'flash' },
+  },
+}));
 vi.mock('../audio/sounds.ts', () => ({
   sounds: {
     switchWeapon: deps.switchSound,
@@ -65,6 +75,8 @@ describe('armor system', () => {
     game.started = true;
     game.gameOver = false;
     game.armor = 2;
+    game.grenades = { explosive: 0, flash: 0, smoke: 0 };
+    game.loadout.grenade = 'flash';
     player.hp = 50;
     player.armor = 20;
     setPlateAppliedHandler(null);
@@ -145,5 +157,27 @@ describe('armor system', () => {
     expect(deps.remove).not.toHaveBeenCalled();
     resetArmor();
     expect(deps.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [0.4, 'explosive', 'PRIMARY'],
+    [0.8, 'smoke', 'SECONDARY'],
+  ] as const)('drops and collects %s grenade choice', (roll, kind, label) => {
+    game.loadout.grenade = 'smoke';
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(roll).mockReturnValue(0);
+    for (let i = 0; i < 5; i++) registerKill(new Vector3(0, 0, 0));
+    expect(deps.grenade).toHaveBeenCalledWith(kind);
+    updateArmor(0.1);
+    expect(game.grenades[kind]).toBe(1);
+    expect(deps.flash).toHaveBeenCalledWith(`${label} GRENADE +1`);
+  });
+
+  it('caps grenade pickups at the normal carry limit', () => {
+    game.grenades.explosive = 2;
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.4).mockReturnValue(0);
+    for (let i = 0; i < 5; i++) registerKill(new Vector3(0, 0, 0));
+    updateArmor(0.1);
+    expect(game.grenades.explosive).toBe(2);
+    expect(deps.flash).toHaveBeenCalledWith('PRIMARY GRENADE +1 (MAX)');
   });
 });

@@ -66,7 +66,7 @@ it('allows grenade self-damage and friendly fire but not friendly bullets', () =
   host.pose('host', pose);
   host.hit('host', 'teammate', 30);
   expect(host.hpOf('teammate')).toBe(100);
-  host.grenade('host', { kind: 'he', ox: 0, oy: 1.6, oz: 0, vx: 0, vy: 2, vz: -10 });
+  host.grenade('host', { kind: 'explosive', ox: 0, oy: 1.6, oz: 0, vx: 0, vy: 2, vz: -10 });
   host.hit('host', 'teammate', 30, false, true);
   host.hit('host', 'host', 30, false, true);
   expect(host.armorOf('teammate')).toBeLessThan(100);

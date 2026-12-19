@@ -167,6 +167,12 @@ export class Client {
       case 'weaponDrops':
         this.events.emit('weaponDrops', m.drops);
         break;
+      case 'grenadeDrops':
+        this.events.emit('grenadeDrops', m.drops);
+        break;
+      case 'grenadeInventory':
+        this.events.emit('grenadeInventory', m);
+        break;
       case 'weaponAction':
         this.events.emit('weaponAction', m);
         break;

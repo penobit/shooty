@@ -20,6 +20,71 @@ function ok(c: boolean, m: string): void {
   expect(c, m).toBe(true);
 }
 
+it('drops remaining grenades on death and validates automatic refills and secondary swaps', () => {
+  const host = new Host(
+    'host',
+    'host',
+    {
+      name: 'grenades',
+      mode: 'ffa',
+      maxScore: 10,
+      maxPlayers: 2,
+      map: 'foundry',
+      camera: 'free',
+    },
+    { manualPoseFlush: true },
+  );
+  const victim = conn('victim');
+  host.addConn(victim);
+  host.handleMessage('victim', { t: 'join', name: 'victim' });
+  host.setReady('victim', true);
+  host.setLoadout('victim', {
+    kit: 'assault',
+    primary: 'ar',
+    secondary: 'pistol',
+    grenade: 'smoke',
+  });
+  const inventories: HostMsg[] = [];
+  host.events.on('grenadeInventory', (m) => inventories.push(m));
+  host.startMatch();
+  const pose: PoseState = {
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    pitch: 0,
+    moving: false,
+    sprinting: false,
+    crouched: false,
+    prone: false,
+    sliding: false,
+    weapon: 'ar',
+  };
+  host.pose('host', pose);
+  host.pose('victim', pose);
+  host.grenade('host', { kind: 'explosive', ox: 0, oy: 1.6, oz: 0, vx: 0, vy: 0, vz: 0 });
+  host.grenade('victim', { kind: 'explosive', ox: 0, oy: 1.6, oz: 0, vx: 0, vy: 0, vz: 0 });
+  host.hit('host', 'victim', 100);
+  host.hit('host', 'victim', 100);
+  const drops = victim.log.filter((m) => m.t === 'grenadeDrops').at(-1)?.drops ?? [];
+  expect(drops.map((d) => [d.kind, d.count])).toEqual([
+    ['explosive', 1],
+    ['smoke', 2],
+  ]);
+  const explosive = drops.find((d) => d.kind === 'explosive')!;
+  const smoke = drops.find((d) => d.kind === 'smoke')!;
+  host.pickupGrenade('host', smoke.id, true);
+  expect(inventories).toHaveLength(0);
+  host.pickupGrenade('host', explosive.id, true);
+  expect(inventories.at(-1)).toMatchObject({ explosive: 2, secondary: 2, kind: 'flash' });
+  host.pickupGrenade('host', smoke.id, false);
+  expect(inventories.at(-1)).toMatchObject({ explosive: 2, secondary: 2, kind: 'smoke' });
+  expect(victim.log.filter((m) => m.t === 'grenadeDrops').at(-1)?.drops).toEqual([
+    expect.objectContaining({ kind: 'flash', count: 2 }),
+  ]);
+  host.stop();
+});
+
 it('enforces match, ping, weapon drop, and buy rules', () => {
   const h = new Host(
     'tfps-AAAA',

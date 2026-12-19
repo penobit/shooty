@@ -139,6 +139,9 @@ class HostSession implements Session {
   sendGrenade(g: GrenadeThrow): void {
     if (this.playing) this.host.grenade(this.myId, g);
   }
+  sendGrenadePickup(id: number, automatic: boolean): void {
+    if (this.playing) this.host.pickupGrenade(this.myId, id, automatic);
+  }
   sendGrenadeHit(target: string, damage: number): void {
     if (this.playing) this.host.hit(this.myId, target, damage, false, true);
   }
@@ -305,6 +308,9 @@ class ClientSession implements Session {
   }
   sendGrenade(g: GrenadeThrow): void {
     if (this.playing) this.client.send({ t: 'grenade', ...g });
+  }
+  sendGrenadePickup(id: number, automatic: boolean): void {
+    if (this.playing) this.client.send({ t: 'grenadePickup', id, automatic });
   }
   sendGrenadeHit(target: string, damage: number): void {
     if (this.playing) this.client.send({ t: 'hit', target, damage, grenade: true });

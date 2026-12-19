@@ -25,13 +25,26 @@
   border-radius: 3px;
 }
 #grenadePill {
-  position: absolute;
-  bottom: 72px;
-  left: 20px;
-  color: #ffd27a;
-  background: rgba(10, 15, 25, 0.75);
-  padding: 6px 16px;
-  border-radius: 30px;
+  display: flex;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: bold;
+}
+.grenadeIcon {
+  width: 23px;
+  height: 34px;
+  flex: none;
+  color: #d3dae2;
+}
+#secondaryGrenadeEquipment[data-kind='flash'] .grenadeSmokeIcon,
+#secondaryGrenadeEquipment[data-kind='smoke'] .grenadeFlashIcon {
+  display: none;
+}
+#grenadePill .grenadeEquipment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
 }
 #flashBlind {
   position: fixed;
@@ -143,11 +156,15 @@ body > canvas {
   bottom: 20px;
   left: 20px;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: calc(100vw - 160px);
   gap: 16px;
   font-size: 18px;
   font-weight: bold;
 }
-#stats .pill {
+#stats .pill,
+#grenadePill .pill {
   background: rgba(10, 15, 25, 0.75);
   padding: 8px 18px;
   border-radius: 30px;

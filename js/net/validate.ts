@@ -19,6 +19,7 @@ import type {
   ClientMsg,
   HoldActionKind,
   HostMsg,
+  GrenadeDrop,
   LobbyState,
   PlayerInfo,
   PoseState,
@@ -275,6 +276,10 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const grenade = parseGrenadeThrow(raw);
       return grenade ? { t: 'grenade', ...grenade } : null;
     }
+    case 'grenadePickup':
+      return nonnegativeInt(raw.id) && typeof raw.automatic === 'boolean'
+        ? { t: 'grenadePickup', id: raw.id, automatic: raw.automatic }
+        : null;
     case 'ping': {
       const target = parsePingTarget(raw.target);
       return target ? { t: 'ping', target } : null;
@@ -485,6 +490,42 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
       }
       return { t: 'weaponDrops', drops };
     }
+    case 'grenadeDrops': {
+      if (!Array.isArray(raw.drops) || raw.drops.length > 128) return null;
+      const drops: GrenadeDrop[] = [];
+      for (const drop of raw.drops) {
+        if (
+          !isRecord(drop) ||
+          !nonnegativeInt(drop.id) ||
+          !isGrenadeKind(drop.kind) ||
+          !nonnegativeInt(drop.count) ||
+          drop.count < 1 ||
+          drop.count > 2
+        )
+          return null;
+        const x = num(drop.x),
+          y = num(drop.y),
+          z = num(drop.z);
+        if (x === null || y === null || z === null) return null;
+        drops.push({ id: drop.id, kind: drop.kind, count: drop.count, x, y, z });
+      }
+      return { t: 'grenadeDrops', drops };
+    }
+    case 'grenadeInventory':
+      if (
+        !nonnegativeInt(raw.explosive) ||
+        raw.explosive > 2 ||
+        !nonnegativeInt(raw.secondary) ||
+        raw.secondary > 2 ||
+        (raw.kind !== 'flash' && raw.kind !== 'smoke')
+      )
+        return null;
+      return {
+        t: 'grenadeInventory',
+        explosive: raw.explosive,
+        secondary: raw.secondary,
+        kind: raw.kind,
+      };
     case 'weaponAction': {
       if (!nonnegativeInt(raw.revision)) return null;
       const change = parseWeaponChange(raw.change);

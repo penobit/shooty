@@ -23,6 +23,7 @@ import { cancelWeaponInspect } from './weapon-inspect.ts';
 import { updatePings } from './pings.ts';
 import { hideThirdPersonAvatar, updateThirdPersonAvatar } from './third-person-avatar.ts';
 import { updateGrenades } from './grenades.ts';
+import { updateGrenadeDrops } from './grenade-drops.ts';
 
 // Bomb pre-round countdown: the player may look around and switch weapons, but movement,
 // jumping, stance changes and firing are held back until the round goes live.
@@ -58,6 +59,7 @@ function updateMp(dt: number): void {
   updateMultiplayer(dt, localSprinting);
   const isPlaying = input.pointerLocked && !isLocalDead() && !game.gameOver;
   updateWeaponPickupPrompt(isPlaying);
+  updateGrenadeDrops(dt, isPlaying && !isRoundFrozen());
   if (!isPlaying) cancelWeaponInspect();
   updateHUD();
   updateMinimap();

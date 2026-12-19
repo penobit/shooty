@@ -210,6 +210,15 @@ export function canStartLobby(l: LobbyState): boolean {
 }
 
 // client -> host
+export interface GrenadeDrop {
+  id: number;
+  kind: GrenadeKind;
+  count: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
 export type ClientMsg =
   | { t: 'join'; name: string; team?: TeamId }
   | { t: 'setTeam'; team: TeamId }
@@ -232,6 +241,7 @@ export type ClientMsg =
     } // cosmetic fire event
   | { t: 'hit'; target: string; damage: number; headshot?: boolean; grenade?: true }
   | ({ t: 'grenade' } & GrenadeThrow)
+  | { t: 'grenadePickup'; id: number; automatic: boolean }
   | { t: 'ping'; target: PingTarget }
   | { t: 'actionStart'; kind: HoldActionKind; target?: string } // revive needs target (downed teammate id)
   | { t: 'actionCancel' }
@@ -247,6 +257,8 @@ export type HostMsg =
   | { t: 'start' } // match begins; clients spawn
   | { t: 'poses'; poses: Record<string, PoseState> } // everyone except the receiver
   | { t: 'weaponDrops'; drops: DroppedWeapon[] }
+  | { t: 'grenadeDrops'; drops: GrenadeDrop[] }
+  | { t: 'grenadeInventory'; explosive: number; secondary: number; kind: 'flash' | 'smoke' }
   | { t: 'weaponAction'; revision: number; change: WeaponChange | null }
   | { t: 'loadoutChange'; revision: number; loadout: Loadout }
   | {
@@ -340,6 +352,8 @@ export interface SessionEvents {
   start: () => void; // match begins -> gameplay must spawn local player + remote players
   poses: (poses: Record<string, PoseState>) => void;
   weaponDrops: (drops: DroppedWeapon[]) => void;
+  grenadeDrops: (drops: GrenadeDrop[]) => void;
+  grenadeInventory: (m: Extract<HostMsg, { t: 'grenadeInventory' }>) => void;
   weaponAction: (m: Extract<HostMsg, { t: 'weaponAction' }>) => void;
   loadoutChange: (m: Extract<HostMsg, { t: 'loadoutChange' }>) => void;
   shot: (m: Extract<HostMsg, { t: 'shot' }>) => void;
@@ -380,6 +394,7 @@ export interface Session {
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;
   sendHit(target: string, damage: number, headshot?: boolean): void; // damage already includes headshot multiplier
   sendGrenade(g: GrenadeThrow): void;
+  sendGrenadePickup?(id: number, automatic: boolean): void;
   sendGrenadeHit(target: string, damage: number): void;
   sendPing(target: PingTarget): void;
   sendActionStart(kind: HoldActionKind, target?: string): void; // hold F: revive / plant / defuse

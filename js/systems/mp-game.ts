@@ -33,6 +33,7 @@ import { startDeathCam, updateDeathCam, resetDeathCam, isDeathCamComplete } from
 import { resetArmor, cancelArmorUse, setPlateAppliedHandler } from './armor.ts';
 import { applyWeaponInventory, resetWeaponLoadout } from './weapon-actions.ts';
 import { clearDroppedWeapons, syncDroppedWeapons } from './weapon-drops.ts';
+import { clearGrenadeDrops, setGrenadePickupSender, syncGrenadeDrops } from './grenade-drops.ts';
 import {
   STATE_HZ,
   DEFAULT_GAME_MODE,
@@ -218,7 +219,10 @@ export function getMultiplayerOpponents(): {
 }[] {
   return (
     session?.lobby.players
-      .filter((entry) => entry.alive && entry.id !== session?.myId && !isFriendlyTeam(entry.team))
+      .filter(
+        (entry) =>
+          entry.alive && !entry.bot && entry.id !== session?.myId && !isFriendlyTeam(entry.team),
+      )
       .map(({ id, name }) => ({ name, weapon: getAvatarWeapon(id) })) ?? []
   );
 }
@@ -507,6 +511,10 @@ function beginSpectate(s: Session): void {
 }
 
 function bind(s: Session): void {
+  setGrenadePickupSender((id, automatic) => {
+    sendLocalPose(s);
+    s.sendGrenadePickup?.(id, automatic);
+  });
   unsubs.push(
     // Loadout edits during a match (menu while dead / paused) apply on the next respawn:
     // tell the host now, swap the local weapons only when the respawn arrives.
@@ -526,6 +534,12 @@ function bind(s: Session): void {
       pushPoses(others);
     }),
     s.on('weaponDrops', syncDroppedWeapons),
+    s.on('grenadeDrops', syncGrenadeDrops),
+    s.on('grenadeInventory', (m) => {
+      game.grenades = { explosive: m.explosive, flash: 0, smoke: 0, [m.kind]: m.secondary };
+      game.loadout = { ...game.loadout, grenade: m.kind };
+      updateHUD();
+    }),
     s.on('weaponAction', (m) => {
       if (dead || m.revision < weaponRevision) return;
       weaponRequestAt = -Infinity;
@@ -736,6 +750,7 @@ export function stopMultiplayerMatch(): void {
   clearAvatars();
   clearPings();
   clearDroppedWeapons();
+  clearGrenadeDrops();
   hideDeathOverlay();
   resetDeathCam();
   leaveSpectate();

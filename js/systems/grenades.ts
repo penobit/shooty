@@ -135,13 +135,13 @@ export function resetGrenades(): void {
   live.length = 0;
   clearGrenadeEffects();
   cancelGrenadeThrow();
-  game.grenades = { he: 2, flash: 0, smoke: 0, [game.loadout.grenade ?? 'flash']: 2 };
+  game.grenades = { explosive: 2, flash: 0, smoke: 0, [game.loadout.grenade ?? 'flash']: 2 };
 }
 
 /** A new life (multiplayer respawn) refills the pouch; the world keeps its smoke. */
 export function refillGrenades(): void {
   cancelGrenadeThrow();
-  game.grenades = { he: 2, flash: 0, smoke: 0, [game.loadout.grenade ?? 'flash']: 2 };
+  game.grenades = { explosive: 2, flash: 0, smoke: 0, [game.loadout.grenade ?? 'flash']: 2 };
 }
 
 export function cancelGrenadeThrow(): void {
@@ -161,7 +161,7 @@ export function prepareGrenade(kind: GrenadeKind): boolean {
     isRoundFrozen() ||
     isHoldActionActive() ||
     throwing ||
-    (kind !== 'he' && kind !== (game.loadout.grenade ?? 'flash'))
+    (kind !== 'explosive' && kind !== (game.loadout.grenade ?? 'flash'))
   )
     return false;
   if (isUsingArmor() || game.weapon.reloading || game.weapon.switching) return false;
@@ -399,7 +399,7 @@ function detonate(g: LiveGrenade): void {
   // Lift the blast point off the floor so rays clear the surface it rests on.
   const blast = at.clone();
   blast.y += 0.25;
-  if (g.kind === 'he') {
+  if (g.kind === 'explosive') {
     spawnExplosion(at);
     blastGlass(blast, HE_RADIUS, hasBlastSightToGlass);
     if (g.local) applyHeDamage(blast);

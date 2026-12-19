@@ -30,7 +30,7 @@ export type LoadoutSlot = 'primary' | 'secondary';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Distinct canister silhouettes for grenade tiles and the detail preview. */
-export function buildGrenadeIcon(kind: Exclude<GrenadeKind, 'he'>): SVGSVGElement {
+export function buildGrenadeIcon(kind: Exclude<GrenadeKind, 'explosive'>): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 64 96');
   svg.setAttribute('aria-hidden', 'true');
@@ -223,7 +223,7 @@ export class LoadoutPanelElement extends HTMLElement {
   private loadout: Loadout = currentLoadout();
   private activeSlot: LoadoutSlot = 'primary';
   private inspect: Inspect | null = null;
-  private grenadeInspect: Exclude<GrenadeKind, 'he'> | null = null;
+  private grenadeInspect: Exclude<GrenadeKind, 'explosive'> | null = null;
   private grenadeActive = false;
   private unsubscribe: (() => void) | null = null;
 
@@ -300,7 +300,7 @@ export class LoadoutPanelElement extends HTMLElement {
     this.commit(next);
   }
 
-  selectGrenade(grenade: Exclude<GrenadeKind, 'he'>): void {
+  selectGrenade(grenade: Exclude<GrenadeKind, 'explosive'>): void {
     this.grenadeActive = true;
     this.grenadeInspect = null;
     this.commit({ ...this.loadout, grenade });
@@ -354,7 +354,7 @@ export class LoadoutPanelElement extends HTMLElement {
     this.grenadeGrid.setAttribute('role', 'group');
     this.grenadeGrid.setAttribute('aria-label', 'Grenade');
     for (const kind of GRENADE_KINDS) {
-      if (kind === 'he') continue;
+      if (kind === 'explosive') continue;
       const button = el('button', 'loadoutTile');
       button.type = 'button';
       button.dataset.grenade = kind;

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera } from 'three';
+vi.mock('./grenade-drops.ts', () => ({ interactGrenadeDrop: vi.fn(() => false) }));
 vi.mock('./grenades.ts', () => ({
   prepareGrenade: vi.fn(),
   throwGrenade: vi.fn(),

@@ -2,6 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { cleanName, num, parseClientMsg, parseHostMsg, parseLobby, parsePose } from './validate.ts';
 
 describe('network validation', () => {
+  it('validates grenade drop, inventory, and pickup messages', () => {
+    const drop = { id: 1, kind: 'smoke', count: 2, x: 0, y: 1, z: 2 };
+    expect(parseHostMsg({ t: 'grenadeDrops', drops: [drop] })).toEqual({
+      t: 'grenadeDrops',
+      drops: [drop],
+    });
+    expect(parseHostMsg({ t: 'grenadeDrops', drops: [{ ...drop, count: 3 }] })).toBeNull();
+    expect(
+      parseHostMsg({ t: 'grenadeInventory', explosive: 2, secondary: 1, kind: 'flash' }),
+    ).not.toBeNull();
+    expect(
+      parseHostMsg({ t: 'grenadeInventory', explosive: 3, secondary: 1, kind: 'flash' }),
+    ).toBeNull();
+    expect(parseClientMsg({ t: 'grenadePickup', id: 1, automatic: true })).not.toBeNull();
+    expect(parseClientMsg({ t: 'grenadePickup', id: -1, automatic: true })).toBeNull();
+  });
   it('cleans names and clamps finite numbers', () => {
     expect(cleanName('  <Ada>\nLovelace  ')).toBe('AdaLovelace');
     expect(cleanName('   ')).toBe('Player');

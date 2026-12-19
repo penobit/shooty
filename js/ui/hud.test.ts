@@ -12,6 +12,8 @@ const fixtures = vi.hoisted(() => ({
     armor: 1,
     weapon: { ammo: 6, reserve: 12 as number },
     kit: 'assault',
+    loadout: { grenade: 'flash' as 'flash' | 'smoke' },
+    grenades: { explosive: 2, flash: 1, smoke: 0 },
   },
   player: { hp: 87, maxHp: 100, armor: 60, maxArmor: 100, pos: { x: 0, z: 0 }, yaw: 0 },
   equipped: 'pistol' as string | null,
@@ -53,7 +55,7 @@ vi.mock('../systems/mp-game.ts', () => ({
 }));
 
 document.body.innerHTML =
-  '<canvas></canvas><div id="msg"></div><div id="hud"><vitals-overlay></vitals-overlay><div id="dmgFlash"></div><armor-meter></armor-meter><span id="score"></span><span id="enemyCount"></span><span id="ammo"></span><span id="reserve"></span><span id="weaponName"></span><div id="crosshair"></div><div id="hitMarker"></div><div id="toast"></div><ol id="opponentRoster"></ol></div>';
+  '<canvas></canvas><div id="msg"></div><div id="hud"><vitals-overlay></vitals-overlay><div id="dmgFlash"></div><armor-meter></armor-meter><span id="score"></span><span id="enemyCount"></span><span id="primaryGrenadeCount"></span><span id="secondaryGrenadeEquipment"><span id="secondaryGrenadeLabel"></span><span id="secondaryGrenadeCount"></span></span><span id="ammo"></span><span id="reserve"></span><span id="weaponName"></span><div id="crosshair"></div><div id="hitMarker"></div><div id="toast"></div><ol id="opponentRoster"></ol></div>';
 const hud = await import('./hud.ts');
 const vitals = await import('./vitals-overlay.ts');
 
@@ -93,6 +95,20 @@ it('updates HUD values, crosshair, and temporary feedback', () => {
   expect(document.getElementById('toast')?.textContent).toBe('Armor added');
   vi.advanceTimersByTime(1600);
   expect(document.getElementById('toast')?.classList.contains('show')).toBe(false);
+});
+
+it('updates grenade counts and the equipped secondary type', () => {
+  fixtures.game.loadout.grenade = 'smoke';
+  fixtures.game.grenades = { explosive: 1, flash: 0, smoke: 2 };
+  hud.updateHUD();
+  expect(document.getElementById('primaryGrenadeCount')?.textContent).toBe('1');
+  expect(document.getElementById('secondaryGrenadeCount')?.textContent).toBe('2');
+  expect(document.getElementById('secondaryGrenadeEquipment')?.dataset.kind).toBe('smoke');
+  expect(document.getElementById('secondaryGrenadeEquipment')?.getAttribute('aria-label')).toBe(
+    'SMOKE GRENADE, 2',
+  );
+  fixtures.game.loadout.grenade = 'flash';
+  fixtures.game.grenades = { explosive: 2, flash: 1, smoke: 0 };
 });
 
 it('renders solo menus and tracks directional damage', () => {
@@ -139,7 +155,7 @@ it('renders the multiplayer score line and opponent roster', () => {
   expect(document.getElementById('opponentRoster')?.hidden).toBe(false);
 });
 
-it('renders the solo opponent roster and hides it while not started', () => {
+it('does not show bot names in the solo opponent roster', () => {
   fixtures.enemies.push(
     { name: 'Enemy one', userData: { dead: false, weapon: 'pistol' } },
     { name: 'Enemy two', userData: { dead: false } },
@@ -147,15 +163,12 @@ it('renders the solo opponent roster and hides it while not started', () => {
   );
   hud.updateHUD();
   const rows = document.querySelectorAll('#opponentRoster li');
-  expect(rows).toHaveLength(2);
-  expect(rows[0]?.textContent).toContain('Enemy one');
-  expect(rows[0]?.textContent).toContain('PISTOL');
-  expect(rows[1]?.textContent).toContain('—');
+  expect(rows).toHaveLength(0);
   expect(document.getElementById('opponentRoster')?.hidden).toBe(true);
 
   fixtures.game.started = true;
   hud.updateHUD();
-  expect(document.getElementById('opponentRoster')?.hidden).toBe(false);
+  expect(document.getElementById('opponentRoster')?.hidden).toBe(true);
 });
 
 it('shows unarmed and infinite-reserve formatting', () => {

@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameMode, PlayerInfo, PoseState, RoundState, Session } from '../net/protocol.ts';
+vi.mock('./grenade-drops.ts', () => ({
+  clearGrenadeDrops: vi.fn(),
+  setGrenadePickupSender: vi.fn(),
+  syncGrenadeDrops: vi.fn(),
+}));
 vi.mock('./grenades.ts', () => ({
   cancelGrenadeThrow: vi.fn(),
   refillGrenades: vi.fn(),
@@ -1105,6 +1110,7 @@ describe('multiplayer opponents', () => {
         { ...foe, id: 'dead', alive: false },
         { ...foe, id: 'mate', team: 0 },
         { ...foe, id: 'enemy', name: 'Enemy', team: 1 },
+        { ...foe, id: 'bot', name: 'Bot', team: 1, bot: true },
       ],
     });
     expect(getMultiplayerOpponents()).toEqual([{ name: 'Enemy', weapon: 'pistol' }]);
