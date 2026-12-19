@@ -28,6 +28,7 @@ import { applyTraversalPose } from '../systems/traversal-pose.ts';
 import type { TraversalKind } from '../systems/traversal.ts';
 import { DEFAULT_SKIN, type SkinKey } from '../skins/definitions.ts';
 import { applyDownedPose, applyRevivePose } from '../systems/downed-pose.ts';
+import { castImpactRay, getImpactTargets } from '../core/raycaster.ts';
 
 // One avatar per remote player. Poses arrive at ~20 Hz and are rendered INTERP_DELAY seconds
 // in the past so there are normally two snapshots to interpolate between.
@@ -46,6 +47,9 @@ const WINDOW_BREAK_T = 0.25;
 const WINDOW_BREAK_REACH = 0.6;
 const DOWNED_BLEND_RATE = 6;
 const ACTION_BLEND_RATE = 8;
+const TAG_NEAR_DISTANCE = 4;
+const tagOrigin = new THREE.Vector3();
+const tagDirection = new THREE.Vector3();
 
 interface Snapshot {
   t: number; // arrival time, seconds (performance.now() / 1000)
@@ -150,6 +154,7 @@ function makeTag(name: string, friendly: boolean): THREE.Sprite {
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, fog: false });
   const sprite = new THREE.Sprite(mat);
+  sprite.visible = false;
   sprite.scale.set(1.2, 0.3, 1);
   sprite.position.set(0, 2.25, 0);
   return sprite;
@@ -179,9 +184,9 @@ function applyAvatarStyle(av: Avatar, friendly: boolean): void {
     av.tag.userData.friendly = friendly;
     av.group.add(av.tag);
   }
-  // Teammate tags stay visible through geometry; enemy tags are depth-tested.
-  av.tag.material.depthTest = !friendly;
-  av.tag.renderOrder = friendly ? 1000 : 0;
+  // Neither team's tags should reveal players through cover.
+  av.tag.material.depthTest = true;
+  av.tag.renderOrder = 0;
 }
 
 function createAvatar(info: RosterEntry): Avatar {
@@ -373,6 +378,7 @@ export function teleportAvatar(
   av.downedBlend = 0;
   av.actionBlend = 0;
   av.group.visible = true;
+  av.tag.visible = false;
 }
 
 /**
@@ -714,5 +720,22 @@ export function updateAvatars(dt: number): void {
       const intensity = Math.max(0, av.hitFlash / HIT_FLASH_TIME);
       setEnemyHitFlash(body, intensity);
     }
+  }
+  camera.getWorldPosition(tagOrigin);
+  camera.getWorldDirection(tagDirection);
+  scene.updateMatrixWorld(true);
+  const hit = castImpactRay(
+    tagOrigin,
+    tagDirection,
+    getImpactTargets(getAvatarHitMeshes()),
+    camera.far,
+  );
+  const aimedId: unknown = hit?.object.userData.playerId;
+  for (const av of avatars.values()) {
+    av.tag.visible =
+      !av.dead &&
+      av.group.visible &&
+      (av.group.position.distanceToSquared(tagOrigin) <= TAG_NEAR_DISTANCE ** 2 ||
+        av.id === aimedId);
   }
 }

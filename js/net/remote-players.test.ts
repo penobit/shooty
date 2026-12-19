@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import * as THREE from 'three';
+import { camera, scene } from '../core/scene.ts';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { TEAM_COLORS, type PoseState } from './protocol.ts';
 import {
@@ -30,6 +31,15 @@ import {
 vi.mock('../core/scene.ts', () => ({
   scene: new THREE.Scene(),
   camera: new THREE.PerspectiveCamera(),
+}));
+vi.mock('../core/raycaster.ts', () => ({
+  getImpactTargets: (actors: THREE.Object3D[]) => actors,
+  castImpactRay: (
+    origin: THREE.Vector3,
+    direction: THREE.Vector3,
+    targets: THREE.Object3D[],
+    far: number,
+  ) => new THREE.Raycaster(origin, direction, 0, far).intersectObjects(targets, false)[0],
 }));
 const traversalMocks = vi.hoisted(() => ({ apply: vi.fn(), shatter: vi.fn(() => true) }));
 vi.mock('../systems/traversal-pose.ts', () => ({ applyTraversalPose: traversalMocks.apply }));
@@ -176,7 +186,7 @@ it('tracks poses, deaths, teleports, tags, and collision bodies', () => {
   expect(getAvatarWeapon('bob')).toBe('pistol');
   expect(getAvatarColliders()).toHaveLength(1);
   setTeammateTagsVisible(1);
-  expect(avatar.tag.renderOrder).toBe(1000);
+  expect(avatar.tag.renderOrder).toBe(0);
   avatarDamaged('bob');
   expect(avatar.hitFlash).toBeGreaterThan(0);
   setAvatarDead('bob', true);
@@ -235,8 +245,8 @@ it('renders teammates blue and enemies red from the viewer perspective', () => {
   setTeammateTagsVisible(1);
   expect(blue.friendly).toBe(true);
   expect(blue.body.userData.eyes[0].material.color.getHex()).toBe(TEAM_COLORS[1]);
-  expect(blue.tag.material.depthTest).toBe(false);
-  expect(blue.tag.renderOrder).toBe(1000);
+  expect(blue.tag.material.depthTest).toBe(true);
+  expect(blue.tag.renderOrder).toBe(0);
   const red = getAvatar('red');
   expect(red?.friendly).toBe(false);
   expect(red?.body.userData.eyes[0].material.color.getHex()).toBe(TEAM_COLORS[0]);
@@ -249,11 +259,36 @@ it('renders teammates blue and enemies red from the viewer perspective', () => {
   expect(blue.tag.material.depthTest).toBe(true);
   expect(blue.tag.renderOrder).toBe(0);
   expect(red?.friendly).toBe(true);
-  expect(red?.tag.material.depthTest).toBe(false);
-  expect(red?.tag.renderOrder).toBe(1000);
+  expect(red?.tag.material.depthTest).toBe(true);
+  expect(red?.tag.renderOrder).toBe(0);
 
   blue.lastWeapon = 'unarmed';
   expect(getAvatarWeapon('blue')).toBeNull();
+});
+
+it('shows tags only for nearby or aimed-at players, without revealing players behind cover', () => {
+  camera.position.set(0, 0, 0);
+  camera.rotation.set(0, 0, 0);
+  const target = ensureAvatar({ id: 'target', name: 'Target', team: 0 });
+  const other = ensureAvatar({ id: 'other', name: 'Other', team: 1 });
+  teleportAvatar('target', 0, 0, -10, 0);
+  teleportAvatar('other', 3, 0, -10, 0);
+  expect(target.tag.visible).toBe(false);
+  updateAvatars(0.01);
+  expect(target.tag.visible).toBe(true);
+  expect(other.tag.visible).toBe(false);
+  camera.rotation.y = Math.PI / 2;
+  updateAvatars(0.01);
+  expect(target.tag.visible).toBe(false);
+  teleportAvatar('other', 2, 0, 0, 0);
+  updateAvatars(0.01);
+  expect(other.tag.visible).toBe(true);
+  expect(other.tag.material.depthTest).toBe(true);
+  setAvatarDead('other', true);
+  updateAvatars(0.01);
+  expect(other.tag.visible).toBe(false);
+  camera.rotation.set(0, 0, 0);
+  scene.updateMatrixWorld(true);
 });
 
 it('plays shot effects for visible avatars and falls back for unknown weapons', () => {
