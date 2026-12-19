@@ -648,7 +648,8 @@ export function updateThirdPersonAvatar(dt: number, _moving: boolean, sprinting:
   );
 
   const downed = isLocalDowned();
-  const holdAction = !downed && getActiveHoldAction() !== null;
+  const actionKind = !downed ? getActiveHoldAction()?.kind : undefined;
+  const holdAction = actionKind !== undefined;
   av.animTime += dt;
   av.downedBlend += ((downed ? 1 : 0) - av.downedBlend) * expK(dt, 6);
   av.actionBlend += ((holdAction ? 1 : 0) - av.actionBlend) * expK(dt, 8);
@@ -894,7 +895,7 @@ export function updateThirdPersonAvatar(dt: number, _moving: boolean, sprinting:
   }
   // Knock-down / revive poses override everything above (systems/downed.ts).
   applyDownedPose(u, body, av.downedBlend, av.animTime, Math.min(1, hSpeed / 0.4));
-  if (av.actionBlend > 0) applyRevivePose(u, body, av.actionBlend, av.animTime);
+  if (av.actionBlend > 0) applyRevivePose(u, body, av.actionBlend, av.animTime, actionKind);
 
   u.muzzleFlash.visible = u.flashT > 0;
   if (u.muzzleFlash.visible) u.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.4);

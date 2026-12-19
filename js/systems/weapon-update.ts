@@ -30,7 +30,7 @@ import { traversalProgress } from './traversal.ts';
 import { updateTraversalHands } from '../models/traversal-hands.ts';
 import { updateReviveHands } from '../models/revive-hands.ts';
 import { isLocalDowned } from './downed-state.ts';
-import { isHoldActionActive } from './hold-action.ts';
+import { getActiveHoldAction, getHoldActionProgress } from './hold-action.ts';
 
 type FlashMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
@@ -76,10 +76,11 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
     updateTraversalHands(null, 0);
   }
   // Knocked down / holding F (systems/downed.ts): gun put away, no fire or reload; a hold
-  // action shows the pumping revive hands instead.
+  // action shows its own hands and equipment instead.
   const downed = isLocalDowned();
-  const holding = !downed && isHoldActionActive();
-  updateReviveHands(holding && !thirdPerson, dt);
+  const action = !downed ? getActiveHoldAction() : null;
+  const holding = action !== null;
+  updateReviveHands(!thirdPerson ? (action?.kind ?? null) : null, dt, getHoldActionProgress() ?? 0);
   if (downed || holding) {
     cancelWeaponInspect();
     game.weapon.reloading = false;

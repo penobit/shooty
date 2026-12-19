@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { EnemyUserData } from './enemy-ai.ts';
+import type { HoldActionKind } from '../net/protocol.ts';
 
 // Full-body knock-down and revive poses on the shared character rig, used by the local
 // third-person avatar and by remote avatars. Conventions match systems/traversal-pose.ts:
@@ -13,7 +14,6 @@ const WAIST_Y = 0.92;
 /** Downed bodies lie partly on their side (radians about the spine). */
 export const DOWNED_ROLL = 0.5;
 const CRAWL_HZ = 0.9;
-const PUMP_HZ = 1.8;
 
 const eulerTmp = new THREE.Euler();
 const quatTmp = new THREE.Quaternion();
@@ -87,34 +87,32 @@ export function applyDownedPose(
 }
 
 /**
- * Kneeling next to someone and pressing down with both hands (revive; also used for
- * plant / defuse). `time` (s) drives the rhythmic chest-compression pump.
+ * Kneeling with a distinct one-handed action and a steady supporting hand.
  */
 export function applyRevivePose(
   u: EnemyUserData,
   body: THREE.Object3D,
   weight: number,
   time: number,
+  kind: HoldActionKind = 'revive',
 ): void {
   const w = THREE.MathUtils.clamp(weight, 0, 1);
   if (w <= 0) return;
-  const pump = Math.max(0, Math.sin(time * Math.PI * 2 * PUMP_HZ));
+  const motion = Math.sin(time * (kind === 'plant' ? 8 : 4));
   const hipsY = -0.5;
   // Undo any prone tilt left from the stance posing.
   body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, 0, w);
   body.position.y = THREE.MathUtils.lerp(body.position.y, 0, w);
   u.hips.position.y = THREE.MathUtils.lerp(u.hips.position.y, hipsY, w);
   lerpTo(u.hips, 'y', 0, w);
-  leanTorso(u, 0.6 + pump * 0.12, hipsY, w);
+  leanTorso(u, kind === 'plant' ? 0.35 : 0.6, hipsY, w);
   lerpTo(u.head, 'x', 0.35, w);
   lerpTo(u.head, 'y', 0, w);
   // Lead leg planted (thigh level, shin down), trailing knee on the ground.
   blendLeg(u.legL, u.kneeL, u.footL, -1.45, 1.5, 0, w);
   blendLeg(u.legR, u.kneeR, u.footR, -0.1, 1.55, 0.6, w);
-  // Both arms reach forward and down, elbows locking out on each compression.
-  const elbow = -0.45 + pump * 0.35;
-  blendQuat(u.armL.quaternion, -0.95 - pump * 0.1, 0, -0.2, w);
-  blendQuat(u.armR.quaternion, -0.95 - pump * 0.1, 0, 0.2, w);
-  blendQuat(u.elbowL.quaternion, elbow, 0, 0, w);
-  blendQuat(u.elbowR.quaternion, elbow, 0, 0, w);
+  blendQuat(u.armL.quaternion, kind === 'plant' ? -1.05 : -0.9, 0, -0.3, w);
+  blendQuat(u.elbowL.quaternion, -1.1, 0, 0, w);
+  blendQuat(u.armR.quaternion, (kind === 'plant' ? -1.2 : -1.05) + motion * 0.06, 0, 0.3, w);
+  blendQuat(u.elbowR.quaternion, -1.25 + motion * 0.12, 0, 0, w);
 }

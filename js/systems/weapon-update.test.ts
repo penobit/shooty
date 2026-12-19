@@ -315,7 +315,7 @@ describe('weapon update', () => {
     input.mouseDown = false;
   });
 
-  it('shows the pumping revive hands instead of the gun during a hold action', () => {
+  it('shows the injector instead of the gun during a revive', () => {
     installWeapon('ar');
     resetHoldActions();
     setHoldActionSender({ start: vi.fn(), cancel: vi.fn() });
@@ -325,11 +325,28 @@ describe('weapon update', () => {
     updateWeapon(0.05, false, false);
     expect(gunGroup.visible).toBe(false);
     expect(areReviveHandsVisible()).toBe(true);
+    expect(camera.getObjectByName('revive-injector')?.visible).toBe(true);
+    expect(camera.getObjectByName('plant-bomb')?.visible).toBe(false);
     expect(f.shoot).not.toHaveBeenCalled();
     resetHoldActions();
     input.mouseDown = false;
     for (let i = 0; i < 30; i++) updateWeapon(0.05, false, false);
     expect(areReviveHandsVisible()).toBe(false);
+  });
+
+  it('shows the bomb while planting and a tool while defusing', () => {
+    installWeapon('ar');
+    for (const kind of ['plant', 'defuse'] as const) {
+      resetHoldActions();
+      setHoldActionSender({ start: vi.fn(), cancel: vi.fn() });
+      registerHoldActionProvider(() => ({ kind, label: kind }));
+      beginHoldAction();
+      updateWeapon(0.1, false, false);
+      expect(camera.getObjectByName('plant-bomb')?.visible).toBe(kind === 'plant');
+      expect(camera.getObjectByName('defuse-tool')?.visible).toBe(kind === 'defuse');
+      expect(camera.getObjectByName('revive-injector')?.visible).toBe(false);
+    }
+    resetHoldActions();
   });
 
   it('ticks cooldowns but suspends reload, shooting and auto-reload while an mp action is pending', () => {

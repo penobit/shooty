@@ -703,7 +703,7 @@ export function updateAvatars(dt: number): void {
     if (pose && traversing) breakWindowIfReached(av, pose.yaw);
     // Knock-down / revive poses override the stance and aim posing above.
     applyDownedPose(u, body, av.downedBlend, av.animTime, av.speed > 0 ? 1 : 0);
-    if (av.actionBlend > 0) applyRevivePose(u, body, av.actionBlend, av.animTime);
+    if (av.actionBlend > 0) applyRevivePose(u, body, av.actionBlend, av.animTime, pose?.action);
 
     u.muzzleFlash.visible = u.flashT > 0;
     if (u.muzzleFlash.visible) u.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.4);

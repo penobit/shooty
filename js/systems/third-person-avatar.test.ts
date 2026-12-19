@@ -382,7 +382,7 @@ describe('local third-person avatar', () => {
     expect(body().rotation.y).toBe(0);
   });
 
-  it('kneels and pumps with both hands while reviving', () => {
+  it('kneels with the weapon put away while reviving', () => {
     setMatchCameraMode('tpp');
     resetHoldActions();
     setHoldActionSender({ start: vi.fn(), cancel: vi.fn() });
