@@ -111,6 +111,26 @@ it('updates grenade counts and the equipped secondary type', () => {
   fixtures.game.grenades = { explosive: 2, flash: 1, smoke: 0 };
 });
 
+it('does not rewrite unchanged HUD values but updates changed values immediately', () => {
+  hud.updateHUD();
+  const score = document.getElementById('score') as HTMLElement;
+  const equipment = document.getElementById('secondaryGrenadeEquipment') as HTMLElement;
+  const observer = new MutationObserver(() => {});
+  observer.observe(score, { childList: true, characterData: true, subtree: true });
+  observer.observe(equipment, { attributes: true, childList: true, subtree: true });
+  hud.updateHUD();
+  expect(observer.takeRecords()).toHaveLength(0);
+  fixtures.game.score++;
+  fixtures.game.grenades.flash++;
+  hud.updateHUD();
+  expect(score.textContent).toBe(String(fixtures.game.score));
+  expect(equipment.getAttribute('aria-label')).toBe('FLASHBANG, 2');
+  expect(observer.takeRecords().length).toBeGreaterThan(0);
+  fixtures.game.score--;
+  fixtures.game.grenades.flash--;
+  observer.disconnect();
+});
+
 it('renders solo menus and tracks directional damage', () => {
   hud.showMenu();
   expect(hud.msgEl.textContent).toContain('PLAY');

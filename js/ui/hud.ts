@@ -27,6 +27,9 @@ const crosshairEl = document.getElementById('crosshair') as HTMLElement;
 const hitMarkerEl = document.getElementById('hitMarker') as HTMLElement;
 const toastEl = document.getElementById('toast') as HTMLElement;
 const opponentRoster = document.getElementById('opponentRoster') as HTMLOListElement;
+const primaryGrenadeCount = document.getElementById('primaryGrenadeCount');
+const secondaryGrenadeCount = document.getElementById('secondaryGrenadeCount');
+const secondaryGrenadeEquipment = document.getElementById('secondaryGrenadeEquipment');
 let renderedOpponents = '';
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let sprintCrosshairGap = 0;
@@ -89,40 +92,44 @@ function updateDamageDirections(): void {
   }
 }
 
+function setText(element: HTMLElement | null, value: string): void {
+  if (element && element.textContent !== value) element.textContent = value;
+}
+
 export function updateHUD(): void {
   const secondary = game.loadout?.grenade ?? 'flash';
-  const primaryCount = document.getElementById('primaryGrenadeCount');
-  const secondaryCount = document.getElementById('secondaryGrenadeCount');
-  const secondaryEquipment = document.getElementById('secondaryGrenadeEquipment');
-  if (primaryCount) primaryCount.textContent = String(game.grenades?.explosive ?? 0);
-  if (secondaryCount) secondaryCount.textContent = String(game.grenades?.[secondary] ?? 0);
-  if (secondaryEquipment) {
-    secondaryEquipment.dataset.kind = secondary;
-    secondaryEquipment.setAttribute(
-      'aria-label',
-      `${GRENADES[secondary].name}, ${game.grenades?.[secondary] ?? 0}`,
-    );
+  setText(primaryGrenadeCount, String(game.grenades?.explosive ?? 0));
+  setText(secondaryGrenadeCount, String(game.grenades?.[secondary] ?? 0));
+  if (secondaryGrenadeEquipment) {
+    if (secondaryGrenadeEquipment.dataset.kind !== secondary)
+      secondaryGrenadeEquipment.dataset.kind = secondary;
+    const label = `${GRENADES[secondary].name}, ${game.grenades?.[secondary] ?? 0}`;
+    if (secondaryGrenadeEquipment.getAttribute('aria-label') !== label)
+      secondaryGrenadeEquipment.setAttribute('aria-label', label);
   }
   updateDamageDirections();
   updateVitalsHud();
   if (game.mode === 'mp') {
     // repurposed pills: team scores (rounds won in bomb mode; ffa has no teams) and my kills
-    scoreEl.textContent =
+    setText(
+      scoreEl,
       getMpGameMode() === 'ffa'
         ? 'FREE FOR ALL'
-        : TEAM_NAMES[0] + ' ' + game.mpScores[0] + ' / ' + TEAM_NAMES[1] + ' ' + game.mpScores[1];
-    enemyCountEl.textContent = String(game.score);
+        : TEAM_NAMES[0] + ' ' + game.mpScores[0] + ' / ' + TEAM_NAMES[1] + ' ' + game.mpScores[1],
+    );
+    setText(enemyCountEl, String(game.score));
   } else {
-    scoreEl.textContent = String(game.score);
-    enemyCountEl.textContent = String(enemies.length);
+    setText(scoreEl, String(game.score));
+    setText(enemyCountEl, String(enemies.length));
   }
   const equipped = getEquippedWeapon();
   const hasAmmo = equipped !== null && equipped !== 'knife';
-  ammoEl.textContent = hasAmmo ? String(game.weapon.ammo) : '–';
-  reserveEl.textContent = hasAmmo
-    ? String(game.weapon.reserve === Infinity ? '∞' : game.weapon.reserve)
-    : '–';
-  weaponNameEl.textContent = equipped ? WEAPONS[equipped].name : 'UNARMED';
+  setText(ammoEl, hasAmmo ? String(game.weapon.ammo) : '–');
+  setText(
+    reserveEl,
+    hasAmmo ? String(game.weapon.reserve === Infinity ? '∞' : game.weapon.reserve) : '–',
+  );
+  setText(weaponNameEl, equipped ? WEAPONS[equipped].name : 'UNARMED');
   renderOpponents();
 }
 
@@ -137,7 +144,8 @@ function updateVitalsHud(): void {
 
 function renderOpponents(): void {
   const opponents = game.mode === 'mp' ? getMultiplayerOpponents() : [];
-  opponentRoster.hidden = !game.started || opponents.length === 0;
+  const hidden = !game.started || opponents.length === 0;
+  if (opponentRoster.hidden !== hidden) opponentRoster.hidden = hidden;
   const snapshot = JSON.stringify(opponents);
   if (snapshot === renderedOpponents) return;
   renderedOpponents = snapshot;
