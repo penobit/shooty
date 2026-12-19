@@ -185,6 +185,29 @@ describe('model construction and lifecycle', () => {
     }
   });
 
+  it('gives Morty blue jeans while keeping his shirt yellow', async () => {
+    const { buildEnemyModel, disposeEnemyModel, getEnemyRenderResources, setEnemyHitFlash } =
+      await import('./characters/enemy.ts');
+    const morty = buildEnemyModel('morty');
+    const hips = morty.userData.hips as THREE.Group;
+    const upper = morty.userData.upper as THREE.Group;
+    const pelvis = hips.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    const shirt = upper.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    const thigh = (morty.userData.legL as THREE.Group).children[0] as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.MeshStandardMaterial
+    >;
+    expect(pelvis.material.color.getHex()).toBe(0x315e9d);
+    expect(thigh.material).toBe(pelvis.material);
+    expect(shirt.material.color.getHex()).toBe(0xf3d34f);
+    expect(getEnemyRenderResources(morty).materials).toContain(pelvis.material);
+    setEnemyHitFlash(morty, 1);
+    expect(pelvis.material.emissive.r).toBeCloseTo(0.5);
+    const dispose = vi.spyOn(pelvis.material, 'dispose');
+    disposeEnemyModel(morty);
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
   it('animates armor, slide legs, and the active weapon mount', async () => {
     const { camera } = await import('../core/scene.ts');
     const { player } = await import('../entities/player.ts');

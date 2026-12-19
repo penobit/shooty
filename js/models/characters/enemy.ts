@@ -120,6 +120,11 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     }
   }
   const materials = Object.values(m);
+  const pants =
+    skin === 'morty'
+      ? new THREE.MeshStandardMaterial({ color: 0x315e9d, roughness: 0.9 })
+      : m.uniform;
+  if (pants !== m.uniform) materials.push(pants);
   const hitMaterials = materials.filter(
     (material): material is THREE.MeshStandardMaterial =>
       material instanceof THREE.MeshStandardMaterial,
@@ -179,7 +184,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
         [0.16, 1.0],
         [0.001, 1.01],
       ],
-      m.uniform,
+      pants,
       1.3,
       0.68,
     ),
@@ -433,13 +438,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
 
     add(
       hip,
-      segment(
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(0, -LEG.thigh, 0),
-        0.088,
-        m.uniform,
-        12,
-      ),
+      segment(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -LEG.thigh, 0), 0.088, pants, 12),
       'leg',
       true,
     );
@@ -447,18 +446,22 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     const knee = new THREE.Group();
     knee.position.set(0, -LEG.thigh, 0);
     hip.add(knee);
-    add(knee, ball(0.075, m.uniform, 14), 'leg');
+    add(knee, ball(0.075, pants, 14), 'leg');
     add(
       knee,
-      segment(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -LEG.shin, 0), 0.068, m.uniform, 12),
+      segment(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -LEG.shin, 0), 0.068, pants, 12),
       'leg',
       true,
     );
     // calf bulge and knee pad
-    const calf = add(knee, ball(0.07, m.uniform, 14), 'leg');
+    const calf = add(knee, ball(0.07, pants, 14), 'leg');
     calf.scale.set(1, 1.8, 1);
     calf.position.set(0, -0.13, -0.015);
-    add(knee, rbox(0.13, 0.12, 0.06, m.gear, 0.025), 'leg').position.set(0, 0, 0.085);
+    add(knee, rbox(0.13, 0.12, 0.06, skin === 'morty' ? pants : m.gear, 0.025), 'leg').position.set(
+      0,
+      0,
+      0.085,
+    );
 
     const ankle = new THREE.Group();
     ankle.position.set(0, -LEG.shin, 0);
