@@ -2063,6 +2063,16 @@ touch-controls[hidden] {
   right: 36%;
   bottom: 5%;
 }
+.touch-actions .touch-grenade-primary {
+  right: 32%;
+  top: 28%;
+  color: #ffbb70;
+}
+.touch-actions .touch-grenade-secondary {
+  right: 40%;
+  top: 28%;
+  color: #b6dce4;
+}
 @media (pointer: coarse) {
   #minimap {
     top: max(10px, env(safe-area-inset-top));

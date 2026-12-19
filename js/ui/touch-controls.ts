@@ -2,6 +2,8 @@ import { input, lookBy } from '../systems/input.ts';
 import { game, getEquippedWeapon } from '../state.ts';
 import { exitGameControl, isTouchDevice } from '../systems/touch-session.ts';
 import { queueTouchSniperShot } from '../systems/touch-shot.ts';
+import { cancelGrenadeThrow, prepareGrenade, throwGrenade } from '../systems/grenades.ts';
+import type { GrenadeKind } from '../weapons/grenades.ts';
 
 const actions = [
   ['AIM AND FIRE', 'fire'],
@@ -12,7 +14,9 @@ const actions = [
   ['SWITCH', 'q'],
   ['USE', 'f'],
   ['PLATE', '4'],
-  ['LOADOUT', 'e'],
+  ['PRIMARY GRENADE', 'grenade-primary'],
+  ['SECONDARY GRENADE', 'grenade-secondary'],
+  ['LOADOUT', 'l'],
   ['MIC', 'k'],
   ['PAUSE', 'pause'],
 ] as const;
@@ -27,7 +31,11 @@ const icons: Record<string, string> = {
   q: '<path d="M4 8h15l-3-3m3 3-3 3M20 16H5l3-3m-3 3 3 3"/>',
   f: '<path d="M8 12V6a2 2 0 0 1 4 0v5-4a2 2 0 0 1 4 0v5-3a2 2 0 0 1 4 0v6c0 4-3 6-7 6s-6-2-8-6l-1-2a2 2 0 0 1 3-2z"/>',
   '4': '<path d="M12 3 20 6v5c0 5-3 8-8 10-5-2-8-5-8-10V6zM12 8v7m-3-3h6"/>',
-  e: '<path d="M5 7h14v13H5zM9 7V4h6v3m-3 4v5m-2-2h4"/>',
+  l: '<path d="M5 7h14v13H5zM9 7V4h6v3m-3 4v5m-2-2h4"/>',
+  'grenade-primary':
+    '<path d="M9 7V5h6v2m-5-3c-3-4-6 0-3 2m8 0 3-2 2 2-3 3M8 9c-2 2-3 4-3 7a7 7 0 0 0 14 0c0-3-1-5-3-7zM8 13h8m-8 4h8"/>',
+  'grenade-secondary':
+    '<path d="M9 6V4h6v2m-5-2C7 0 4 4 7 6m8 0 3-2 2 2-3 3M8 8h8l1 3v9H7v-9zM8 14h8m-8 3h8"/>',
   k: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/>',
   pause: '<path d="M9 5v14M15 5v14"/>',
 };
@@ -42,12 +50,16 @@ export class TouchControls extends HTMLElement {
   private fireX = 0;
   private fireY = 0;
   private sniperHeld = false;
+  private grenadePointer: number | null = null;
+  private grenadeKind: GrenadeKind | null = null;
+  private grenadeX = 0;
+  private grenadeY = 0;
 
   connectedCallback(): void {
     if (!isTouchDevice()) return;
     this.innerHTML = `<div class="touch-look" aria-label="Drag to look"></div>
       <div class="touch-stick" aria-label="Movement joystick"><span></span></div>
-      <div class="touch-actions">${actions.map(([label, action]) => `<button type="button" class="touch-${action === 'fire' ? 'fire' : label.toLowerCase()}" data-action="${action}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[action]}</svg></button>`).join('')}</div>`;
+      <div class="touch-actions">${actions.map(([label, action]) => `<button type="button" class="touch-${action.startsWith('grenade-') ? action : action === 'fire' ? 'fire' : label.toLowerCase()}" data-action="${action}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[action]}</svg></button>`).join('')}</div>`;
     const stick = this.querySelector<HTMLElement>('.touch-stick')!;
     const look = this.querySelector<HTMLElement>('.touch-look')!;
     stick.addEventListener('pointerdown', (event) => {
@@ -90,6 +102,16 @@ export class TouchControls extends HTMLElement {
     for (const button of this.querySelectorAll<HTMLButtonElement>('button')) {
       const action = button.dataset.action!;
       const release = (event: PointerEvent): void => {
+        if (action.startsWith('grenade-')) {
+          if (event.pointerId !== this.grenadePointer || !this.grenadeKind) return;
+          const kind = this.grenadeKind;
+          this.grenadePointer = null;
+          this.grenadeKind = null;
+          if (event.type === 'pointerup' && input.pointerLocked && game.started && !game.gameOver)
+            throwGrenade(kind);
+          else cancelGrenadeThrow();
+          return;
+        }
         if (action === 'fire' && event.pointerId !== this.firePointer) return;
         if (action === 'fire') {
           this.firePointer = null;
@@ -105,6 +127,18 @@ export class TouchControls extends HTMLElement {
         if (action === 'fire') this.sniperHeld = false;
       };
       button.addEventListener('pointerdown', (event) => {
+        if (action.startsWith('grenade-')) {
+          if (this.grenadePointer !== null || !input.pointerLocked) return;
+          event.preventDefault();
+          const kind = action === 'grenade-primary' ? 'he' : (game.loadout.grenade ?? 'flash');
+          if (!prepareGrenade(kind)) return;
+          this.grenadePointer = event.pointerId;
+          this.grenadeKind = kind;
+          this.grenadeX = event.clientX;
+          this.grenadeY = event.clientY;
+          button.setPointerCapture(event.pointerId);
+          return;
+        }
         if (action === 'fire' && this.firePointer !== null) return;
         event.preventDefault();
         if (action === 'fire') {
@@ -117,6 +151,12 @@ export class TouchControls extends HTMLElement {
         this.action(action, true);
       });
       button.addEventListener('pointermove', (event) => {
+        if (action.startsWith('grenade-') && event.pointerId === this.grenadePointer) {
+          lookBy((event.clientX - this.grenadeX) * 1.5, (event.clientY - this.grenadeY) * 1.5);
+          this.grenadeX = event.clientX;
+          this.grenadeY = event.clientY;
+          return;
+        }
         if (action !== 'fire' || event.pointerId !== this.firePointer) return;
         lookBy((event.clientX - this.fireX) * 1.5, (event.clientY - this.fireY) * 1.5);
         this.fireX = event.clientX;
@@ -138,6 +178,9 @@ export class TouchControls extends HTMLElement {
 
   disconnectedCallback(): void {
     cancelAnimationFrame(this.frame);
+    if (this.grenadeKind) cancelGrenadeThrow();
+    this.grenadeKind = null;
+    this.grenadePointer = null;
   }
 
   private move(event: PointerEvent, stick: HTMLElement): void {

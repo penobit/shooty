@@ -9,13 +9,21 @@ const state = vi.hoisted(() => ({
     mouseDown: false,
     secondaryDown: false,
   },
-  game: { started: true, gameOver: false, mode: 'mp' },
+  game: { started: true, gameOver: false, mode: 'mp', loadout: { grenade: 'smoke' } },
   weapon: 'ar',
   queueShot: vi.fn(),
+  prepareGrenade: vi.fn(() => true),
+  throwGrenade: vi.fn(),
+  cancelGrenade: vi.fn(),
 }));
 vi.mock('../systems/input.ts', () => ({ input: state.input, lookBy: vi.fn() }));
 vi.mock('../state.ts', () => ({ game: state.game, getEquippedWeapon: () => state.weapon }));
 vi.mock('../systems/touch-shot.ts', () => ({ queueTouchSniperShot: state.queueShot }));
+vi.mock('../systems/grenades.ts', () => ({
+  prepareGrenade: state.prepareGrenade,
+  throwGrenade: state.throwGrenade,
+  cancelGrenadeThrow: state.cancelGrenade,
+}));
 vi.mock('../systems/touch-session.ts', () => ({
   isTouchDevice: () => true,
   exitGameControl: vi.fn(),
@@ -23,6 +31,52 @@ vi.mock('../systems/touch-session.ts', () => ({
 
 beforeAll(async () => {
   await import('./touch-controls.ts');
+});
+
+it('aims and throws both grenade types on release, and cancels interrupted touches', () => {
+  state.prepareGrenade.mockClear();
+  state.throwGrenade.mockClear();
+  state.cancelGrenade.mockClear();
+  const controls = document.createElement('touch-controls');
+  document.body.append(controls);
+  const primary = controls.querySelector<HTMLButtonElement>('.touch-grenade-primary')!;
+  const secondary = controls.querySelector<HTMLButtonElement>('.touch-grenade-secondary')!;
+  primary.setPointerCapture = vi.fn();
+  secondary.setPointerCapture = vi.fn();
+  const pointer = (button: HTMLElement, type: string, id: number, x = 0): void => {
+    const event = new MouseEvent(type, { clientX: x });
+    Object.defineProperty(event, 'pointerId', { value: id });
+    button.dispatchEvent(event);
+  };
+  pointer(primary, 'pointerdown', 1);
+  expect(state.prepareGrenade).toHaveBeenLastCalledWith('he');
+  expect(state.throwGrenade).not.toHaveBeenCalled();
+  pointer(primary, 'pointermove', 1, 10);
+  expect(lookBy).toHaveBeenCalledWith(15, 0);
+  pointer(primary, 'pointerup', 1);
+  expect(state.throwGrenade).toHaveBeenLastCalledWith('he');
+  pointer(secondary, 'pointerdown', 2);
+  expect(state.prepareGrenade).toHaveBeenLastCalledWith('smoke');
+  pointer(secondary, 'pointercancel', 2);
+  expect(state.cancelGrenade).toHaveBeenCalledOnce();
+  expect(state.throwGrenade).toHaveBeenCalledTimes(1);
+  pointer(secondary, 'pointerdown', 3);
+  pointer(secondary, 'pointerup', 3);
+  expect(state.throwGrenade).toHaveBeenLastCalledWith('smoke');
+  controls.remove();
+});
+
+it('uses the loadout shortcut instead of the primary grenade shortcut', () => {
+  const controls = document.createElement('touch-controls');
+  document.body.append(controls);
+  const button = controls.querySelector<HTMLButtonElement>('.touch-loadout')!;
+  button.setPointerCapture = vi.fn();
+  const keydown = vi.fn();
+  document.addEventListener('keydown', keydown);
+  button.dispatchEvent(new MouseEvent('pointerdown'));
+  expect(keydown.mock.calls[0]?.[0]).toMatchObject({ code: 'KeyL', key: 'l' });
+  document.removeEventListener('keydown', keydown);
+  controls.remove();
 });
 
 it('shows a multiplayer mic button that dispatches the voice toggle key', () => {
