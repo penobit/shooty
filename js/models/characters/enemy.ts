@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { rbox, cyl, ball, segment } from '../shared/shapes.ts';
 import { createEnemyMaterials } from '../shared/materials.ts';
 import { DEFAULT_SKIN, type SkinKey } from '../../skins/definitions.ts';
+import { getSpiderWebTexture } from './spider-web.ts';
 
 // Enemy root sits on the ground (y = 0) and faces +Z. Roughly 1.8 units tall.
 // The enemy's own right side is -X (it faces +Z), so armR/legR sit at -X.
@@ -118,8 +119,25 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
       m.glove.color.copy(m.skin.color);
       m.boot.color.setHex(0x4a3830);
     }
+    if (skin === 'spider-man') {
+      for (const material of [m.skin, m.helmet, m.vest, m.glove, m.boot, m.gear]) {
+        material.map = getSpiderWebTexture();
+        material.bumpMap = null;
+      }
+    }
   }
   const materials = Object.values(m);
+  // Keep the shared head collision surface without rendering a soldier helmet on other skins.
+  const helmetMaterial =
+    skin === DEFAULT_SKIN
+      ? m.helmet
+      : new THREE.MeshBasicMaterial({
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          colorWrite: false,
+        });
+  if (helmetMaterial !== m.helmet) materials.push(helmetMaterial);
   const beltMaterial =
     skin === 'batman'
       ? new THREE.MeshStandardMaterial({ color: 0xd5a62c, roughness: 0.65, metalness: 0.2 })
@@ -203,7 +221,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   belt.position.set(0, 0.9, 0);
 
   // belt pouches on each hip
-  for (const side of [-1, 1]) {
+  for (const side of skin === 'spider-man' ? [] : [-1, 1]) {
     add(hips, rbox(0.1, 0.13, 0.1, beltMaterial, 0.02), 'torso').position.set(
       side * 0.25,
       0.88,
@@ -239,18 +257,24 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   add(upper, rbox(0.44, 0.4, 0.085, m.vest, 0.03), 'torso').position.set(0, 1.2, 0.15);
   add(upper, rbox(0.44, 0.4, 0.085, m.vest, 0.03), 'torso').position.set(0, 1.2, -0.15);
   for (const side of [-1, 1]) {
-    add(upper, rbox(0.1, 0.36, 0.22, m.vest, 0.03), 'torso').position.set(side * 0.25, 1.2, 0);
+    add(
+      upper,
+      rbox(0.1, 0.36, 0.22, skin === 'spider-man' ? m.uniform : m.vest, 0.03),
+      'torso',
+    ).position.set(side * 0.25, 1.2, 0);
     // shoulder straps
     add(upper, rbox(0.1, 0.05, 0.3, m.vest, 0.02), 'torso').position.set(side * 0.16, 1.5, 0);
   }
 
   // front magazine pouches
-  for (const x of [-0.13, 0, 0.13]) {
+  for (const x of skin === 'spider-man' ? [] : [-0.13, 0, 0.13]) {
     add(upper, rbox(0.1, 0.14, 0.07, m.gear, 0.02), 'torso', true).position.set(x, 1.12, 0.225);
   }
   // radio on the chest rig with antenna
-  add(upper, rbox(0.055, 0.12, 0.035, m.gear, 0.01), 'torso').position.set(0.2, 1.36, 0.19);
-  add(upper, cyl(0.004, 0.3, m.gear, 6), 'torso').position.set(0.24, 1.52, 0.12);
+  if (skin !== 'spider-man') {
+    add(upper, rbox(0.055, 0.12, 0.035, m.gear, 0.01), 'torso').position.set(0.2, 1.36, 0.19);
+    add(upper, cyl(0.004, 0.3, m.gear, 6), 'torso').position.set(0.24, 1.52, 0.12);
+  }
 
   // ---- neck (stays with the torso) ----
   add(upper, cyl(0.055, 0.12, m.skin, 16), 'head').position.set(0, 1.54, 0);
@@ -269,15 +293,18 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
 
   const helmet = new THREE.Mesh(
     new THREE.SphereGeometry(0.13, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-    m.helmet,
+    helmetMaterial,
   );
   helmet.scale.set(1, 0.92, 1.08);
   helmet.position.set(0, 0.2, -0.005);
+  helmet.name = 'soldierHelmet';
   hAdd(helmet, 'head', true);
   // brim over the eyes
-  hAdd(rbox(0.22, 0.018, 0.1, m.gear, 0.008), 'head').position.set(0, 0.21, 0.12);
-  // NVG mount on top
-  hAdd(rbox(0.05, 0.03, 0.08, m.gear, 0.01), 'head').position.set(0, 0.31, -0.03);
+  if (skin === DEFAULT_SKIN) {
+    hAdd(rbox(0.22, 0.018, 0.1, m.gear, 0.008), 'head').position.set(0, 0.21, 0.12);
+    // NVG mount on top
+    hAdd(rbox(0.05, 0.03, 0.08, m.gear, 0.01), 'head').position.set(0, 0.31, -0.03);
+  }
   // The soldier's helmet straps would cover the other operators' ears.
   if (skin === DEFAULT_SKIN) {
     for (const side of [-1, 1]) {
@@ -288,7 +315,8 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   }
 
   // goggles: frame plus two glowing red lenses (userData.eyes)
-  hAdd(rbox(0.2, 0.055, 0.05, m.gear, 0.02), 'head').position.set(0, 0.165, 0.11);
+  if (skin === DEFAULT_SKIN)
+    hAdd(rbox(0.2, 0.055, 0.05, m.gear, 0.02), 'head').position.set(0, 0.165, 0.11);
   const eyeL = hAdd(ball(0.018, m.eye, 12), 'head');
   eyeL.scale.set(1, 1, 0.5);
   eyeL.position.set(-0.05, 0.165, 0.13);
@@ -326,7 +354,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
         new THREE.Vector3(0, 0, 0),
         new THREE.Vector3(0, -ARM.fore, 0),
         0.05,
-        skin === 'batman' ? m.glove : m.uniform,
+        skin === 'batman' || skin === 'spider-man' ? m.glove : m.uniform,
         12,
       ),
       'arm',
@@ -423,13 +451,38 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     if (skin === 'batman' || skin === 'hello-kitty') {
       for (const side of [-1, 1]) {
         const ear = detail(head, new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.15, 4), m.helmet));
-        ear.position.set(side * 0.09, 0.35, 0);
+        ear.name = skin === 'hello-kitty' ? 'kittyEar' : 'batmanEar';
+        ear.position.set(
+          side * 0.09,
+          skin === 'hello-kitty' ? 0.32 : 0.35,
+          skin === 'hello-kitty' ? 0.045 : 0,
+        );
       }
     }
     if (skin === 'hello-kitty') {
-      const bow = detail(head, ball(0.045, m.gear, 12));
-      bow.scale.set(1.7, 0.6, 0.4);
-      bow.position.set(-0.1, 0.29, 0.1);
+      const ribbon = new THREE.MeshStandardMaterial({ color: 0xf6a9c8, roughness: 0.7 });
+      materials.push(ribbon);
+      hitMaterials.push(ribbon);
+      const bow = new THREE.Group();
+      bow.name = 'kittyRibbon';
+      bow.position.set(-0.1, 0.3, 0.165);
+      bow.rotation.z = 0.4;
+      head.add(bow);
+      for (const side of [-1, 1]) {
+        const outline = detail(bow, ball(0.045, m.gear, 16));
+        outline.name = 'ribbonLoop';
+        outline.scale.set(1.05, 0.9, 0.3);
+        outline.position.set(side * 0.045, 0, 0);
+        const fill = detail(bow, ball(0.039, ribbon, 16));
+        fill.scale.set(1.05, 0.9, 0.3);
+        fill.position.set(side * 0.045, 0, 0.006);
+      }
+      const knot = detail(bow, ball(0.026, m.gear, 16));
+      knot.scale.z = 0.65;
+      knot.position.z = 0.015;
+      const knotFill = detail(bow, ball(0.021, ribbon, 16));
+      knotFill.scale.z = 0.65;
+      knotFill.position.z = 0.023;
       for (const side of [-1, 1]) {
         for (const y of [0.11, 0.14, 0.17]) {
           const whisker = detail(head, rbox(0.1, 0.005, 0.005, m.eye, 0.001));
@@ -454,6 +507,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     }
     if (skin === 'batman' || skin === 'spider-man') {
       const emblem = detail(upper, ball(0.04, skin === 'batman' ? m.gear : m.metal, 12));
+      emblem.name = skin === 'spider-man' ? 'spiderEmblem' : 'batEmblem';
       emblem.scale.set(2.2, 0.8, 0.25);
       emblem.position.set(0, 1.3, 0.2);
       if (skin === 'spider-man') {
@@ -495,15 +549,30 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     const calf = add(knee, ball(0.07, pants, 14), 'leg');
     calf.scale.set(1, 1.8, 1);
     calf.position.set(0, -0.13, -0.015);
-    add(knee, rbox(0.13, 0.12, 0.06, skin === 'morty' ? pants : m.gear, 0.025), 'leg').position.set(
-      0,
-      0,
-      0.085,
-    );
+    add(
+      knee,
+      rbox(0.13, 0.12, 0.06, skin === 'morty' || skin === 'spider-man' ? pants : m.gear, 0.025),
+      'leg',
+    ).position.set(0, 0, 0.085);
 
     const ankle = new THREE.Group();
     ankle.position.set(0, -LEG.shin, 0);
     knee.add(ankle);
+    if (skin === 'spider-man') {
+      const boot = add(
+        knee,
+        segment(
+          new THREE.Vector3(0, -0.2, 0),
+          new THREE.Vector3(0, -LEG.shin, 0),
+          0.071,
+          m.boot,
+          12,
+        ),
+        'leg',
+        true,
+      );
+      boot.name = 'spiderBoot';
+    }
     // boot: sole (bottom at ankle-local y = -0.06 so the sole sits on y=0)
     add(ankle, rbox(0.15, 0.08, 0.31, m.boot, 0.03), 'leg', true).position.set(0, -0.02, 0.06);
     add(ankle, rbox(0.13, 0.18, 0.13, m.boot, 0.03), 'leg').position.set(0, 0.04, -0.005);

@@ -198,9 +198,73 @@ describe('model construction and lifecycle', () => {
       const head = model.userData.head as THREE.Group;
       const straps = head.children.filter((child) => child.name === 'helmetStrap');
       expect(straps).toHaveLength(skin === DEFAULT_SKIN ? 2 : 0);
+      const helmet = head.getObjectByName('soldierHelmet') as THREE.Mesh;
+      expect(helmet.userData.zone).toBe('head');
+      expect((helmet.material as THREE.Material).colorWrite).toBe(skin === DEFAULT_SKIN);
       for (const strap of straps) expect(strap.userData.zone).toBe('head');
       disposeEnemyModel(model);
     }
+  });
+
+  it('places Kitty’s ears against her head while preserving Batman’s ear placement', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const kitty = buildEnemyModel('hello-kitty');
+    const batman = buildEnemyModel('batman');
+    const kittyHead = kitty.userData.head as THREE.Group;
+    const ears = kittyHead.children.filter((child) => child.name === 'kittyEar');
+    expect(ears).toHaveLength(2);
+    for (const ear of ears) {
+      // Base center is inside the ellipsoidal head, so there is no visible gap.
+      const base = ear.position.clone().add(new THREE.Vector3(0, -0.075, 0));
+      const x = base.x / (0.15 * 1.15);
+      const y = (base.y - 0.18) / 0.15;
+      const z = (base.z - 0.045) / (0.15 * 0.9);
+      expect(x * x + y * y + z * z).toBeLessThan(1);
+    }
+    const batEar = (batman.userData.head as THREE.Group).getObjectByName('batmanEar');
+    expect(batEar?.position.y).toBe(0.35);
+    disposeEnemyModel(kitty);
+    disposeEnemyModel(batman);
+  });
+
+  it('builds Kitty’s ribbon with two outlined loops and a center knot', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const kitty = buildEnemyModel('hello-kitty');
+    const head = kitty.userData.head as THREE.Group;
+    const ribbon = head.getObjectByName('kittyRibbon');
+    expect(ribbon?.parent).toBe(head);
+    expect(ribbon?.position.z).toBeCloseTo(0.165);
+    expect(ribbon?.rotation.z).toBeGreaterThan(0);
+    expect(ribbon?.children.filter((child) => child.name === 'ribbonLoop')).toHaveLength(2);
+    expect(ribbon?.children).toHaveLength(6);
+    for (const child of ribbon?.children ?? []) {
+      const hits: THREE.Intersection[] = [];
+      (child as THREE.Mesh).raycast(new THREE.Raycaster(), hits);
+      expect(hits).toHaveLength(0);
+    }
+    disposeEnemyModel(kitty);
+  });
+
+  it('gives Spider-Man a webbed red suit with blue legs and red boots', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const model = buildEnemyModel('spider-man');
+    const head = model.userData.head as THREE.Group;
+    const mask = head.children.find(
+      (part) => part instanceof THREE.Mesh && part.raycast !== THREE.Mesh.prototype.raycast,
+    ) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    expect(mask.material.color.getHex()).toBe(0xc92230);
+    expect(mask.material.map).toBeInstanceOf(THREE.DataTexture);
+    const leg = model.userData.legL as THREE.Group;
+    const thigh = leg.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    expect(thigh.material.color.getHex()).toBe(0x2454a8);
+    const boot = model.getObjectByName('spiderBoot') as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.MeshStandardMaterial
+    >;
+    expect(boot.material.color.getHex()).toBe(0xc92230);
+    expect(boot.material.map).toBe(mask.material.map);
+    expect(model.getObjectByName('spiderEmblem')).toBeDefined();
+    disposeEnemyModel(model);
   });
 
   it('builds Rick’s cyan hair as a fan around the crown and sides', async () => {
