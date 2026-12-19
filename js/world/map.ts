@@ -1217,6 +1217,15 @@ export function applyMap(key: MapKey = getSelectedMapKey()): void {
   buildProps();
   applyAtmosphere();
 
+  // These groups contain only static map geometry. Keep their local transforms fixed while
+  // retaining the individual meshes for frustum culling, shadows, and collision raycasts.
+  for (const group of [floorGroup, platformGroup, wallGroup]) {
+    group.traverse((object) => {
+      object.updateMatrix();
+      object.matrixAutoUpdate = false;
+    });
+  }
+
   applyQuality();
 }
 

@@ -77,6 +77,25 @@ it('falls back to the foundry definition for unknown keys', () => {
   expect(getMapDefinition('missing' as never)).toBe(MAPS.foundry);
 });
 
+it('keeps static wall transforms and raycasts correct after rebuilding maps', () => {
+  for (const key of MAP_KEYS) {
+    applyMap(key);
+    scene.updateMatrixWorld(true);
+    const wall = wallGroup.children[0] as THREE.Mesh;
+    expect(wall.matrixAutoUpdate).toBe(false);
+    const position = new THREE.Vector3().setFromMatrixPosition(wall.matrixWorld);
+    expect(position.distanceTo(wall.position)).toBeLessThan(1e-8);
+    const bounds = new THREE.Box3().setFromObject(wall);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const ray = new THREE.Raycaster(
+      new THREE.Vector3(center.x, bounds.max.y + 10, center.z),
+      new THREE.Vector3(0, -1, 0),
+    );
+    expect(ray.intersectObject(wall).length).toBeGreaterThan(0);
+    expect(mapColliders).toContain(wall);
+  }
+});
+
 it('reports collisions against platforms, stairs, and props', () => {
   applyMap('downtown');
   // Building A is solid above its ground floor; a body low enough passes under it.
