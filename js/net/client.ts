@@ -24,6 +24,9 @@ export class Client {
     phase: 'lobby',
   };
   private peer: Peer | null = null;
+  get voicePeer(): Peer | null {
+    return this.peer;
+  }
   private conn: DataConnection | null = null;
   private leaving = false;
   private closedEmitted = false;
@@ -41,6 +44,16 @@ export class Client {
       const peer = await createPeer(this.mode);
       this.peer = peer;
       peer.on('error', (e: unknown) => {
+        // A voice peer may be unavailable while they are loading into the match;
+        // that must not disconnect the game from its host.
+        if (
+          typeof e === 'object' &&
+          e !== null &&
+          'type' in e &&
+          e.type === 'peer-unavailable' &&
+          this.conn?.open
+        )
+          return;
         if (this.conn?.open) this.emitClosed(describePeerError(e).message);
       });
       peer.on('disconnected', () => {
@@ -144,6 +157,9 @@ export class Client {
       case 'start':
         this.lobby = { ...this.lobby, phase: 'playing' };
         this.events.emit('start');
+        break;
+      case 'readyNotice':
+        this.events.emit('readyNotice', m.message);
         break;
       case 'poses':
         this.events.emit('poses', m.poses);

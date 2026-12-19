@@ -1,3 +1,4 @@
+import { requestGameControl, exitGameControl } from './touch-session.ts';
 import * as THREE from 'three';
 import { scene, camera } from '../core/scene.ts';
 import { player } from '../entities/player.ts';
@@ -85,6 +86,8 @@ import {
   updateBombVisuals,
 } from './bomb.ts';
 import { isSpectating, startSpectating, stopSpectating, updateSpectate } from './spectate.ts';
+import { VoiceChat } from '../net/voice.ts';
+import { showToast } from '../ui/toast.ts';
 
 const EYE = 1.6;
 const SEND_INTERVAL = 1 / STATE_HZ;
@@ -92,6 +95,21 @@ const MOVE_EPS = 0.5; // m/s of horizontal travel that counts as "moving"
 const WEAPON_REQUEST_TIMEOUT = 1500;
 
 let session: Session | null = null;
+let voice: VoiceChat | null = null;
+export function startRoomVoice(s: Session): void {
+  stopRoomVoice();
+  voice = new VoiceChat(s, showToast);
+}
+export function stopRoomVoice(): void {
+  voice?.dispose();
+  voice = null;
+}
+export function getVoiceChat(): VoiceChat | null {
+  return voice;
+}
+export function cycleVoiceChat(): void {
+  voice?.cycle();
+}
 let unsubs: (() => void)[] = [];
 let myTeam: TeamId = 0;
 let dead = false;
@@ -409,7 +427,7 @@ function freezeWorld(): void {
   input.secondaryDown = false;
   input.adsHeld = false;
   cancelArmorUse();
-  document.exitPointerLock();
+  exitGameControl();
 }
 
 // Bomb mode: a new round snapshot from the host ('round' message or lobby.round).
@@ -645,7 +663,7 @@ export function startMultiplayerMatch(s: Session): void {
   // The remote 'start' is not a user gesture, so the lock may be refused: fall back to the
   // pause menu (RESUME re-locks).
   try {
-    void Promise.resolve(document.body.requestPointerLock()).catch(() => undefined);
+    void Promise.resolve(requestGameControl()).catch(() => undefined);
   } catch {
     /* ignored: menu fallback below */
   }
@@ -702,7 +720,7 @@ export function leaveMultiplayer(): void {
   camera.rotation.z = 0;
   dmgFlashEl.style.opacity = '0';
   clearDamageDirections();
-  document.exitPointerLock();
+  exitGameControl();
   updateHUD();
   showMenu();
 }

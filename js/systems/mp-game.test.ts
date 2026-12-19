@@ -175,6 +175,7 @@ vi.mock('../storage/store.ts', () => ({
 vi.mock('../audio/sounds.ts', () => ({ sounds: { hit: f.hit, damage: f.damage, kill: f.kill } }));
 vi.mock('../models/slide-legs.ts', () => ({ hideSlideLegs: f.hideLegs }));
 vi.mock('../ui/hud.ts', () => ({
+  flashMessage: vi.fn(),
   updateHUD: f.hud,
   dmgFlashEl: document.createElement('div'),
   showDamageDirection: f.showDamageDir,
@@ -280,6 +281,9 @@ import {
   sendMultiplayerPing,
   startMultiplayerMatch,
   stopMultiplayerMatch,
+  startRoomVoice,
+  stopRoomVoice,
+  getVoiceChat,
   updateMultiplayer,
 } from './mp-game.ts';
 
@@ -359,6 +363,25 @@ function begin(opts: SessionOptions = {}) {
   startMultiplayerMatch(fake.session);
   return fake;
 }
+
+it('keeps the room voice instance and mute preferences across match teardown and rematches', () => {
+  const fake = makeSession();
+  startRoomVoice(fake.session);
+  const voice = getVoiceChat();
+  expect(voice).not.toBeNull();
+  voice?.setMuted('foe', true);
+  startMultiplayerMatch(fake.session);
+  expect(getVoiceChat()).toBe(voice);
+  fake.emit('end', { scores: [1, 0] });
+  expect(getVoiceChat()).toBe(voice);
+  stopMultiplayerMatch();
+  expect(getVoiceChat()).toBe(voice);
+  startMultiplayerMatch(fake.session);
+  expect(getVoiceChat()?.isMuted('foe')).toBe(true);
+  stopMultiplayerMatch();
+  stopRoomVoice();
+  expect(getVoiceChat()).toBeNull();
+});
 
 const pose = (patch: Partial<PoseState> = {}): PoseState => ({
   x: 1,

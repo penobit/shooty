@@ -159,6 +159,83 @@
   color: var(--mm-danger);
 }
 
+/* ---------- voice chat ---------- */
+#msg .mm-voice {
+  gap: 12px;
+  min-width: 0;
+}
+#msg .mm-voiceHeader,
+#msg .mm-voiceMode,
+#msg .mm-voicePlayersHeader,
+#msg .mm-voicePlayer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#msg .mm-voiceHeader .mm-cardTitle {
+  margin: 0;
+}
+#msg .mm-voiceShortcut {
+  color: var(--mm-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+#msg .mm-voiceMode {
+  padding: 10px 12px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--mm-edge);
+}
+#msg .mm-voiceModeInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+#msg .mm-voiceModeValue {
+  color: var(--mm-accent);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+#msg .mm-voiceButton {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+#msg .mm-voiceButton:focus-visible {
+  outline: 2px solid var(--mm-teal);
+  outline-offset: 2px;
+}
+#msg .mm-voicePlayersHeader {
+  padding-top: 2px;
+}
+#msg .mm-voiceEmpty {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--mm-edge);
+  color: var(--mm-muted);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
+  text-align: center;
+  text-transform: none;
+}
+#msg .mm-voicePlayer {
+  padding: 8px 0;
+  border-top: 1px solid var(--mm-edge);
+}
+#msg .mm-voicePlayerName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: none;
+}
+
 /* ---------- hub ---------- */
 #msg .mm-pickers {
   display: grid;
