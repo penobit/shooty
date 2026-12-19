@@ -119,6 +119,7 @@ let session: Session | null = null;
 let unsubs: Array<() => void> = [];
 let busy = false;
 let search: MatchSearch | null = null;
+let quickMatchAllModes = true;
 
 // The shell screen currently shown by this module, its action factory and content root.
 let shell: MenuShellElement | null = null;
@@ -357,6 +358,7 @@ function renderHub(): void {
     },
   );
   const pickers = el('div', 'mm-pickers');
+  pickers.hidden = quickMatchAllModes;
   pickers.append(
     buildGameModePicker(() => undefined),
     buildMapPicker(),
@@ -380,7 +382,25 @@ function renderHub(): void {
       title: 'MULTIPLAYER',
       dockPrimary: true,
       subtitle: 'Quick match into an open lobby, or host your own',
-      content: [field('NETWORK', toggle), pickers],
+      content: [
+        field('NETWORK', toggle),
+        field(
+          'QUICK MATCH MODES',
+          segmented(
+            'QUICK MATCH MODES',
+            [
+              { key: 'all', name: 'ALL MODES' },
+              { key: 'selected', name: 'SELECTED MODE' },
+            ],
+            () => (quickMatchAllModes ? 'all' : 'selected'),
+            (value) => {
+              quickMatchAllModes = value === 'all';
+              pickers.hidden = quickMatchAllModes;
+            },
+          ),
+        ),
+        pickers,
+      ],
       side: [who, loadout, hint],
     },
     () => [
@@ -476,13 +496,11 @@ function startQuickMatch(): void {
   const net = netMode();
   const prefs = getPrefs();
   const fallback = fallbackConfig();
+  const searchMode = quickMatchAllModes ? 'any' : prefs.gameMode;
+  const modeLabel = searchMode === 'any' ? 'ALL MODES' : GAME_MODE_NAMES[searchMode];
   screen = 'search';
   const panel: MatchSearchElement = createMatchSearch();
-  panel.setChips([
-    'LAN FIRST · ONLINE',
-    GAME_MODE_NAMES[prefs.gameMode],
-    MAPS[fallback.map]?.name ?? fallback.map,
-  ]);
+  panel.setChips(['LAN FIRST · ONLINE', modeLabel, MAPS[fallback.map]?.name ?? fallback.map]);
   panel.pushStatus('LOOKING FOR AN OPEN LOBBY…', 'start');
   present(
     {
@@ -507,7 +525,7 @@ function startQuickMatch(): void {
       },
       kicker: 'LAN FIRST · QUICK MATCH',
       title: 'SEARCHING FOR MATCH',
-      subtitle: GAME_MODE_NAMES[prefs.gameMode],
+      subtitle: modeLabel,
       content: [],
       side: [panel],
     },
@@ -519,7 +537,7 @@ function startQuickMatch(): void {
 
   let mine: MatchSearch;
   try {
-    mine = findMatch(net, playerName(), { mode: prefs.gameMode }, fallback, (s) => {
+    mine = findMatch(net, playerName(), { mode: searchMode }, fallback, (s) => {
       if (search !== mine) return;
       const [text, key] = statusLine(s);
       panel.pushStatus(text, key);

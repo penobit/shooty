@@ -242,6 +242,9 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
+#msg .mm-pickers[hidden] {
+  display: none;
+}
 #msg .mm-whoName {
   font-size: 24px;
   font-weight: 700;

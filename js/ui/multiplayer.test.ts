@@ -516,6 +516,7 @@ it('runs quick match: searching screen, status lines, timer and cancel', () => {
   });
   store.prefs.gameMode = 'ffa';
   openMultiplayerMode('internet');
+  clickButton(menu, 'SELECTED MODE');
   press('quick');
   expect(findMatch).toHaveBeenCalledWith(
     'internet',
@@ -567,6 +568,32 @@ it('runs quick match: searching screen, status lines, timer and cancel', () => {
   onStatus({ phase: 'creating' }); // stale: ignored
   reject(new Error('cancelled')); // stale: ignored
   expect(shellState.status.text).toBe('');
+});
+
+it('searches all modes without changing the fallback room mode', () => {
+  const cancel = vi.fn();
+  vi.mocked(findMatch).mockImplementationOnce(() => ({
+    cancel,
+    done: new Promise(() => undefined),
+  }));
+  store.prefs.gameMode = 'ffa';
+  openMultiplayerMode('lan');
+  const picker = menu.querySelector<HTMLElement>('.mm-pickers')!;
+  clickButton(menu, 'ALL MODES');
+  expect(picker.hidden).toBe(true);
+  clickButton(menu, 'SELECTED MODE');
+  expect(picker.hidden).toBe(false);
+  clickButton(menu, 'ALL MODES');
+  press('quick');
+  expect(findMatch).toHaveBeenLastCalledWith(
+    'lan',
+    'Ace',
+    { mode: 'any' },
+    expect.objectContaining({ mode: 'ffa', maxScore: 20 }),
+    expect.any(Function),
+  );
+  expect(menu.textContent).toContain('ALL MODES');
+  press('cancel');
 });
 
 it('reports quick match failures and enters the lobby on success', async () => {
