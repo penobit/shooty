@@ -1,9 +1,20 @@
 import { FIREARM_CATALOG, FIREARM_KEYS, type FirearmKey } from '../../weapons/catalog.ts';
 import type { KitKey } from '../../weapons/kits.ts';
 import { kitPrimaries, secondaryOptions, type Loadout } from '../../weapons/loadout.ts';
-import type { WeaponCustomization } from '../../weapons/customization.ts';
+import { effectiveWeapon, type WeaponCustomization } from '../../weapons/customization.ts';
+import { getWeaponSprintMultiplier, WEAPONS } from '../../weapons/definitions.ts';
 
-export type StatKey = 'damage' | 'fireRate' | 'accuracy' | 'magazine' | 'mobility';
+export type StatKey =
+  | 'damage'
+  | 'fireRate'
+  | 'accuracy'
+  | 'magazine'
+  | 'mobility'
+  | 'control'
+  | 'aimSpeed'
+  | 'reloadSpeed'
+  | 'zoom'
+  | 'aimAccuracy';
 
 export interface StatDefinition {
   key: StatKey;
@@ -13,7 +24,12 @@ export interface StatDefinition {
 export const STAT_DEFINITIONS: readonly StatDefinition[] = [
   { key: 'damage', label: 'DAMAGE' },
   { key: 'fireRate', label: 'FIRE RATE' },
-  { key: 'accuracy', label: 'ACCURACY' },
+  { key: 'accuracy', label: 'HIP ACCURACY' },
+  { key: 'aimAccuracy', label: 'AIM ACCURACY' },
+  { key: 'control', label: 'RECOIL CONTROL' },
+  { key: 'aimSpeed', label: 'AIM SPEED' },
+  { key: 'reloadSpeed', label: 'RELOAD SPEED' },
+  { key: 'zoom', label: 'ZOOM' },
   { key: 'magazine', label: 'MAGAZINE' },
   { key: 'mobility', label: 'MOBILITY' },
 ];
@@ -24,25 +40,18 @@ export type WeaponStats = Record<StatKey, number>;
 const MIN_BAR = 0.06;
 
 function rawStats(key: FirearmKey, build?: WeaponCustomization): WeaponStats {
-  const w = FIREARM_CATALOG[key];
-  if (build) {
-    const damage = build.barrel === 'long' ? 1.1 : build.barrel === 'short' ? 0.9 : 1;
-    const spread = build.grip === 'angled' ? 0.8 : build.grip === 'vertical' ? 1.05 : 1;
-    const weight = build.stock === 'heavy' ? 1.12 : build.stock === 'light' ? 0.9 : 1;
-    return {
-      damage: w.damage * damage,
-      fireRate: 1 / w.interval,
-      accuracy: 1 / Math.max(w.spread * spread, 0.0001),
-      magazine: build.magazine === 'extended' ? Math.ceil(w.magazine * 1.5) : w.magazine,
-      mobility: 1 / Math.max(w.weight * weight, 0.0001),
-    };
-  }
+  const w = effectiveWeapon(WEAPONS[key], build);
   return {
     damage: w.damage,
-    fireRate: 1 / w.interval,
-    accuracy: 1 / Math.max(w.spread, 0.0001),
-    magazine: w.magazine,
-    mobility: 1 / Math.max(w.weight, 0.0001),
+    fireRate: 1 / w.fireRate,
+    accuracy: 1 / Math.max(w.hipSpread, 0.0001),
+    aimAccuracy: 1 / Math.max(w.hipSpread * w.adsSpreadMul, 0.0001),
+    control: 1 / Math.max(w.recoilPattern.pitch, 0.0001),
+    aimSpeed: w.adsSpeed,
+    reloadSpeed: 1 / w.reloadTime,
+    zoom: 1 / (w.scoped ? (w.scopeFov ?? w.adsFov) : w.adsFov),
+    magazine: w.magSize,
+    mobility: getWeaponSprintMultiplier(w.weight),
   };
 }
 
@@ -88,11 +97,16 @@ export function statValueLabel(
     case 'fireRate':
       return `${Math.round(60 / w.interval)} RPM`;
     case 'accuracy':
-      return `${Math.round(weaponStats(key, build).accuracy * 100)}`;
+    case 'aimAccuracy':
+    case 'control':
+    case 'aimSpeed':
+    case 'reloadSpeed':
+    case 'zoom':
+      return `${Math.round((raw[stat] / rawStats(key)[stat]) * 100)}%`;
     case 'magazine':
       return String(raw.magazine);
     case 'mobility':
-      return `${Math.round(weaponStats(key, build).mobility * 100)}`;
+      return `${(raw.mobility * 100).toFixed(1)}%`;
   }
 }
 

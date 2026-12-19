@@ -168,16 +168,17 @@ function optionDescription(slot: CustomizationSlot, choice: string): string {
         ? 'OPERATOR SOLID COLOR'
         : 'TACTICAL FINISH';
   const descriptions: Record<string, string> = {
-    'barrel:long': '+ DAMAGE  /  − AIM SPEED',
-    'barrel:short': '+ AIM SPEED  /  − DAMAGE',
-    'scope:reflex': 'CLEAR SIGHT  /  − AIM SPEED',
+    'barrel:long': '+ DAMAGE  /  − RECOIL CONTROL & AIM SPEED',
+    'barrel:short': '+ AIM SPEED & RECOIL CONTROL  /  − DAMAGE',
+    'scope:reflex': '+ AIM SPEED  /  − AIMED ACCURACY',
     'scope:magnified': '+ ZOOM  /  − AIM SPEED',
-    'stock:heavy': '+ CONTROL  /  − MOBILITY',
-    'stock:light': '+ MOBILITY  /  − CONTROL',
+    'stock:heavy': '+ RECOIL CONTROL  /  − MOBILITY & AIM SPEED',
+    'stock:light': '+ MOBILITY & AIM SPEED  /  − RECOIL CONTROL',
+    'stock:none': '+ MOBILITY & AIM SPEED  /  −− RECOIL CONTROL',
     'grip:vertical': '+ RECOIL CONTROL  /  − HIP ACCURACY',
     'grip:angled': '+ HIP ACCURACY  /  − RECOIL CONTROL',
-    'magazine:extended': '+ CAPACITY  /  − RELOAD SPEED',
-    'magazine:fast': '+ RELOAD SPEED',
+    'magazine:extended': '+ CAPACITY  /  − MOBILITY & RELOAD SPEED',
+    'magazine:fast': '+ RELOAD SPEED  /  − CAPACITY',
   };
   return descriptions[`${slot}:${choice}`] ?? 'NO MODIFIERS';
 }

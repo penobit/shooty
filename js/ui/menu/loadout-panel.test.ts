@@ -5,6 +5,9 @@ import type { KitKey } from '../../weapons/kits.ts';
 import type { FirearmKey } from '../../weapons/catalog.ts';
 import type { Loadout } from '../../weapons/loadout.ts';
 
+vi.mock('../../audio/sounds.ts', () => ({ sounds: {} }));
+vi.mock('../../audio/audio.ts', () => ({ playNoise: () => undefined }));
+
 // Deterministic weapon rules (the real module is being expanded in parallel).
 vi.mock('../../weapons/loadout.ts', () => {
   const primaries: Record<KitKey, FirearmKey[]> = {
@@ -170,7 +173,7 @@ describe('loadout panel', () => {
     ]);
     expect(at(tiles(panel, 'primary'), 1).textContent).toContain('AK-47');
     expect(panel.querySelector('.loadoutDetailName')?.textContent).toBe('M4A1');
-    expect(panel.querySelectorAll('.loadoutStat')).toHaveLength(5);
+    expect(panel.querySelectorAll('.loadoutStat')).toHaveLength(10);
   });
 
   it('switching kit swaps the primary list and picks a valid primary', () => {

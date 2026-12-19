@@ -6,7 +6,7 @@ export const CUSTOMIZATION_OPTIONS = {
   camo: ['default', 'desert', 'woodland', 'urban', ...SKIN_KEYS],
   barrel: ['default', 'long', 'short'],
   scope: ['default', 'reflex', 'magnified'],
-  stock: ['default', 'heavy', 'light'],
+  stock: ['default', 'heavy', 'light', 'none'],
   grip: ['default', 'vertical', 'angled'],
   magazine: ['default', 'extended', 'fast'],
 } as const;
@@ -33,6 +33,26 @@ export function isWeaponCustomization(value: unknown): value is WeaponCustomizat
   );
 }
 
+export function customizationWeight(build: WeaponCustomization): number {
+  return (
+    (build.stock === 'heavy'
+      ? 1.12
+      : build.stock === 'light'
+        ? 0.9
+        : build.stock === 'none'
+          ? 0.75
+          : 1) * (build.magazine === 'extended' ? 1.12 : 1)
+  );
+}
+
+export function customizationMagazine(size: number, build: WeaponCustomization): number {
+  return build.magazine === 'extended'
+    ? Math.ceil(size * 1.5)
+    : build.magazine === 'fast'
+      ? Math.max(1, Math.floor(size * 0.8))
+      : size;
+}
+
 export function effectiveWeapon(
   base: WeaponDefinition,
   build?: WeaponCustomization,
@@ -40,12 +60,25 @@ export function effectiveWeapon(
   if (!build) return base;
   const damage = build.barrel === 'long' ? 1.1 : build.barrel === 'short' ? 0.9 : 1;
   const recoil =
-    (build.stock === 'heavy' ? 0.8 : build.stock === 'light' ? 1.15 : 1) *
+    (build.barrel === 'long' ? 1.15 : build.barrel === 'short' ? 0.9 : 1) *
+    (build.stock === 'heavy'
+      ? 0.8
+      : build.stock === 'light'
+        ? 1.15
+        : build.stock === 'none'
+          ? 1.35
+          : 1) *
     (build.grip === 'vertical' ? 0.85 : build.grip === 'angled' ? 1.05 : 1);
   const speed =
     (build.barrel === 'long' ? 0.85 : build.barrel === 'short' ? 1.12 : 1) *
-    (build.stock === 'heavy' ? 0.88 : build.stock === 'light' ? 1.12 : 1) *
-    (build.scope === 'magnified' ? 0.85 : build.scope === 'reflex' ? 0.97 : 1);
+    (build.stock === 'heavy'
+      ? 0.88
+      : build.stock === 'light'
+        ? 1.12
+        : build.stock === 'none'
+          ? 1.2
+          : 1) *
+    (build.scope === 'magnified' ? 0.85 : build.scope === 'reflex' ? 1.1 : 1);
   const spread = build.grip === 'angled' ? 0.8 : build.grip === 'vertical' ? 1.05 : 1;
   return {
     ...base,
@@ -63,10 +96,15 @@ export function effectiveWeapon(
     },
     hipSpread: base.hipSpread * spread,
     adsSpeed: base.adsSpeed * speed,
-    adsFov: build.scope === 'magnified' ? Math.min(base.adsFov, 30) : base.adsFov,
-    magSize: build.magazine === 'extended' ? Math.ceil(base.magSize * 1.5) : base.magSize,
+    adsFov: build.scope === 'magnified' ? base.adsFov * 0.8 : base.adsFov,
+    scopeFov:
+      base.scopeFov === undefined
+        ? undefined
+        : base.scopeFov * (build.scope === 'magnified' ? 0.8 : 1),
+    adsSpreadMul: base.adsSpreadMul * (build.scope === 'reflex' ? 1.1 : 1),
+    magSize: customizationMagazine(base.magSize, build),
     reloadTime:
       base.reloadTime * (build.magazine === 'extended' ? 1.2 : build.magazine === 'fast' ? 0.8 : 1),
-    weight: base.weight * (build.stock === 'heavy' ? 1.12 : build.stock === 'light' ? 0.9 : 1),
+    weight: base.weight * customizationWeight(build),
   };
 }

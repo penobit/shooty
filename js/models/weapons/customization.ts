@@ -154,6 +154,10 @@ export function decorateWeapon(
   if (build.stock !== 'default') {
     const stocks = named(model, 'attachment-base-stock');
     for (const stock of stocks) {
+      if (build.stock === 'none') {
+        stock.visible = false;
+        continue;
+      }
       // Move only the butt end: scaling around z=0 pulled AK and generated stocks
       // away from their receivers, revealing a gap at the stock wrist.
       const measure = stock.clone();
@@ -163,7 +167,7 @@ export function decorateWeapon(
       stock.scale.z *= factor;
       stock.position.z += anchor * (1 - factor);
     }
-    if (!stocks.length && mount.stock) {
+    if (build.stock !== 'none' && !stocks.length && mount.stock) {
       const [z, y, length] = mount.stock;
       const stock = new THREE.Group();
       stock.name = 'custom-stock';

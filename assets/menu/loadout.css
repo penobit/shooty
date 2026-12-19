@@ -669,7 +669,7 @@ loadout-panel.is-customizing > .gunsmith {
   position: absolute;
   bottom: 12px;
   left: 12px;
-  width: 185px;
+  width: 240px;
   padding: 10px;
   background: #0a1013e8;
 }
@@ -680,7 +680,7 @@ loadout-panel.is-customizing > .gunsmith {
 }
 .gunsmithStat {
   display: grid;
-  grid-template-columns: 58px 1fr 30px;
+  grid-template-columns: 85px 1fr 42px;
   gap: 5px;
   align-items: center;
   font-size: 8px;
