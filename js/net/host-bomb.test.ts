@@ -428,6 +428,24 @@ describe('knock-down and revive', () => {
     h.stop();
   });
 
+  it('detonates after the attackers are eliminated, even if the last defender leaves', () => {
+    const { h, advance, info, goLive, down, round } = setup([['a', 1]]);
+    goLive();
+    h.pose('host', { ...pose, x: 10 });
+    h.actionStart('host', 'plant');
+    advance(PLANT_TIME_MS);
+    down('a', 'host');
+    expect(info('host')?.alive).toBe(false);
+    expect(round()).toMatchObject({ phase: 'planted', wins: [0, 0] });
+    h.removeConn('a');
+    expect(round()).toMatchObject({ phase: 'planted', wins: [0, 0] });
+    advance(BOMB_FUSE_MS - 1);
+    expect(round().phase).toBe('planted');
+    advance(1);
+    expect(round()).toMatchObject({ phase: 'post', winner: 0, reason: 'detonated', wins: [1, 0] });
+    h.stop();
+  });
+
   it('gives the round to the defenders when attackers are eliminated before the plant', () => {
     const { h, goLive, down, round } = setup([['a', 1]]);
     goLive();

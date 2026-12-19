@@ -1489,6 +1489,7 @@ export class Host {
       }
     }
     const defenders = otherTeam(r.attackers);
+    if (!up[r.attackers] && r.phase === 'planted') return;
     if (!up[defenders]) this.endRound(r.attackers, 'eliminated', now);
     else if (!up[r.attackers] && r.phase === 'live') this.endRound(defenders, 'eliminated', now);
   }
