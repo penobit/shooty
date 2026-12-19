@@ -22,21 +22,6 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   padding: 2px 2px 8px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ms-accent, #ff7a1a) rgba(10, 14, 20, 0.8);
-}
-
-.characterPanel::-webkit-scrollbar {
-  height: 6px;
-}
-
-.characterPanel::-webkit-scrollbar-track {
-  background: rgba(10, 14, 20, 0.8);
-}
-
-.characterPanel::-webkit-scrollbar-thumb {
-  background: var(--ms-accent, #ff7a1a);
-  border-radius: 3px;
 }
 
 .characterOption {

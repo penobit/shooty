@@ -8,6 +8,21 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ms-accent, #ff7a1a) rgba(10, 14, 20, 0.8);
+}
+/* Match the operator picker throughout the UI, including modal dialogs. */
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: rgba(10, 14, 20, 0.8);
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--ms-accent, #ff7a1a);
+  border-radius: 3px;
 }
 body {
   overflow: hidden;
