@@ -17,16 +17,13 @@ export class VoiceChat {
   private readonly retry: ReturnType<typeof setInterval>;
   private generation = 0;
   private disposed = false;
-  private readonly peer: Peer | null;
+  private peer: Peer | null = null;
   private readonly offLobby: () => void;
 
   constructor(
     private readonly session: Session,
     private readonly notify: (message: string) => void,
   ) {
-    this.peer = session.voicePeer ?? null;
-    this.peer?.on('connection', this.onConnection);
-    this.peer?.on('call', this.onCall);
     this.offLobby = session.on('lobby', () => this.sync());
     this.sync();
     this.retry = setInterval(() => {
@@ -168,6 +165,14 @@ export class VoiceChat {
 
   private sync(): void {
     if (this.disposed) return;
+    const peer = this.session.voicePeer ?? null;
+    if (peer !== this.peer) {
+      this.peer?.off('connection', this.onConnection);
+      this.peer?.off('call', this.onCall);
+      this.peer = peer;
+      this.peer?.on('connection', this.onConnection);
+      this.peer?.on('call', this.onCall);
+    }
     const ids = new Set(this.players().map((p) => p.id));
     for (const [id, control] of this.controls) {
       if (!ids.has(id)) {

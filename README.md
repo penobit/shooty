@@ -37,7 +37,7 @@ bun run build
 bun start
 ```
 
-The production files are generated in `dist/`. `bun start` serves that build and multiplayer signalling directly with Bun.
+The production files are generated in `dist/`. `bun start` serves that build and the multiplayer service directly with Bun.
 
 ## Controls
 
@@ -71,7 +71,7 @@ The production files are generated in `dist/`. `bun start` serves that build and
 
 The host starts the game with `bun run dev` or `bun start`. On startup, the terminal prints a `LAN multiplayer: http://<ip>:<port>` address for each available network interface. Share the appropriate address with players on the same LAN or Wi-Fi. In the multiplayer menu, host a room or join a listed room/code. When creating a room, the host chooses the camera mode: **free** (players switch with `Z`), **third person**, or **first person**.
 
-Both LAN and Online modes use PeerJS signalling on the same Bun server as the game; neither mode contacts public PeerJS, STUN, or TURN services. Match state is exchanged over direct WebRTC data channels. Every player must open the same game server URL, and Online players join with a room code. To share the game across the internet, make the `bun start` URL reachable to players. Signalling alone cannot make peers behind restrictive NATs connect: no TURN relay is included, so direct WebRTC connections may fail across networks. Room listings live in memory and disappear when the server restarts. For setup details and troubleshooting, see [MULTIPLAYER.md](MULTIPLAYER.md).
+Both LAN and Online gameplay use WebSocket connections to the authoritative Bun server. Every player must open the same game server URL, and Online players join with a room code. To share the game across the internet, make the `bun start` URL reachable to players. PeerJS signalling remains for direct WebRTC voice only; no public PeerJS, STUN, or TURN services are configured, so voice may fail behind restrictive NATs even when gameplay works. If the room owner leaves, ownership transfers to another player while the server continues the match. Rooms live in memory and disappear when the server restarts. For setup details and troubleshooting, see [MULTIPLAYER.md](MULTIPLAYER.md).
 
 ## Development
 
@@ -105,7 +105,7 @@ The project uses strict TypeScript. UI is built with Web Components, and Vitest 
 | `js/net/`      | Multiplayer protocol, host/client sessions, and transport                    |
 | `js/ui/`       | HUD, menus, map picker, multiplayer UI, and Web Components                   |
 | `js/audio/`    | Sound effects and spatial audio                                              |
-| `server/`      | LAN room directory and PeerJS signalling for both multiplayer modes          |
+| `server/`      | Authoritative multiplayer service and voice signalling                       |
 | `assets/`      | Styles, textures, audio, and model assets; see the READMEs in this directory |
 
 ## Technology
@@ -113,5 +113,5 @@ The project uses strict TypeScript. UI is built with Web Components, and Vitest 
 - [Three.js](https://threejs.org/) 0.160
 - TypeScript
 - [Vite](https://vite.dev/)
-- [PeerJS](https://peerjs.com/) and WebRTC for multiplayer
+- WebSockets for authoritative gameplay; [PeerJS](https://peerjs.com/) and WebRTC for voice
 - Bun and Vitest

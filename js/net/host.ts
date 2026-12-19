@@ -94,6 +94,10 @@ export interface SpawnSpot {
 }
 
 export interface HostOptions {
+  /** Attach the initial player to a transport instead of treating them as local. */
+  selfConn?: HostConn;
+  /** Restrict return-to-lobby messages to the current owner. */
+  ownerOnlyReturn?: boolean;
   spawnLoadout?: (random: () => number) => FirearmLoadout;
   random?: () => number;
   now?: () => number; // ms
@@ -218,6 +222,8 @@ export class Host {
   private readonly botShotAt = new Map<string, number>();
   private readonly botBlocked: NonNullable<HostOptions['botBlocked']>;
   private readonly botGround: NonNullable<HostOptions['botGround']>;
+  private ownerId: string;
+  private readonly ownerOnlyReturn: boolean;
 
   constructor(
     readonly selfId: string,
@@ -225,6 +231,8 @@ export class Host {
     config: RoomConfig,
     opts: HostOptions = {},
   ) {
+    this.ownerId = selfId;
+    this.ownerOnlyReturn = opts.ownerOnlyReturn ?? false;
     this.rand = opts.random ?? Math.random;
     this.botBlocked = opts.botBlocked ?? (() => false);
     this.botGround = opts.botGround ?? ((_x, _z, y) => y);
@@ -245,7 +253,7 @@ export class Host {
       visibility: isVisibility(config.visibility) ? config.visibility : 'public',
     };
     this.sites = (opts.bombSites ?? getBombSites(MAPS[this.config.map])).map((s) => ({ ...s }));
-    this.addPlayer(selfId, cleanName(selfName), 0, null);
+    this.addPlayer(selfId, cleanName(selfName), 0, opts.selfConn ?? null);
     if (!opts.manualPoseFlush)
       this.poseTimer = setInterval(() => {
         this.tick();
@@ -313,6 +321,10 @@ export class Host {
   }
 
   // ---------------------------------------------------------------- connections
+  setOwner(id: string): void {
+    if (this.players.has(id)) this.ownerId = id;
+  }
+
   addConn(conn: HostConn): void {
     if (this.stopped || this.pending.has(conn.id) || this.players.has(conn.id)) {
       conn.close();
@@ -389,7 +401,8 @@ export class Host {
         this.setReady(id, msg.ready);
         break;
       case 'returnToLobby':
-        if (this.phase === 'playing') this.returnToLobby();
+        if (this.phase === 'playing' && (!this.ownerOnlyReturn || id === this.ownerId))
+          this.returnToLobby();
         break;
       case 'loadout':
         this.setLoadout(id, msg.loadout);
@@ -547,10 +560,10 @@ export class Host {
   startMatch(): void {
     if (this.phase !== 'lobby') return;
     const unready = [...this.players.values()].filter(
-      (p) => p.info.id !== this.selfId && !p.info.bot && p.info.ready !== true,
+      (p) => p.info.id !== this.ownerId && !p.info.bot && p.info.ready !== true,
     );
     if (unready.length > 0) {
-      const host = this.players.get(this.selfId);
+      const host = this.players.get(this.ownerId);
       if (host)
         this.sendTo(host, {
           t: 'readyNotice',
@@ -564,7 +577,7 @@ export class Host {
       return;
     }
     if (!canStartLobby(this.lobby)) {
-      const host = this.players.get(this.selfId);
+      const host = this.players.get(this.ownerId);
       if (host)
         this.sendTo(host, { t: 'readyNotice', message: 'Not enough players to start the match.' });
       return;

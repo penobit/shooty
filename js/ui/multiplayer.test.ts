@@ -384,6 +384,8 @@ it('creates a match with clamped settings, mode-aware score field and visibility
   const [nameIn, scoreIn, playersIn] = [inputs[0]!, inputs[1]!, inputs[2]!];
   expect(nameIn.value).toBe("Ace's room");
   expect(scoreIn.value).toBe('30');
+  expect(menu.textContent).toContain('NETWORK');
+  clickButton(menu, 'LAN');
   nameIn.value = '   ';
   scoreIn.value = '999';
   playersIn.value = '1';
@@ -393,7 +395,7 @@ it('creates a match with clamped settings, mode-aware score field and visibility
   submit(menu.querySelector('form'));
   await vi.waitFor(() => expect(shellState.status.text).toBe('Unavailable'));
   expect(createRoom).toHaveBeenLastCalledWith(
-    'internet',
+    'lan',
     'Ace',
     expect.objectContaining<Partial<RoomConfig>>({
       name: "Ace's room",
@@ -418,6 +420,7 @@ it('creates a match with clamped settings, mode-aware score field and visibility
   picker.config.onSelect('bomb');
   expect(menu.querySelector<HTMLElement>('.mm-scoreField')?.hidden).toBe(true);
   expect(menu.querySelector<HTMLElement>('.mm-roundsHint')?.hidden).toBe(false);
+  clickButton(menu, 'ONLINE');
   vi.mocked(createRoom).mockRejectedValueOnce(new Error('x'));
   press('create');
   await vi.waitFor(() => expect(shellState.status.text).toBe('x'));
@@ -923,6 +926,49 @@ it('drives the kill feed, scoreboard and the after-action report with back to lo
   expect(title()).toBe('Host Room');
   expect(session.setLoadout).toHaveBeenCalledWith(store.loadout);
   expect(session.leave).not.toHaveBeenCalled();
+});
+
+it('refreshes owner controls after ownership changes in the lobby and after a match', async () => {
+  let isHost = false;
+  let ownerId = 'blue-1';
+  const { session, events } = makeSession({
+    get isHost() {
+      return isHost;
+    },
+    returnToLobby: vi.fn(),
+    addBot: vi.fn(),
+    removeBot: vi.fn(),
+  });
+  Object.defineProperty(session, 'isHost', { get: () => isHost });
+  Object.defineProperty(session, 'ownerId', { get: () => ownerId });
+  await enterLobby(session);
+  expect(act('ready')).toBeDefined();
+  expect(act('start')).toBeUndefined();
+  expect(lineupState.members.find((m) => m.id === 'blue-1')?.isHost).toBe(true);
+  expect(menu.querySelector('.mm-rosterRow.me')?.textContent).not.toContain('HOST');
+  isHost = true;
+  ownerId = session.myId;
+  events.emit('lobby', session.lobby);
+  expect(lineupState.members.find((m) => m.id === session.myId)?.isHost).toBe(true);
+  expect(lineupState.members.find((m) => m.id === 'blue-1')?.isHost).toBe(false);
+  expect(menu.querySelector('.mm-rosterRow.me')?.textContent).toContain('HOST');
+  expect(menu.querySelectorAll('.mm-rosterRow .mm-tag:not(.you)')).toHaveLength(1);
+  expect(act('start')).toBeDefined();
+  expect(act('add-bot-0')).toBeDefined();
+  expect(act('ready')).toBeUndefined();
+  press('start');
+  window.dispatchEvent(new CustomEvent('mp:end', { detail: { winner: 0, scores: [6, 2] } }));
+  const end = document.querySelector<HTMLElement>('.mpEnd')!;
+  expect(end.querySelector('.mm-aarLobby')).not.toBeNull();
+  isHost = false;
+  events.emit('lobby', { ...session.lobby, phase: 'ended' });
+  expect(end.querySelector('.mm-aarLobby')).toBeNull();
+  expect(end.querySelector('.mm-aarWait')).not.toBeNull();
+  isHost = true;
+  events.emit('lobby', { ...session.lobby, phase: 'ended' });
+  expect(end.querySelector('.mm-aarWait')).toBeNull();
+  clickButton(end, 'BACK TO LOBBY');
+  expect(session.returnToLobby).toHaveBeenCalledOnce();
 });
 
 it('shows free for all and bomb results; non-hosts wait or leave with Esc', async () => {

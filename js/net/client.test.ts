@@ -1,32 +1,13 @@
-import { EventEmitter } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { LobbyState } from './protocol.ts';
 import { Client } from './client.ts';
-import { createPeer, NET_TIMEOUT_MS, waitPeerOpen } from './transport.ts';
+import { createPeer, waitPeerOpen } from './transport.ts';
+import type Peer from 'peerjs';
 
-class FakeConnection extends EventEmitter {
-  open = true;
-  send = vi.fn();
-  close = vi.fn(() => this.emit('close'));
-}
-
-class FakePeer extends EventEmitter {
-  id = 'temporary-id';
-  destroyed = false;
-  connection = new FakeConnection();
-  connect = vi.fn(() => this.connection);
-  reconnect = vi.fn();
-  destroy = vi.fn(() => {
-    this.destroyed = true;
-  });
-}
-
-const fake = vi.hoisted(() => ({ peer: null as FakePeer | null }));
 vi.mock('./transport.ts', () => ({
-  createPeer: vi.fn(() => fake.peer),
-  waitPeerOpen: vi.fn(async () => 'temporary-id'),
-  waitConnOpen: vi.fn(async () => undefined),
-  describePeerError: (error: { message?: string }) => ({ message: error.message ?? 'Peer error' }),
+  createPeer: vi.fn(async () => {
+    throw new Error('voice unavailable');
+  }),
+  waitPeerOpen: vi.fn(),
   NET_TIMEOUT_MS: 10000,
   NetError: class NetError extends Error {
     constructor(
@@ -38,278 +19,249 @@ vi.mock('./transport.ts', () => ({
   },
 }));
 
-const lobby: LobbyState = {
-  config: {
+class FakeSocket {
+  static OPEN = 1;
+  static latest: FakeSocket;
+  readyState = 1;
+  bufferedAmount = 0;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  send = vi.fn();
+  close = vi.fn();
+  constructor(readonly url: string) {
+    FakeSocket.latest = this;
+  }
+  receive(value: object): void {
+    this.onmessage?.({ data: JSON.stringify(value) });
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+it('joins over WebSocket despite voice failure and handles ownership and gameplay', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket);
+  vi.stubGlobal('location', { protocol: 'https:', host: 'game.example' });
+  vi.stubGlobal('crypto', { randomUUID: () => '550e8400-e29b-41d4-a716-446655440000' });
+  const client = new Client('internet', 'ABCD');
+  const pending = client.connect('Alice');
+  const socket = FakeSocket.latest;
+  expect(socket.url).toBe('wss://game.example/net/game');
+  socket.onopen?.();
+  expect(JSON.parse(socket.send.mock.calls[0]![0] as string)).toEqual({
+    type: 'join',
+    mode: 'internet',
+    name: 'Alice',
+    code: 'ABCD',
+    voiceId: '550e8400-e29b-41d4-a716-446655440000',
+  });
+  socket.receive({
+    type: 'joined',
+    code: 'ABCD',
+    id: '550e8400-e29b-41d4-a716-446655440000',
+    ownerId: 'other',
+  });
+  socket.receive({
+    type: 'game',
+    message: {
+      t: 'welcome',
+      you: '550e8400-e29b-41d4-a716-446655440000',
+      lobby: {
+        config: {
+          name: 'Arena',
+          mode: 'tdm',
+          maxScore: 5,
+          maxPlayers: 4,
+          map: 'foundry',
+          camera: 'free',
+        },
+        players: [],
+        scores: [0, 0],
+        phase: 'lobby',
+      },
+    },
+  });
+  await pending;
+  expect(client.isHost).toBe(false);
+  const start = vi.fn();
+  client.events.on('start', start);
+  socket.receive({ type: 'game', message: { t: 'start' } });
+  expect(start).toHaveBeenCalledOnce();
+  client.send({ t: 'ready', ready: true });
+  expect(JSON.parse(socket.send.mock.calls.at(-1)![0] as string)).toEqual({
+    type: 'game',
+    message: { t: 'ready', ready: true },
+  });
+  socket.receive({ type: 'owner', ownerId: client.myId });
+  expect(client.isHost).toBe(true);
+  client.command('addBot', 1);
+  expect(JSON.parse(socket.send.mock.calls.at(-1)![0] as string)).toEqual({
+    type: 'command',
+    command: 'addBot',
+    team: 1,
+  });
+  client.leave();
+});
+
+it('rejects a server error during creation', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket);
+  vi.stubGlobal('location', { protocol: 'http:', host: 'localhost' });
+  const client = new Client('lan', '');
+  const pending = client.create('Alice', {
     name: 'Arena',
     mode: 'tdm',
     maxScore: 5,
     maxPlayers: 4,
     map: 'foundry',
     camera: 'free',
-  },
-  players: [],
-  scores: [0, 0],
-  phase: 'lobby',
-};
-
-afterEach(() => {
-  fake.peer = null;
-  vi.useRealTimers();
-  vi.clearAllMocks();
+  });
+  FakeSocket.latest.onopen?.();
+  FakeSocket.latest.receive({ type: 'error', message: 'Room full' });
+  await expect(pending).rejects.toThrow('Room full');
 });
 
-async function connectedClient(peer: FakePeer): Promise<Client> {
-  fake.peer = peer;
-  const client = new Client('internet', 'ABCD');
-  const pending = client.connect('Alice');
-  await vi.waitFor(() => expect(peer.connection.send).toHaveBeenCalled());
-  peer.connection.emit('data', { t: 'welcome', you: 'alice-id', lobby });
-  await pending;
-  return client;
+function setupSocket(): void {
+  vi.stubGlobal('WebSocket', FakeSocket);
+  vi.stubGlobal('location', { protocol: 'http:', host: 'localhost' });
 }
 
-it('joins the host, emits lobby updates, and routes game events', async () => {
-  const peer = new FakePeer();
-  fake.peer = peer;
-  const client = new Client('internet', 'ABCD');
-  const onLobby = vi.fn();
-  const onStart = vi.fn();
-  const onPoses = vi.fn();
-  client.events.on('lobby', onLobby);
-  client.events.on('start', onStart);
-  client.events.on('poses', onPoses);
-  const pending = client.connect('Alice', 1);
-  await vi.waitFor(() =>
-    expect(peer.connection.send).toHaveBeenCalledWith({ t: 'join', name: 'Alice', team: 1 }),
-  );
-  expect(createPeer).toHaveBeenCalledWith('internet');
-  expect(peer.connect).toHaveBeenCalledWith('tfps-ABCD', { serialization: 'json', reliable: true });
-  peer.connection.emit('data', { t: 'welcome', you: 'alice-id', lobby });
-  await pending;
-  expect(client.myId).toBe('alice-id');
-  expect(onLobby).toHaveBeenCalledWith(lobby);
-  peer.connection.emit('data', { t: 'start' });
-  expect(onStart).toHaveBeenCalledOnce();
-  expect(client.lobby.phase).toBe('playing');
-  peer.connection.emit('data', { t: 'poses', poses: {} });
-  expect(onPoses).toHaveBeenCalledWith({});
-  peer.connection.emit('data', { t: 'invalid' });
-  client.send({ t: 'setTeam', team: 0 });
-  expect(peer.connection.send).toHaveBeenCalledWith({ t: 'setTeam', team: 0 });
-  client.leave();
-  expect(peer.destroy).toHaveBeenCalledOnce();
-});
+function welcome(socket: FakeSocket): void {
+  socket.receive({ type: 'joined', code: 'ABCD', id: 'alice', ownerId: 'alice' });
+  socket.receive({
+    type: 'game',
+    message: {
+      t: 'welcome',
+      you: 'alice',
+      lobby: {
+        config: {
+          name: 'Arena',
+          mode: 'tdm',
+          maxScore: 5,
+          maxPlayers: 4,
+          map: 'foundry',
+          camera: 'free',
+        },
+        players: [],
+        scores: [0, 0],
+        phase: 'lobby',
+      },
+    },
+  });
+}
 
-it('rejects a host refusal and destroys the peer', async () => {
-  const peer = new FakePeer();
-  fake.peer = peer;
+it('rejects wrapped host refusals immediately during handshake', async () => {
+  setupSocket();
   const client = new Client('lan', 'ABCD');
   const pending = client.connect('Alice');
-  await vi.waitFor(() =>
-    expect(peer.connection.send).toHaveBeenCalledWith({ t: 'join', name: 'Alice' }),
-  );
-  peer.connection.emit('data', { t: 'reject', reason: 'Room full' });
+  const socket = FakeSocket.latest;
+  socket.receive({ type: 'joined', code: 'ABCD', id: 'alice', ownerId: 'alice' });
+  socket.receive({ type: 'game', message: { t: 'reject', reason: 'Room full' } });
   await expect(pending).rejects.toThrow('Room full');
-  expect(peer.destroy).toHaveBeenCalledOnce();
+  expect(socket.close).toHaveBeenCalledOnce();
 });
 
-it('emits closed once when an active connection fails', async () => {
-  const peer = new FakePeer();
-  fake.peer = peer;
-  const client = new Client('internet', 'ABCD');
+it('closes once when a connected socket errors', async () => {
+  setupSocket();
+  const client = new Client('lan', 'ABCD');
+  const pending = client.connect('Alice');
+  const socket = FakeSocket.latest;
+  welcome(socket);
+  await pending;
   const closed = vi.fn();
   client.events.on('closed', closed);
-  const pending = client.connect('Alice');
-  await vi.waitFor(() => expect(peer.connection.send).toHaveBeenCalled());
-  peer.connection.emit('data', { t: 'welcome', you: 'alice-id', lobby });
-  await pending;
-  peer.connection.emit('close');
-  peer.emit('error', { message: 'Network failed' });
+  socket.onerror?.();
+  socket.onclose?.();
   expect(closed).toHaveBeenCalledOnce();
-  expect(closed).toHaveBeenCalledWith('Host left the room');
+  expect(socket.close).toHaveBeenCalledOnce();
 });
 
-it('forwards validated match messages to matching listeners', async () => {
-  const peer = new FakePeer();
-  fake.peer = peer;
-  const client = new Client('internet', 'ABCD');
-  const events = {
-    damage: vi.fn(),
-    kill: vi.fn(),
-    ping: vi.fn(),
-    end: vi.fn(),
-    respawn: vi.fn(),
-    weaponDrops: vi.fn(),
-    weaponAction: vi.fn(),
-    shot: vi.fn(),
-  };
-  for (const key of Object.keys(events) as Array<keyof typeof events>)
-    client.events.on(key, events[key]);
+it('drops stale poses under backpressure but preserves game actions', async () => {
+  setupSocket();
+  const client = new Client('lan', 'ABCD');
   const pending = client.connect('Alice');
-  await vi.waitFor(() => expect(peer.connection.send).toHaveBeenCalled());
-  peer.connection.emit('data', { t: 'welcome', you: 'alice-id', lobby });
+  const socket = FakeSocket.latest;
+  welcome(socket);
   await pending;
-  const messages = [
-    { t: 'damage', target: 'alice-id', attacker: 'bob', hp: 50, zoneKill: false },
-    { t: 'kill', victim: 'bob', killer: 'alice-id', scores: [1, 0] },
-    { t: 'ping', player: 'bob', target: { kind: 'place', x: 1, y: 0, z: 2 } },
-    { t: 'end', winner: 0, scores: [5, 0] },
-    { t: 'respawn', id: 'bob', x: 1, y: 0, z: 2, yaw: 0, weaponRevision: 0 },
-    { t: 'weaponDrops', drops: [] },
-    { t: 'weaponAction', revision: 1, change: null },
-    { t: 'shot', id: 'bob', weapon: 'pistol', ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: -1 },
-  ];
-  for (const message of messages) peer.connection.emit('data', message);
-  for (const listener of Object.values(events)) expect(listener).toHaveBeenCalledOnce();
+  const pose = {
+    t: 'pose' as const,
+    s: {
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      pitch: 0,
+      moving: false,
+      sprinting: false,
+      crouched: false,
+      prone: false,
+      sliding: false,
+      weapon: 'pistol',
+    },
+  };
+  socket.bufferedAmount = 65536;
+  client.send(pose);
+  expect(socket.send).not.toHaveBeenCalled();
+  client.send({ t: 'ready', ready: true });
+  expect(socket.send).toHaveBeenCalledOnce();
+  socket.bufferedAmount = 0;
+  client.send(pose);
+  expect(socket.send).toHaveBeenCalledTimes(2);
+  client.leave();
 });
 
-it('reconnects the signalling channel while active and closes once on failures', async () => {
-  const peer = new FakePeer();
-  const client = await connectedClient(peer);
-  const closed = vi.fn();
-  client.events.on('closed', closed);
-
-  peer.emit('disconnected');
-  expect(peer.reconnect).toHaveBeenCalledOnce();
-  peer.destroyed = true;
-  peer.emit('disconnected');
-  expect(peer.reconnect).toHaveBeenCalledOnce();
-
-  peer.emit('error', { message: 'Network failed' });
-  expect(closed).toHaveBeenCalledWith('Network failed');
-  expect(peer.destroy).toHaveBeenCalled();
-});
-
-it('reports connection errors and late rejections as closed', async () => {
-  const peer = new FakePeer();
-  const client = await connectedClient(peer);
-  const closed = vi.fn();
-  client.events.on('closed', closed);
-
-  peer.connection.emit('error', new Error('Data channel broke'));
-  expect(closed).toHaveBeenCalledWith('Data channel broke');
-});
-
-it('ignores peer errors when the data connection is already closed', async () => {
-  const peer = new FakePeer();
-  const client = await connectedClient(peer);
-  const closed = vi.fn();
-  client.events.on('closed', closed);
-  peer.connection.open = false;
-  peer.emit('error', { message: 'late error' });
-  expect(closed).not.toHaveBeenCalled();
-});
-
-it('closes on a rejection that arrives after joining', async () => {
-  const peer = new FakePeer();
-  const client = await connectedClient(peer);
-  const closed = vi.fn();
-  client.events.on('closed', closed);
-  peer.connection.emit('data', { t: 'reject', reason: 'Room closed' });
-  expect(closed).toHaveBeenCalledWith('Room closed');
-});
-
-it('keeps the lobby in sync from late lobby messages', async () => {
-  const peer = new FakePeer();
-  const client = await connectedClient(peer);
-  const onLobby = vi.fn();
-  client.events.on('lobby', onLobby);
-  const playing = { ...lobby, phase: 'playing' as const };
-  peer.connection.emit('data', { t: 'lobby', lobby: playing });
-  expect(client.lobby).toEqual(playing);
-  expect(onLobby).toHaveBeenCalledWith(playing);
-});
-
-it('ignores sends without an open connection and logs transport failures', async () => {
-  const offline = new Client('internet', 'ABCD');
-  offline.send({ t: 'setTeam', team: 0 });
-
-  const peer = new FakePeer();
-  const client = await connectedClient(peer);
-  peer.connection.open = false;
-  client.send({ t: 'setTeam', team: 1 });
-  expect(peer.connection.send).toHaveBeenCalledTimes(1);
-
-  peer.connection.open = true;
-  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  peer.connection.send.mockImplementation(() => {
-    throw new Error('broken');
-  });
-  client.send({ t: 'setTeam', team: 1 });
-  expect(error).toHaveBeenCalledWith('[client] send failed', expect.any(Error));
-  error.mockRestore();
-});
-
-it('times out waiting for the host welcome and destroys the peer', async () => {
-  vi.useFakeTimers();
-  const peer = new FakePeer();
-  fake.peer = peer;
-  const client = new Client('internet', 'ABCD');
+it('exposes voice only after opening and destroys pending voice on leave', async () => {
+  setupSocket();
+  let finishOpen: (value: string) => void = () => undefined;
+  const peer = { on: vi.fn(), destroy: vi.fn(), destroyed: false, reconnect: vi.fn() };
+  vi.mocked(createPeer).mockResolvedValueOnce(peer as unknown as Peer);
+  vi.mocked(waitPeerOpen).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishOpen = resolve;
+      }),
+  );
+  const client = new Client('lan', 'ABCD');
   const pending = client.connect('Alice');
-  const assertion = expect(pending).rejects.toThrow('Host did not respond');
-  await vi.advanceTimersByTimeAsync(0);
-  expect(peer.connection.send).toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(NET_TIMEOUT_MS);
-  await assertion;
-  expect(peer.destroy).toHaveBeenCalled();
+  welcome(FakeSocket.latest);
+  await pending;
+  expect(client.voicePeer).toBeNull();
+  finishOpen('alice');
+  await vi.waitFor(() => expect(client.voicePeer).toBe(peer));
+  client.leave();
+  expect(peer.destroy).toHaveBeenCalledOnce();
+
+  const pendingPeer = { on: vi.fn(), destroy: vi.fn(), destroyed: false, reconnect: vi.fn() };
+  vi.mocked(createPeer).mockResolvedValueOnce(pendingPeer as unknown as Peer);
+  vi.mocked(waitPeerOpen).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishOpen = resolve;
+      }),
+  );
+  const second = new Client('lan', 'ABCD');
+  const joining = second.connect('Alice');
+  welcome(FakeSocket.latest);
+  await joining;
+  second.leave();
+  expect(pendingPeer.destroy).toHaveBeenCalledOnce();
+  finishOpen('alice');
+  await Promise.resolve();
+  expect(second.voicePeer).toBeNull();
 });
 
-it('wraps non-error connection failures', async () => {
-  const peer = new FakePeer();
-  fake.peer = peer;
-  vi.mocked(waitPeerOpen).mockRejectedValueOnce('offline');
-  const client = new Client('internet', 'ABCD');
-  await expect(client.connect('Alice')).rejects.toThrow('Connection failed');
-  expect(peer.destroy).toHaveBeenCalled();
-});
-
-it('forwards vitals, knock-down, revive, and round messages', async () => {
-  const peer = new FakePeer();
-  const client = await connectedClient(peer);
-  const events = {
-    vitals: vi.fn(),
-    downed: vi.fn(),
-    revive: vi.fn(),
-    revived: vi.fn(),
-    round: vi.fn(),
-  };
-  client.events.on('vitals', events.vitals);
-  client.events.on('downed', events.downed);
-  client.events.on('revive', events.revive);
-  client.events.on('revived', events.revived);
-  client.events.on('round', events.round);
-  const round = {
-    round: 2,
-    attackers: 1,
-    phase: 'live',
-    remainingMs: 1000,
-    wins: [1, 0],
-    sites: [{ id: 'A', x: 1, z: 2, radius: 4 }],
-    bomb: null,
-    action: null,
-    winner: null,
-    reason: null,
-  };
-  peer.connection.emit('data', { t: 'vitals', hp: 50, armor: 20, plates: 1 });
-  peer.connection.emit('data', { t: 'downed', victim: 'a', attacker: 'b', bleedMs: 30000 });
-  peer.connection.emit('data', { t: 'revive', target: 'a', reviver: null, remainingMs: 2000 });
-  peer.connection.emit('data', { t: 'revived', target: 'a', reviver: 'c', hp: 50 });
-  peer.connection.emit('data', { t: 'round', round });
-  expect(events.vitals).toHaveBeenCalledWith({ t: 'vitals', hp: 50, armor: 20, plates: 1 });
-  expect(events.downed).toHaveBeenCalledWith({
-    t: 'downed',
-    victim: 'a',
-    attacker: 'b',
-    bleedMs: 30000,
-  });
-  expect(events.revive).toHaveBeenCalledWith({
-    t: 'revive',
-    target: 'a',
-    reviver: null,
-    remainingMs: 2000,
-  });
-  expect(events.revived).toHaveBeenCalledWith({ t: 'revived', target: 'a', reviver: 'c', hp: 50 });
-  expect(events.round).toHaveBeenCalledWith({ t: 'round', round });
-  expect(client.lobby.round).toEqual(round);
+it('creates a safe player id on HTTP LAN without randomUUID', async () => {
+  setupSocket();
+  vi.stubGlobal('crypto', { getRandomValues: (bytes: Uint8Array) => bytes.fill(171) });
+  const client = new Client('lan', 'ABCD');
+  const pending = client.connect('Alice');
+  const socket = FakeSocket.latest;
+  socket.onopen?.();
+  expect(JSON.parse(socket.send.mock.calls[0]![0] as string).voiceId).toBe('ab'.repeat(16));
+  welcome(socket);
+  await pending;
   client.leave();
 });

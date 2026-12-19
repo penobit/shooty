@@ -129,3 +129,28 @@ it('stops a microphone permission result that arrives after muting', async () =>
   expect(peer.calls).toHaveLength(0);
   voice.dispose();
 });
+
+it('attaches a voice peer that becomes available after the session starts', () => {
+  vi.useFakeTimers();
+  const peer = new FakePeer();
+  const session = {
+    myId: 'a',
+    voicePeer: null as Peer | null,
+    lobby: {
+      config: { mode: 'tdm' },
+      players: [
+        { id: 'a', team: 0 },
+        { id: 'b', team: 0 },
+      ],
+    },
+    on: () => () => undefined,
+  };
+  const voice = new VoiceChat(session as unknown as Session, vi.fn());
+  session.voicePeer = peer as unknown as Peer;
+  vi.advanceTimersByTime(5000);
+  expect(peer.controls.map((control) => control.peer)).toEqual(['b']);
+  expect(peer.listenerCount('call')).toBe(1);
+  voice.dispose();
+  expect(peer.listenerCount('call')).toBe(0);
+  vi.useRealTimers();
+});

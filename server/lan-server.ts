@@ -13,11 +13,15 @@ import {
   type RoomListing,
 } from '../js/net/protocol.ts';
 import { DEFAULT_MAP, isMapKey } from '../js/maps/definitions.ts';
+import { GameRooms } from './game-rooms.ts';
 
 const ROOM_TTL_MS = 8000;
 const PEER_TTL_MS = 90000;
 const QUEUE_TTL_MS = 5000;
 const MAX_PEERS = 5000;
+const MAX_GAME_SOCKETS = 256;
+const MAX_WEBSOCKET_PAYLOAD_BYTES = 64 * 1024;
+const WEBSOCKET_BACKPRESSURE_BYTES = 1024 * 1024;
 const CODE_RE = /^[A-Z0-9]{4}$/;
 const PHASES = new Set<RoomListing['phase']>(['lobby', 'playing', 'ended']);
 
@@ -31,11 +35,16 @@ interface Entry {
   lastSeen: number;
 }
 interface PeerData {
+  kind: 'peer';
   id: string;
   token: string;
 }
+interface GameData {
+  kind: 'game';
+}
+type SocketData = PeerData | GameData;
 interface PeerEntry {
-  socket: ServerWebSocket<PeerData>;
+  socket: ServerWebSocket<SocketData>;
   token: string;
   lastSeen: number;
 }
@@ -96,10 +105,13 @@ export function startLanServer(options: {
   port: number;
   serveFiles?: boolean;
   announce?: boolean;
-}): Server<PeerData> {
+}): Server<SocketData> {
   const rooms = new Map<string, Entry>();
+  const games = new GameRooms();
   const peers = new Map<string, PeerEntry>();
   const pending = new Map<string, QueuedSignal[]>();
+  // Count upgrades, not room members: sockets may never authenticate or join.
+  let gameSockets = 0;
   const sweep = (): void => {
     const now = Date.now();
     for (const [code, entry] of rooms) if (now - entry.lastSeen > ROOM_TTL_MS) rooms.delete(code);
@@ -118,12 +130,22 @@ export function startLanServer(options: {
     }
   };
   const timer = setInterval(sweep, 2000);
-  const server = Bun.serve<PeerData>({
+  const server = Bun.serve<SocketData>({
     hostname: '0.0.0.0',
     port: options.port,
     async fetch(request, bunServer) {
       const url = new URL(request.url);
       const { pathname } = url;
+      if (pathname === '/net/game' && request.headers.get('upgrade') === 'websocket') {
+        if (gameSockets >= MAX_GAME_SOCKETS)
+          return json({ error: 'game socket limit reached' }, 503);
+        gameSockets++;
+        if (!bunServer.upgrade(request, { data: { kind: 'game' } })) {
+          gameSockets--;
+          return json({ error: 'websocket upgrade failed' }, 400);
+        }
+        return undefined;
+      }
       if (pathname === '/net/peerjs' && request.headers.get('upgrade') === 'websocket') {
         const id = url.searchParams.get('id');
         const token = url.searchParams.get('token');
@@ -131,7 +153,7 @@ export function startLanServer(options: {
           return json({ error: 'invalid peer credentials' }, 400);
         if (peers.size >= MAX_PEERS && !peers.has(id))
           return json({ error: 'peer limit reached' }, 503);
-        if (!bunServer.upgrade(request, { data: { id, token } }))
+        if (!bunServer.upgrade(request, { data: { kind: 'peer', id, token } }))
           return json({ error: 'websocket upgrade failed' }, 400);
         return undefined;
       }
@@ -146,16 +168,21 @@ export function startLanServer(options: {
         const net = parseNet(url.searchParams.get('net') ?? 'lan');
         if (!net) return json({ error: 'invalid net' }, 400);
         sweep();
-        return json(
-          [...rooms.values()]
-            .map(({ listing }) => listing)
-            .filter((listing) => listing.net === net),
+        return Response.json(
+          [
+            ...games.listings(net),
+            ...[...rooms.values()]
+              .map(({ listing }) => listing)
+              .filter((listing) => listing.net === net && !games.has(listing.code)),
+          ],
+          { headers: { 'Cache-Control': 'no-store' } },
         );
       }
       const room = /^\/lan\/rooms\/([^/]+)$/.exec(pathname);
       if (room) {
         const code = room[1];
         if (!code) return json({ error: 'invalid room code' }, 400);
+        if (games.has(code)) return json({ error: 'authoritative room' }, 409);
         if (request.method === 'DELETE') {
           rooms.delete(code);
           return new Response(null, { status: 204 });
@@ -187,7 +214,13 @@ export function startLanServer(options: {
       return new Response(Bun.file(resolve('dist/index.html')));
     },
     websocket: {
+      idleTimeout: 60,
+      sendPings: true,
+      maxPayloadLength: MAX_WEBSOCKET_PAYLOAD_BYTES,
+      backpressureLimit: WEBSOCKET_BACKPRESSURE_BYTES,
+      closeOnBackpressureLimit: true,
       open(ws) {
+        if (ws.data.kind === 'game') return;
         const { id, token } = ws.data;
         const current = peers.get(id);
         if (current && current.token !== token) {
@@ -202,6 +235,10 @@ export function startLanServer(options: {
         pending.delete(id);
       },
       message(ws, raw) {
+        if (ws.data.kind === 'game') {
+          games.message(ws, raw);
+          return;
+        }
         if (peers.get(ws.data.id)?.socket !== ws) return;
         let value: unknown;
         try {
@@ -235,6 +272,11 @@ export function startLanServer(options: {
         }
       },
       close(ws) {
+        if (ws.data.kind === 'game') {
+          gameSockets--;
+          games.close(ws);
+          return;
+        }
         if (peers.get(ws.data.id)?.socket === ws) peers.delete(ws.data.id);
       },
     },
@@ -242,6 +284,7 @@ export function startLanServer(options: {
   const originalStop = server.stop.bind(server);
   server.stop = ((closeActiveConnections?: boolean) => {
     clearInterval(timer);
+    games.stop();
     return originalStop(closeActiveConnections);
   }) as typeof server.stop;
   if (options.announce !== false) {

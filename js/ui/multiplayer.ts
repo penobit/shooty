@@ -479,7 +479,7 @@ function startQuickMatch(): void {
   screen = 'search';
   const panel: MatchSearchElement = createMatchSearch();
   panel.setChips([
-    netLabel(net),
+    'LAN FIRST · ONLINE',
     GAME_MODE_NAMES[prefs.gameMode],
     MAPS[fallback.map]?.name ?? fallback.map,
   ]);
@@ -505,7 +505,7 @@ function startQuickMatch(): void {
         maxSlots: 4,
         searching: true,
       },
-      kicker: netLabel(net) + ' · QUICK MATCH',
+      kicker: 'LAN FIRST · QUICK MATCH',
       title: 'SEARCHING FOR MATCH',
       subtitle: GAME_MODE_NAMES[prefs.gameMode],
       content: [],
@@ -557,7 +557,7 @@ function cancelQuickMatch(): void {
 function renderCreate(): void {
   screen = 'menu';
   busy = false;
-  const net = netMode();
+  let net = netMode();
   let gameMode = getPrefs().gameMode;
   let visibility: 'public' | 'private' = net === 'lan' ? 'public' : 'private';
 
@@ -581,6 +581,21 @@ function renderCreate(): void {
   const basics = el('div', 'mm-formCol');
   basics.append(
     field('ROOM NAME', roomIn),
+    field(
+      'NETWORK',
+      segmented(
+        'NETWORK',
+        [
+          { key: 'lan', name: 'LAN' },
+          { key: 'internet', name: 'ONLINE' },
+        ],
+        () => net,
+        (value) => {
+          net = value;
+          updatePrefs({ netMode: value });
+        },
+      ),
+    ),
     buildGameModePicker((m) => {
       applyMode(m, gameMode);
       gameMode = m;
@@ -634,7 +649,7 @@ function renderCreate(): void {
   present(
     {
       tab: 'multiplayer',
-      kicker: netLabel(net) + ' MULTIPLAYER',
+      kicker: 'MULTIPLAYER',
       title: 'CREATE MATCH',
       content: [form],
       side: [hint],
@@ -763,6 +778,7 @@ function onLobby(l: LobbyState): void {
   else if (screen === 'playing' || screen === 'ended') {
     updateScoreBar(l.scores);
     if (scoreboardEl && !scoreboardEl.hidden) renderScoreboard();
+    if (screen === 'ended') updateEndOwnerActions();
   }
 }
 
@@ -868,7 +884,7 @@ function lobbyActions(): MenuAction[] {
 function lobbyStage(s: Session): MenuStageMode {
   return {
     kind: 'lobby',
-    members: lineupMembers(s.lobby, s.myId, s.code),
+    members: lineupMembers(s.lobby, s.myId, s.code, s.ownerId),
     maxSlots: teamCapacity(s.lobby),
   };
 }
@@ -908,8 +924,11 @@ function updateLobby(): void {
   if (!s || screen !== 'lobby' || !lobbyStatus || !lobbySide || !lobbyCard) return;
   const l = s.lobby;
   mountMenuStage().setMode(lobbyStage(s));
-  lobbyStatus.update(l);
-  lobbySide.replaceChildren(buildRoster(l, s.myId, s.code), buildVoicePanel(updateLobby));
+  lobbyStatus.update(l, Date.now(), s.ownerId);
+  lobbySide.replaceChildren(
+    buildRoster(l, s.myId, s.code, s.ownerId),
+    buildVoicePanel(updateLobby),
+  );
   lobbyCard.replaceChildren(
     buildMatchCard({ lobby: l, code: s.code, net: s.mode, onCopy: copyInvite }),
   );
@@ -1281,6 +1300,29 @@ document.addEventListener('keyup', (e: KeyboardEvent) => {
 });
 window.addEventListener('blur', () => setScoreboard(false));
 
+function updateEndOwnerActions(): void {
+  const s = session;
+  const actions = endEl?.querySelector<HTMLElement>('.mm-aarActions');
+  const leave = actions?.querySelector<HTMLButtonElement>('.mm-aarLeave');
+  if (!s || !actions || !leave) return;
+  actions.querySelector('.mm-aarLobby')?.remove();
+  actions.querySelector('.mm-aarWait')?.remove();
+  const canReturn = s.isHost && !!s.returnToLobby;
+  if (canReturn) {
+    const again = button('BACK TO LOBBY', 'mpBtn primary mm-aarLobby', () =>
+      session?.returnToLobby?.(),
+    );
+    again.title = 'Bring everyone back to the lobby for another match (Enter)';
+    actions.insertBefore(again, leave);
+  } else if (!s.isHost) {
+    actions.insertBefore(
+      el('span', 'mm-aarWait', 'Waiting for the host… or leave the match'),
+      leave,
+    );
+  }
+  leave.classList.toggle('primary', !canReturn);
+}
+
 window.addEventListener('mp:end', (e: Event) => {
   const s = session;
   if (!s || screen === 'ended') return;
@@ -1370,17 +1412,10 @@ window.addEventListener('mp:end', (e: Event) => {
     );
     actions.append(voiceButton);
   }
-  if (s.isHost && s.returnToLobby) {
-    const again = button('BACK TO LOBBY', 'mpBtn primary mm-aarLobby', () => s.returnToLobby?.());
-    again.title = 'Bring everyone back to the lobby for another match (Enter)';
-    actions.append(again);
-  } else if (!s.isHost) {
-    actions.append(el('span', 'mm-aarWait', 'Waiting for the host… or leave the match'));
-  }
   actions.append(leave);
-  if (!(s.isHost && s.returnToLobby)) leave.classList.add('primary');
   box.append(head, banner, result, final, stats, wrap, actions);
   endEl?.remove();
   endEl = box;
   document.body.append(box);
+  updateEndOwnerActions();
 });

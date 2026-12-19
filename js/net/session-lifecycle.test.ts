@@ -1,61 +1,47 @@
 // @vitest-environment jsdom
-import { EventEmitter } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { LobbyState, PoseState, WeaponPose } from './protocol.ts';
-import { createRoom, joinRoom } from './session.ts';
+import type { LobbyState, PoseState, RoomConfig, WeaponPose } from './protocol.ts';
+import { joinRoom } from './session.ts';
 
-vi.mock('../world/spawn.ts', () => ({
-  findRandomSpawn: vi.fn(() => ({ x: 0, y: 0, z: 0, yaw: 0 })),
-  findTeamSpawn: vi.fn(() => null),
-}));
-vi.mock('../systems/weapon-drops.ts', () => ({
-  getWeaponDropPositionAt: vi.fn(),
-  hasWeaponDropLineOfSight: vi.fn(),
-  pointsAtWeaponDrop: vi.fn(),
-}));
+vi.mock('./transport.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./transport.ts')>();
+  return { ...original, createPeer: vi.fn().mockRejectedValue(new Error('voice unavailable')) };
+});
 
-class FakeConnection extends EventEmitter {
-  open = true;
-  peer = 'guest';
+class FakeSocket {
+  static OPEN = 1;
+  static current: FakeSocket;
+  readyState = FakeSocket.OPEN;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
   send = vi.fn();
-  close = vi.fn();
-}
-class FakePeer extends EventEmitter {
-  id = 'tfps-ABCD';
-  destroyed = false;
-  connection = new FakeConnection();
-  connect = vi.fn(() => this.connection);
-  reconnect = vi.fn();
-  destroy = vi.fn(() => {
-    this.destroyed = true;
+  close = vi.fn(() => {
+    this.readyState = 3;
   });
+  constructor(_url: string) {
+    FakeSocket.current = this;
+  }
+  receive(data: object): void {
+    this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent);
+  }
+  game(message: object): void {
+    this.receive({ type: 'game', message });
+  }
+  messages(): unknown[] {
+    return this.send.mock.calls.map(([data]) => JSON.parse(data as string));
+  }
 }
-
-const fake = vi.hoisted(() => ({ peer: null as FakePeer | null }));
-vi.mock('./transport.ts', () => ({
-  createPeer: vi.fn(() => fake.peer),
-  waitPeerOpen: vi.fn(async () => fake.peer?.id),
-  waitConnOpen: vi.fn(async () => undefined),
-  describePeerError: (error: Error) => error,
-  NET_TIMEOUT_MS: 10000,
-  NetError: class NetError extends Error {
-    constructor(
-      message: string,
-      readonly kind: string,
-    ) {
-      super(message);
-    }
-  },
-}));
-
-const config = {
+const config: RoomConfig = {
   name: 'Arena',
-  mode: 'tdm' as const,
+  mode: 'tdm',
   maxScore: 5,
   maxPlayers: 4,
-  map: 'foundry' as const,
-  camera: 'free' as const,
+  map: 'foundry',
+  camera: 'free',
 };
+const lobby: LobbyState = { config, players: [], scores: [0, 0], phase: 'lobby' };
 const pose: PoseState = {
   x: 0,
   y: 0,
@@ -75,95 +61,69 @@ const weapons: WeaponPose = {
   ammo: [12, 24],
 };
 
-afterEach(() => {
-  fake.peer = null;
-  vi.clearAllMocks();
-});
+afterEach(() => vi.unstubAllGlobals());
 
-it('creates a host room and applies host actions only while playing', async () => {
-  fake.peer = new FakePeer();
-  const session = await createRoom('internet', 'Host', config);
-  expect(session.isHost).toBe(true);
-  expect(session.code).toHaveLength(4);
-  expect(session.myId).toBe('tfps-ABCD');
-  session.addBot?.(1);
-  session.setTeam(0);
-  session.sendPose(pose, weapons);
-  session.startMatch();
-  expect(session.lobby.phase).toBe('playing');
-  session.sendPose(pose, weapons);
-  session.sendPing({ kind: 'place', x: 1, y: 0, z: 1 });
-  session.leave();
-  session.leave();
-  expect(fake.peer.destroy).toHaveBeenCalledOnce();
-});
-
-it('joins a normalized room and sends actions only during a match', async () => {
-  fake.peer = new FakePeer();
-  const pending = joinRoom('internet', 'Guest', ' abcd ');
-  await vi.waitFor(() =>
-    expect(fake.peer?.connection.send).toHaveBeenCalledWith({ t: 'join', name: 'Guest' }),
-  );
-  const lobby: LobbyState = { config, players: [], scores: [0, 0], phase: 'lobby' };
-  fake.peer.connection.emit('data', { t: 'welcome', you: 'guest', lobby });
-  const session = await pending;
-  expect(session.isHost).toBe(false);
-  expect(session.code).toBe('ABCD');
-  session.setTeam(1);
-  session.sendPose(pose, weapons);
-  expect(fake.peer.connection.send).toHaveBeenCalledTimes(2);
-  fake.peer.connection.emit('data', { t: 'start' });
-  session.sendPose(pose, weapons);
-  session.sendHit('host', 20);
-  session.sendPing({ kind: 'place', x: 1, y: 0, z: 2 });
-  expect(fake.peer.connection.send).toHaveBeenCalledWith({ t: 'pose', s: pose, weapons });
-  expect(fake.peer.connection.send).toHaveBeenCalledWith({ t: 'hit', target: 'host', damage: 20 });
-  fake.peer.connection.emit('data', { t: 'end', winner: 0, scores: [5, 0] });
-  const count = fake.peer.connection.send.mock.calls.length;
-  session.sendPose(pose, weapons);
-  expect(fake.peer.connection.send).toHaveBeenCalledTimes(count);
-  session.leave();
-});
-
-it('routes hold actions and plates through the host and client sessions', async () => {
-  fake.peer = new FakePeer();
-  const host = await createRoom('internet', 'Host', { ...config, mode: 'bomb', map: 'downtown' });
-  host.addBot?.(1);
-  expect(host.lobby.config.mode).toBe('bomb');
-  const vitals = vi.fn();
-  host.on('vitals', vitals);
-  host.sendPlate(); // lobby: ignored
-  host.sendActionStart('plant');
-  expect(vitals).not.toHaveBeenCalled();
-  host.startMatch();
-  expect(host.lobby.round?.sites.map((s) => s.id)).toEqual(['A', 'B']);
-  expect(host.lobby.round?.sites[0]).toMatchObject({ x: 15, z: 13 });
-  vitals.mockClear();
-  host.sendPlate();
-  expect(vitals).toHaveBeenCalledWith({ t: 'vitals', hp: 100, armor: 100, plates: 2 });
-  host.sendActionStart('revive', 'nobody');
-  host.sendActionCancel();
-  host.leave();
-
-  fake.peer = new FakePeer();
+it('gates gameplay actions on start, end, and lobby phase changes', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket);
   const pending = joinRoom('internet', 'Guest', 'ABCD');
-  await vi.waitFor(() => expect(fake.peer?.connection.send).toHaveBeenCalled());
-  const lobby: LobbyState = { config, players: [], scores: [0, 0], phase: 'lobby' };
-  fake.peer.connection.emit('data', { t: 'welcome', you: 'guest', lobby });
+  const socket = FakeSocket.current;
+  socket.onopen?.();
+  socket.receive({ type: 'joined', id: 'guest', ownerId: 'host', code: 'ABCD' });
+  socket.game({ t: 'welcome', you: 'guest', lobby });
   const session = await pending;
+  session.setTeam(1);
+  session.setReady(true);
+  session.sendPose(pose, weapons);
   session.sendPlate();
-  expect(fake.peer.connection.send).toHaveBeenCalledTimes(1);
-  fake.peer.connection.emit('data', { t: 'start' });
+  expect(socket.messages().slice(1)).toEqual([
+    { type: 'game', message: { t: 'setTeam', team: 1 } },
+    { type: 'game', message: { t: 'ready', ready: true } },
+  ]);
+  socket.game({ t: 'start' });
+  session.sendPose(pose, weapons);
+  session.sendHit('host', 20, true);
+  session.sendPing({ kind: 'place', x: 1, y: 0, z: 2 });
   session.sendActionStart('revive', 'mate');
   session.sendActionStart('plant');
   session.sendActionCancel();
   session.sendPlate();
-  const sent = fake.peer.connection.send.mock.calls.map((call: unknown[]) => call[0]);
-  expect(sent.slice(1)).toEqual([
-    { t: 'actionStart', kind: 'revive', target: 'mate' },
-    { t: 'actionStart', kind: 'plant' },
-    { t: 'actionCancel' },
-    { t: 'plate' },
+  expect(socket.messages().slice(3)).toEqual([
+    { type: 'game', message: { t: 'pose', s: pose, weapons } },
+    { type: 'game', message: { t: 'hit', target: 'host', damage: 20, headshot: true } },
+    { type: 'game', message: { t: 'ping', target: { kind: 'place', x: 1, y: 0, z: 2 } } },
+    { type: 'game', message: { t: 'actionStart', kind: 'revive', target: 'mate' } },
+    { type: 'game', message: { t: 'actionStart', kind: 'plant' } },
+    { type: 'game', message: { t: 'actionCancel' } },
+    { type: 'game', message: { t: 'plate' } },
   ]);
+  socket.game({ t: 'end', winner: 0, scores: [5, 0] });
+  const count = socket.messages().length;
+  session.sendPose(pose, weapons);
+  expect(socket.messages()).toHaveLength(count);
+  socket.game({ t: 'lobby', lobby: { ...lobby, phase: 'playing' } });
+  session.sendPose(pose, weapons);
+  expect(socket.messages()).toHaveLength(count + 1);
+  socket.game({ t: 'lobby', lobby });
+  session.sendPose(pose, weapons);
+  expect(socket.messages()).toHaveLength(count + 1);
   session.leave();
+});
+
+it('reports connection loss once and suppresses it after leaving', async () => {
+  vi.stubGlobal('WebSocket', FakeSocket);
+  const pending = joinRoom('lan', 'Guest', 'ABCD');
+  const socket = FakeSocket.current;
+  socket.onopen?.();
+  socket.receive({ type: 'joined', id: 'guest', ownerId: 'host', code: 'ABCD' });
+  socket.game({ t: 'welcome', you: 'guest', lobby });
+  const session = await pending;
+  const closed = vi.fn();
+  session.on('closed', closed);
+  socket.onclose?.();
+  socket.onclose?.();
+  expect(closed).toHaveBeenCalledOnce();
+  expect(closed).toHaveBeenCalledWith('Connection to game server lost');
+  session.leave();
+  socket.onclose?.();
+  expect(closed).toHaveBeenCalledOnce();
 });

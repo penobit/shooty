@@ -33,9 +33,14 @@ export function teamCapacity(l: LobbyState): number {
  * Everyone in the lobby for the 3D stage, me first. Team modes carry each player's team so the
  * stage groups them per team; free for all carries `null` (one squad).
  */
-export function lineupMembers(l: LobbyState, myId: string, code: string): LineupMember[] {
+export function lineupMembers(
+  l: LobbyState,
+  myId: string,
+  code: string,
+  ownerId?: string,
+): LineupMember[] {
   const ffa = modeOf(l.config) === 'ffa';
-  const hostId = hostIdOf(code);
+  const hostId = ownerId ?? hostIdOf(code);
   return [...l.players]
     .sort((a, b) => Number(b.id === myId) - Number(a.id === myId))
     .map((p) => {
@@ -60,8 +65,10 @@ export function hasPlayersToStart(l: LobbyState): boolean {
   return l.players.some((p) => p.team === 0) && l.players.some((p) => p.team === 1);
 }
 
-export function readyCount(l: LobbyState): number {
-  return l.players.filter((p, index) => index === 0 || p.ready === true).length;
+export function readyCount(l: LobbyState, ownerId?: string): number {
+  return l.players.filter(
+    (p, index) => (ownerId ? p.id === ownerId : index === 0) || p.ready === true,
+  ).length;
 }
 
 export interface LobbyStatusText {
@@ -77,8 +84,9 @@ export function lobbyStatusText(
   l: LobbyState,
   countdownLeftMs: number | null,
   myId?: string,
+  ownerId?: string,
 ): LobbyStatusText {
-  const ready = readyCount(l);
+  const ready = readyCount(l, ownerId);
   const n = l.players.length;
   const readyLine = ready + ' / ' + n + ' READY';
   if (l.phase !== 'lobby') return { headline: 'MATCH IN PROGRESS', detail: '' };
@@ -97,7 +105,7 @@ export function lobbyStatusText(
   if (ready < n) {
     const mine = myId === undefined ? undefined : l.players.find((p) => p.id === myId);
     const prefix =
-      mine && mine !== l.players[0] && mine.ready !== true
+      mine && (ownerId ? mine.id !== ownerId : mine !== l.players[0]) && mine.ready !== true
         ? 'READY UP'
         : 'WAITING FOR PLAYERS TO READY UP';
     return { headline: prefix + ' · ' + ready + '/' + n + ' READY', detail: readyLine };
@@ -110,8 +118,9 @@ export function lobbyHeadline(
   l: LobbyState,
   countdownLeftMs: number | null,
   myId?: string,
+  ownerId?: string,
 ): string {
-  return lobbyStatusText(l, countdownLeftMs, myId).headline;
+  return lobbyStatusText(l, countdownLeftMs, myId, ownerId).headline;
 }
 
 /**
@@ -120,6 +129,7 @@ export function lobbyHeadline(
  */
 export class LobbyStatusElement extends HTMLElement {
   private lobby: LobbyState | null = null;
+  private ownerId: string | undefined;
   private countdownMs: number | null = null;
   private receivedAt = 0;
   private timer = 0;
@@ -146,8 +156,9 @@ export class LobbyStatusElement extends HTMLElement {
     this.timer = 0;
   }
 
-  update(l: LobbyState, now = Date.now()): void {
+  update(l: LobbyState, now = Date.now(), ownerId?: string): void {
     this.lobby = l;
+    this.ownerId = ownerId;
     this.countdownMs = typeof l.countdownMs === 'number' ? l.countdownMs : null;
     this.receivedAt = now;
     this.render(now);
@@ -167,7 +178,7 @@ export class LobbyStatusElement extends HTMLElement {
     const l = this.lobby;
     if (!l) return;
     const left = this.countdownLeft(now);
-    this.text.textContent = lobbyHeadline(l, left);
+    this.text.textContent = lobbyHeadline(l, left, undefined, this.ownerId);
     const counting = left !== null && left > 0 && l.phase === 'lobby';
     this.classList.toggle('counting', counting);
     this.bar.hidden = !counting;
@@ -230,8 +241,13 @@ function rosterRow(p: PlayerInfo, myId: string, hostId: string): HTMLElement {
 }
 
 /** Compact roster of both teams (one list in free for all) with ready ticks and tags. */
-export function buildRoster(l: LobbyState, myId: string, code: string): HTMLElement {
-  const hostId = hostIdOf(code);
+export function buildRoster(
+  l: LobbyState,
+  myId: string,
+  code: string,
+  ownerId?: string,
+): HTMLElement {
+  const hostId = ownerId ?? hostIdOf(code);
   const box = el('section', 'mm-card mm-roster');
   box.append(el('div', 'mm-cardTitle', 'PLAYERS ' + l.players.length + '/' + l.config.maxPlayers));
   const group = (

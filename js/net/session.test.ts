@@ -3,19 +3,15 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { DEFAULT_MAP } from '../maps/definitions.ts';
 import { joinRoom, listRooms } from './session.ts';
 
-vi.mock('../world/spawn.ts', () => ({ findRandomSpawn: vi.fn() }));
-vi.mock('../systems/weapon-drops.ts', () => ({
-  getWeaponDropPositionAt: vi.fn(),
-  hasWeaponDropLineOfSight: vi.fn(),
-  pointsAtWeaponDrop: vi.fn(),
-}));
-
 afterEach(() => vi.unstubAllGlobals());
 
-it('rejects malformed room codes before opening a peer', async () => {
+it('rejects malformed room codes before opening a WebSocket', async () => {
+  const socket = vi.fn();
+  vi.stubGlobal('WebSocket', socket);
   await expect(joinRoom('internet', 'Player', 'A!')).rejects.toThrow(
     'Room code must be 4 letters/digits',
   );
+  expect(socket).not.toHaveBeenCalled();
 });
 
 it('lists public internet rooms from the same directory, filtered by net', async () => {
@@ -30,7 +26,7 @@ it('lists public internet rooms from the same directory, filtered by net', async
   });
   vi.stubGlobal('fetch', fetcher);
   const rooms = await listRooms('internet');
-  expect(fetcher).toHaveBeenCalledWith('/lan/rooms?net=internet');
+  expect(fetcher).toHaveBeenCalledWith('/lan/rooms?net=internet', { cache: 'no-store' });
   expect(rooms.map((r) => r.code)).toEqual(['NETA']);
   expect(rooms[0]).toMatchObject({ net: 'internet', visibility: 'public' });
 });

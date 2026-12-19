@@ -1,18 +1,25 @@
-// Client side of a room: one DataConnection to the host.
+// Browser gameplay uses WebSocket; PeerJS is used only for voice.
 import type Peer from 'peerjs';
-import type { DataConnection } from 'peerjs';
 import { Emitter } from './emitter.ts';
-import {
-  createPeer,
-  describePeerError,
-  NET_TIMEOUT_MS,
-  NetError,
-  waitConnOpen,
-  waitPeerOpen,
-} from './transport.ts';
+import { createPeer, NET_TIMEOUT_MS, NetError, waitPeerOpen } from './transport.ts';
 import { parseHostMsg } from './validate.ts';
-import { ROOM_PREFIX } from './protocol.ts';
-import type { ClientMsg, HostMsg, LobbyState, NetMode, SessionEvents, TeamId } from './protocol.ts';
+import type {
+  ClientMsg,
+  LobbyState,
+  NetMode,
+  RoomConfig,
+  SessionEvents,
+  TeamId,
+} from './protocol.ts';
+
+// Pose snapshots are superseded by newer snapshots; reliable game actions are not.
+const MAX_POSE_BUFFERED_BYTES = 64 * 1024;
+
+function newPlayerId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 export class Client {
   readonly events = new Emitter<SessionEvents>();
@@ -24,91 +31,161 @@ export class Client {
     phase: 'lobby',
   };
   private peer: Peer | null = null;
+  private pendingPeer: Peer | null = null;
   get voicePeer(): Peer | null {
     return this.peer;
   }
-  private conn: DataConnection | null = null;
+  private socket: WebSocket | null = null;
   private leaving = false;
   private closedEmitted = false;
-  private onWelcome: ((m: Extract<HostMsg, { t: 'welcome' }>) => void) | null = null;
-  private onReject: ((reason: string) => void) | null = null;
+  ownerId = '';
 
   constructor(
     readonly mode: NetMode,
-    readonly code: string,
+    public code: string,
   ) {}
 
-  /** Connects, joins and resolves after the host's welcome. Throws readable errors. */
-  async connect(name: string, team?: TeamId): Promise<void> {
-    try {
-      const peer = await createPeer(this.mode);
-      this.peer = peer;
-      peer.on('error', (e: unknown) => {
-        // A voice peer may be unavailable while they are loading into the match;
-        // that must not disconnect the game from its host.
-        if (
-          typeof e === 'object' &&
-          e !== null &&
-          'type' in e &&
-          e.type === 'peer-unavailable' &&
-          this.conn?.open
-        )
-          return;
-        if (this.conn?.open) this.emitClosed(describePeerError(e).message);
-      });
-      peer.on('disconnected', () => {
-        // signalling lost; the data connection can survive
-        if (!this.leaving && !peer.destroyed) peer.reconnect();
-      });
-      await waitPeerOpen(peer);
-      this.myId = peer.id;
-      const conn = peer.connect(ROOM_PREFIX + this.code, { serialization: 'json', reliable: true });
-      this.conn = conn;
-      conn.on('data', (d: unknown) => this.onData(d));
-      conn.on('close', () => this.emitClosed('Host left the room'));
-      conn.on('error', (e: unknown) => this.emitClosed(describePeerError(e).message));
-      await waitConnOpen(peer, conn);
+  get isHost(): boolean {
+    return !!this.myId && this.myId === this.ownerId;
+  }
 
-      const welcome = new Promise<Extract<HostMsg, { t: 'welcome' }>>((resolve, reject) => {
+  async connect(name: string, _team?: TeamId): Promise<void> {
+    await this.open({ type: 'join', mode: this.mode, name, code: this.code });
+  }
+
+  async create(name: string, config: RoomConfig): Promise<void> {
+    await this.open({ type: 'create', mode: this.mode, name, config });
+  }
+
+  private async open(
+    request:
+      | { type: 'join'; mode: NetMode; name: string; code: string }
+      | { type: 'create'; mode: NetMode; name: string; config: RoomConfig },
+  ): Promise<void> {
+    const voiceId = newPlayerId();
+    // Do not wait for signalling: voice is optional and must not delay gameplay.
+    void this.openVoice(voiceId);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const socket = new WebSocket(`${scheme}//${location.host}/net/game`);
+        this.socket = socket;
+        let settled = false;
+        let acknowledged = false;
+        let welcomed = false;
+        const finish = (): void => {
+          if (!acknowledged || !welcomed || settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        };
         const timer = setTimeout(
-          () => reject(new NetError('Host did not respond', 'timeout')),
+          () => fail(new NetError('Server did not respond', 'timeout')),
           NET_TIMEOUT_MS,
         );
-        this.onWelcome = (m) => {
+        const fail = (error: Error): void => {
+          if (settled) return;
+          settled = true;
           clearTimeout(timer);
-          resolve(m);
+          reject(error);
         };
-        this.onReject = (r) => {
-          clearTimeout(timer);
-          reject(new NetError(r, 'rejected'));
+        socket.onopen = () => socket.send(JSON.stringify({ ...request, voiceId }));
+        socket.onerror = () => {
+          if (!settled) fail(new NetError('Cannot reach the game server', 'network'));
+          else this.emitClosed('Connection to game server lost');
         };
-        conn.on('close', () => {
-          clearTimeout(timer);
-          reject(new NetError('Connection closed', 'closed'));
-        });
+        socket.onclose = () => {
+          if (!settled) fail(new NetError('Connection closed', 'closed'));
+          else this.emitClosed('Connection to game server lost');
+        };
+        socket.onmessage = (event: MessageEvent) => {
+          let data: unknown;
+          try {
+            data = JSON.parse(String(event.data));
+          } catch {
+            return;
+          }
+          if (typeof data !== 'object' || data === null || !('type' in data)) return;
+          const msg = data as Record<string, unknown>;
+          if (
+            (msg.type === 'created' || msg.type === 'joined') &&
+            typeof msg.id === 'string' &&
+            typeof msg.code === 'string' &&
+            typeof msg.ownerId === 'string'
+          ) {
+            this.myId = msg.id;
+            this.code = msg.code;
+            this.ownerId = msg.ownerId;
+            acknowledged = true;
+            finish();
+          } else if (msg.type === 'owner' && typeof msg.ownerId === 'string') {
+            this.ownerId = msg.ownerId;
+            this.events.emit('lobby', this.lobby);
+          } else if (msg.type === 'game') {
+            const game = parseHostMsg(msg.message);
+            if (game?.t === 'reject' && !settled) {
+              fail(new NetError(game.reason, 'rejected'));
+            } else {
+              this.onData(msg.message);
+              if (game?.t === 'welcome') {
+                welcomed = true;
+                finish();
+              }
+            }
+          } else if (msg.type === 'error' && typeof msg.message === 'string') {
+            if (!settled) fail(new NetError(msg.message, 'rejected'));
+            else this.events.emit('readyNotice', msg.message);
+          }
+        };
       });
-      const join: ClientMsg = team === undefined ? { t: 'join', name } : { t: 'join', name, team };
-      void conn.send(join);
-      const w = await welcome;
-      this.onWelcome = null;
-      this.onReject = null;
-      this.myId = w.you;
-      this.lobby = w.lobby;
-      this.events.emit('lobby', w.lobby);
-    } catch (e) {
+    } catch (error) {
       this.leaving = true;
       this.destroy();
-      throw e instanceof Error ? e : new Error('Connection failed');
+      throw error instanceof Error ? error : new Error('Connection failed');
     }
   }
 
-  send(m: ClientMsg): void {
-    const c = this.conn;
-    if (!c || !c.open) return;
+  private async openVoice(id: string): Promise<void> {
+    let peer: Peer | null = null;
     try {
-      void c.send(m);
-    } catch (e) {
-      console.error('[client] send failed', e);
+      peer = await createPeer(this.mode, id);
+      if (this.leaving) {
+        peer.destroy();
+        return;
+      }
+      this.pendingPeer = peer;
+      peer.on('error', () => {
+        /* Voice errors never terminate gameplay. */
+      });
+      peer.on('disconnected', () => {
+        if (!this.leaving && peer && !peer.destroyed) peer.reconnect();
+      });
+      await waitPeerOpen(peer);
+      if (!this.leaving) this.peer = peer;
+    } catch {
+      peer?.destroy();
+    } finally {
+      if (this.pendingPeer === peer) this.pendingPeer = null;
+    }
+  }
+
+  send(message: ClientMsg): void {
+    if (message.t === 'pose' && (this.socket?.bufferedAmount ?? 0) >= MAX_POSE_BUFFERED_BYTES)
+      return;
+    this.sendEnvelope({ type: 'game', message });
+  }
+
+  command(command: 'startMatch' | 'returnToLobby' | 'addBot' | 'removeBot', team?: TeamId): void {
+    if (!this.isHost) return;
+    this.sendEnvelope({ type: 'command', command, ...(team === undefined ? {} : { team }) });
+  }
+
+  private sendEnvelope(message: object): void {
+    if (this.socket?.readyState !== WebSocket.OPEN) return;
+    try {
+      this.socket.send(JSON.stringify(message));
+    } catch (error) {
+      console.error('[client] send failed', error);
     }
   }
 
@@ -120,7 +197,7 @@ export class Client {
 
   private destroy(): void {
     try {
-      this.conn?.close();
+      this.socket?.close();
     } catch {
       /* ignore */
     }
@@ -129,11 +206,17 @@ export class Client {
     } catch {
       /* ignore */
     }
+    try {
+      this.pendingPeer?.destroy();
+    } catch {
+      /* ignore */
+    }
   }
 
   private emitClosed(reason: string): void {
     if (this.leaving || this.closedEmitted) return;
     this.closedEmitted = true;
+    this.leaving = true;
     this.events.emit('closed', reason);
     this.destroy();
   }
@@ -143,11 +226,11 @@ export class Client {
     if (!m) return;
     switch (m.t) {
       case 'welcome':
-        this.onWelcome?.(m);
+        this.lobby = m.lobby;
+        this.events.emit('lobby', m.lobby);
         break;
       case 'reject': {
-        if (this.onReject) this.onReject(m.reason);
-        else this.emitClosed(m.reason);
+        this.emitClosed(m.reason);
         break;
       }
       case 'lobby':

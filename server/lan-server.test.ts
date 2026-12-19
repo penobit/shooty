@@ -60,7 +60,9 @@ it('registers, lists, and deletes sanitized rooms', async () => {
   const url = `${await start()}/lan/rooms`;
   const put = await fetch(`${url}/AB12`, { method: 'PUT', body: JSON.stringify(listing) });
   expect(put.status).toBe(204);
-  const rooms = (await (await fetch(url)).json()) as Array<Record<string, unknown>>;
+  const response = await fetch(url);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  const rooms = (await response.json()) as Array<Record<string, unknown>>;
   expect(rooms).toHaveLength(1);
   expect(rooms[0]).toMatchObject({
     code: 'AB12',
@@ -176,4 +178,95 @@ it('queues offers until the destination connects', async () => {
   );
   a.close();
   b.close();
+});
+
+it('hosts a game over native sockets and transfers ownership on disconnect', async () => {
+  const origin = await start();
+  const sockets: WebSocket[] = [];
+  const openGame = async (): Promise<{
+    socket: WebSocket;
+    messages: Array<Record<string, unknown>>;
+  }> => {
+    const socket = new WebSocket(`${origin.replace('http:', 'ws:')}/net/game`);
+    sockets.push(socket);
+    const messages: Array<Record<string, unknown>> = [];
+    socket.addEventListener('message', (event) => {
+      messages.push(JSON.parse(String(event.data)) as Record<string, unknown>);
+    });
+    await new Promise<void>((resolve, reject) => {
+      socket.addEventListener('open', () => resolve(), { once: true });
+      socket.addEventListener('error', () => reject(new Error('game socket failed')), {
+        once: true,
+      });
+    });
+    return { socket, messages };
+  };
+  const listings = async (): Promise<Array<Record<string, unknown>>> =>
+    (await (await fetch(`${origin}/lan/rooms?net=lan`)).json()) as Array<Record<string, unknown>>;
+
+  try {
+    const owner = await openGame();
+    owner.socket.send(
+      JSON.stringify({
+        type: 'create',
+        mode: 'lan',
+        name: 'Owner',
+        voiceId: 'owner',
+        config: {
+          name: 'Socket room',
+          mode: 'tdm',
+          maxScore: 10,
+          maxPlayers: 4,
+          map: 'foundry',
+          camera: 'free',
+          visibility: 'public',
+        },
+      }),
+    );
+    await expect
+      .poll(() => owner.messages.find((message) => message.type === 'created'))
+      .toBeDefined();
+    const created = owner.messages.find((message) => message.type === 'created');
+    expect(created).toMatchObject({ type: 'created', id: 'owner', ownerId: 'owner' });
+    expect(created?.code).toMatch(/^[A-Z0-9]{4}$/);
+    const code = created?.code;
+    expect(await listings()).toMatchObject([{ code, name: 'Socket room', players: 1, net: 'lan' }]);
+
+    const guest = await openGame();
+    guest.socket.send(
+      JSON.stringify({ type: 'join', mode: 'lan', name: 'Guest', voiceId: 'guest', code }),
+    );
+    await expect
+      .poll(() => guest.messages.find((message) => message.type === 'joined'))
+      .toMatchObject({
+        code,
+        id: 'guest',
+        ownerId: 'owner',
+      });
+    await expect.poll(async () => (await listings())[0]?.players).toBe(2);
+    expect(await (await fetch(`${origin}/net/peerjs/peers`)).json()).toEqual([]);
+
+    guest.socket.send(JSON.stringify({ type: 'command', command: 'addBot', team: 0 }));
+    await expect
+      .poll(() => guest.messages.find((message) => message.type === 'error'))
+      .toMatchObject({
+        message: 'Owner only',
+      });
+
+    owner.socket.close();
+    await expect
+      .poll(() => guest.messages.find((message) => message.type === 'owner'))
+      .toEqual({
+        type: 'owner',
+        ownerId: 'guest',
+      });
+    await expect.poll(async () => (await listings())[0]?.players).toBe(1);
+    guest.socket.send(JSON.stringify({ type: 'command', command: 'addBot', team: 0 }));
+    await expect.poll(async () => (await listings())[0]?.players).toBe(2);
+
+    guest.socket.close();
+    await expect.poll(listings).toEqual([]);
+  } finally {
+    for (const socket of sockets) socket.close();
+  }
 });

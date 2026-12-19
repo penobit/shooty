@@ -1,7 +1,4 @@
-// SHARED CONTRACT for both multiplayer modes (internet + LAN). Do not change shapes
-// without updating every consumer. Topology: STAR. The room creator is the HOST; every other
-// player has ONE PeerJS DataConnection to the host. The host is authoritative for teams, hp,
-// kills, score, respawns and match end, and relays player states to everyone.
+// Shared multiplayer gameplay contract. The server is authoritative; PeerJS carries voice only.
 
 import type { MapKey } from '../maps/definitions.ts';
 import type { DroppedWeapon, FirearmLoadout, WeaponSlots } from '../weapons/inventory.ts';
@@ -28,7 +25,7 @@ export const TEAM_COLORS = [0xe03a3a, 0x3a7be0] as const;
 
 export const DEFAULT_MAX_SCORE = 30; // team kills needed to win
 export const MAX_PLAYERS = 8;
-export const ROOM_PREFIX = 'tfps-'; // PeerJS id of a host = ROOM_PREFIX + roomCode
+export const ROOM_PREFIX = 'tfps-'; // Legacy compatibility constant; room owners no longer use this peer ID.
 export const STATE_HZ = 20; // client -> host pose send rate
 export const RESPAWN_SECONDS = 3;
 export const LOADOUT_WINDOW_MS = 15_000;
@@ -135,7 +132,7 @@ export interface RoomConfig {
 }
 
 export interface PlayerInfo {
-  id: string; // PeerJS peer id (host's id = ROOM_PREFIX+code)
+  id: string; // game player id (also used as the voice peer id)
   name: string;
   team: TeamId;
   kills: number;
@@ -331,7 +328,7 @@ export const TEAM_SPAWNS: Record<TeamId, { x: number; y: number; z: number; yaw:
 // SESSION API  (implemented in js/net/session.ts, consumed by UI + gameplay code)
 // ---------------------------------------------------------------------------------------
 export interface RoomListing {
-  code: string; // room code; host peer id = ROOM_PREFIX + code
+  code: string; // room code
   name: string;
   players: number;
   maxPlayers: number;
@@ -376,7 +373,8 @@ export interface Session {
   readonly voicePeer?: import('peerjs').default | null;
   readonly mode: NetMode;
   readonly isHost: boolean;
-  readonly myId: string; // PeerJS id (valid after create/join resolves)
+  readonly ownerId?: string; // current room owner; may change when a player leaves
+  readonly myId: string; // player id (valid after create/join resolves)
   readonly code: string;
   readonly lobby: LobbyState; // latest known
   on<K extends keyof SessionEvents>(ev: K, fn: SessionEvents[K]): () => void; // returns unsubscribe
@@ -400,20 +398,16 @@ export interface Session {
   sendActionStart(kind: HoldActionKind, target?: string): void; // hold F: revive / plant / defuse
   sendActionCancel(): void;
   sendPlate(): void; // armor plate applied locally; host validates plates/armor
-  leave(): void; // close everything; host leaving ends the room
+  leave(): void; // disconnect; ownership transfers if other players remain
 }
 
 // Entry points (js/net/session.ts) — all async, throw Error with a user-readable message.
-//   createRoom(mode, playerName, config)  -> Session (caller is host, auto-joined to a team)
+//   createRoom(mode, playerName, config)  -> Session (caller is initial owner)
 //   joinRoom(mode, playerName, code)      -> Session
 //   listRooms(mode)                       -> RoomListing[]   (public rooms: GET /lan/rooms?net=<mode>)
 //   findMatch(...) (js/net/matchmaking.ts) -> quick match: join a listed public room or create one
-// Multiplayer server contract (implemented in server/lan-server.ts; Vite proxies /net and /lan in development):
-//   Both modes use PeerJS signalling at path '/net' on the SAME origin/port as the page
-//   (client: {host: location.hostname, port: Number(location.port)||80/443, path:'/net', secure: location.protocol==='https:', config:{iceServers:[]}}).
-//   Internet room codes only work for players connected to that same server. Without
-//   STUN/TURN, peers must be directly reachable for WebRTC to connect across networks.
-//   GET    /lan/rooms[?net=lan|internet] -> RoomListing[]  (default net=lan; entries expire 8s after last heartbeat)
-//   PUT    /lan/rooms/:code      body RoomListing JSON (net + visibility:'public') -> heartbeat/upsert (host calls every 3s)
-//   DELETE /lan/rooms/:code      -> remove
-//   Only PUBLIC rooms are registered (both modes); private rooms are joined by code only.
+// Multiplayer server contract (same origin; Vite proxies /net and /lan in development):
+//   WebSocket /net/game carries room creation, joining, gameplay and owner commands.
+//   The server hosts gameplay and transfers ownership when the current owner leaves.
+//   PeerJS signalling at /net is optional and used only for direct voice connections.
+//   GET /lan/rooms?net=lan|internet lists public rooms; private rooms join by code only.

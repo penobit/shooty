@@ -118,6 +118,16 @@ describe('lobby view', () => {
     expect(hasPlayersToStart(ffa)).toBe(true);
   });
 
+  it('counts the current owner as ready rather than the first player', () => {
+    const l = lobby([player('former', 0), player('owner', 1)]);
+    expect(lobbyHeadline(l, null, 'former', 'owner')).toBe('READY UP · 1/2 READY');
+    expect(lobbyHeadline(l, null, 'owner', 'owner')).toBe(
+      'WAITING FOR PLAYERS TO READY UP · 1/2 READY',
+    );
+    l.players[0]!.ready = true;
+    expect(lobbyHeadline(l, null, 'owner', 'owner')).toBe('ALL PLAYERS READY');
+  });
+
   it('ticks the countdown down locally between host updates', () => {
     vi.useFakeTimers();
     const status = createLobbyStatus();
