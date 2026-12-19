@@ -16,6 +16,7 @@ import {
 import { collidesWithWall, getGroundHeight } from '../world/collision.ts';
 import { getMapHalf, mapColliders } from '../world/map.ts';
 import { applyWeaponInventory } from './weapon-actions.ts';
+import { isTouchDevice } from './touch-session.ts';
 
 type DropPosition = Pick<DroppedWeapon, 'x' | 'y' | 'z' | 'yaw'>;
 
@@ -473,7 +474,7 @@ export function updateWeaponPickupPrompt(active: boolean): void {
   prompt.hidden = target === null;
   if (target) {
     const action = game.weaponSlots[getWeaponSlot(target.weapon)] ? 'Swap for' : 'Pick up';
-    const label = `[F] ${action} ${WEAPONS[target.weapon].name}`;
+    const label = `${isTouchDevice() ? '' : '[F] '}${action} ${WEAPONS[target.weapon].name}`;
     if (prompt.textContent !== label) prompt.textContent = label;
   }
 }

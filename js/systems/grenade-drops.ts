@@ -5,6 +5,7 @@ import type { GrenadeDrop } from '../net/protocol.ts';
 import { GRENADES } from '../weapons/grenades.ts';
 import { createGrenadeMesh } from './grenade-effects.ts';
 import type { Group } from 'three';
+import { isTouchDevice } from './touch-session.ts';
 
 const drops = new Map<number, { data: GrenadeDrop; mesh: Group }>();
 let send: ((id: number, automatic: boolean) => void) | null = null;
@@ -60,6 +61,10 @@ function swapTarget(): GrenadeDrop | undefined {
     );
 }
 
+export function hasGrenadeSwapTarget(): boolean {
+  return send !== null && swapTarget() !== undefined;
+}
+
 export function interactGrenadeDrop(): boolean {
   const target = swapTarget();
   if (!target || !send) return false;
@@ -89,6 +94,6 @@ export function updateGrenadeDrops(dt: number, active: boolean): void {
   const prompt = document.getElementById('weaponPickupPrompt');
   if (target && prompt) {
     prompt.hidden = false;
-    prompt.textContent = `[F] Swap for ${GRENADES[target.kind].name}`;
+    prompt.textContent = `${isTouchDevice() ? '' : '[F] '}Swap for ${GRENADES[target.kind].name}`;
   }
 }

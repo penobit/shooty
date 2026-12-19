@@ -4,6 +4,16 @@ import { exitGameControl, isTouchDevice } from '../systems/touch-session.ts';
 import { queueTouchSniperShot } from '../systems/touch-shot.ts';
 import { cancelGrenadeThrow, prepareGrenade, throwGrenade } from '../systems/grenades.ts';
 import type { GrenadeKind } from '../weapons/grenades.ts';
+import {
+  beginHoldAction,
+  endHoldAction,
+  getActiveHoldAction,
+  getHoldActionCandidate,
+} from '../systems/hold-action.ts';
+import { getTargetedWeaponDrop } from '../systems/weapon-drops.ts';
+import { hasGrenadeSwapTarget } from '../systems/grenade-drops.ts';
+import { isLocalDead } from '../systems/mp-game.ts';
+import { isLocalDowned } from '../systems/downed-state.ts';
 
 const actions = [
   ['AIM AND FIRE', 'fire'],
@@ -59,7 +69,7 @@ export class TouchControls extends HTMLElement {
     if (!isTouchDevice()) return;
     this.innerHTML = `<div class="touch-look" aria-label="Drag to look"></div>
       <div class="touch-stick" aria-label="Movement joystick"><span></span></div>
-      <div class="touch-actions">${actions.map(([label, action]) => `<button type="button" class="touch-${action.startsWith('grenade-') ? action : action === 'fire' ? 'fire' : label.toLowerCase()}" data-action="${action}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[action]}</svg></button>`).join('')}</div>`;
+      <div class="touch-actions">${actions.map(([label, action]) => `<button type="button" class="touch-${action.startsWith('grenade-') ? action : action === 'fire' ? 'fire' : label.toLowerCase()}" data-action="${action}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[action]}</svg>${action === 'f' ? '<span></span>' : ''}</button>`).join('')}</div>`;
     const stick = this.querySelector<HTMLElement>('.touch-stick')!;
     const look = this.querySelector<HTMLElement>('.touch-look')!;
     stick.addEventListener('pointerdown', (event) => {
@@ -112,6 +122,7 @@ export class TouchControls extends HTMLElement {
           else cancelGrenadeThrow();
           return;
         }
+        if (action === 'f') return;
         if (action === 'fire' && event.pointerId !== this.firePointer) return;
         if (action === 'fire') {
           this.firePointer = null;
@@ -127,6 +138,23 @@ export class TouchControls extends HTMLElement {
         if (action === 'fire') this.sniperHeld = false;
       };
       button.addEventListener('pointerdown', (event) => {
+        if (action === 'f') {
+          event.preventDefault();
+          if (
+            !input.pointerLocked ||
+            !game.started ||
+            game.gameOver ||
+            isLocalDead() ||
+            isLocalDowned()
+          )
+            return;
+          if (getActiveHoldAction()) endHoldAction();
+          else if (!beginHoldAction()) {
+            this.action('f', true);
+            this.action('f', false);
+          }
+          return;
+        }
         if (action.startsWith('grenade-')) {
           if (this.grenadePointer !== null || !input.pointerLocked) return;
           event.preventDefault();
@@ -172,6 +200,21 @@ export class TouchControls extends HTMLElement {
       this.hidden = !visible;
       const mic = this.querySelector<HTMLButtonElement>('.touch-mic');
       if (mic) mic.hidden = game.mode !== 'mp';
+      const use = this.querySelector<HTMLButtonElement>('.touch-use');
+      if (use) {
+        const active = getActiveHoldAction();
+        const candidate = active ? null : getHoldActionCandidate();
+        const pickup =
+          !active &&
+          !candidate &&
+          (getTargetedWeaponDrop() !== null || (game.mode === 'mp' && hasGrenadeSwapTarget()));
+        use.hidden =
+          !visible || isLocalDead() || isLocalDowned() || (!active && !candidate && !pickup);
+        const label = active ? 'CANCEL' : (candidate?.label ?? 'PICK UP');
+        use.setAttribute('aria-label', label);
+        const text = use.querySelector('span');
+        if (text) text.textContent = label;
+      }
       this.frame = requestAnimationFrame(update);
     };
     update();

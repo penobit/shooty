@@ -37,6 +37,7 @@ import {
 } from './hold-action.ts';
 import { clearReviveMarkers, syncReviveMarkers, type ReviveMarkerEntry } from './revive-markers.ts';
 import { setLocalVitals } from './player-vitals.ts';
+import { isTouchDevice } from './touch-session.ts';
 
 export { isLocalDowned } from './downed-state.ts';
 
@@ -432,12 +433,14 @@ function promptState(now: number): HoldPromptState | null {
     return {
       tone: 'progress',
       title: `${active.label}...`,
-      detail: 'Release F to cancel',
+      detail: isTouchDevice() ? 'Tap cancel to stop' : 'Release F to cancel',
       progress: getHoldActionProgress(now) ?? 0,
     };
   }
   const candidate = getHoldActionCandidate();
-  return candidate ? { tone: 'prompt', title: `HOLD F TO ${candidate.label}` } : null;
+  return candidate
+    ? { tone: 'prompt', title: isTouchDevice() ? candidate.label : `HOLD F TO ${candidate.label}` }
+    : null;
 }
 
 /** Downed teammates to mark (bomb mode only; never enemies or the local player). */

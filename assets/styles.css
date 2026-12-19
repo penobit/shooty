@@ -2076,6 +2076,16 @@ touch-controls[hidden] {
 .touch-actions .touch-use {
   right: 23%;
   top: 39%;
+  width: auto;
+  min-width: clamp(58px, 12vh, 90px);
+  border-radius: 18px;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: bold;
+}
+.touch-actions .touch-use svg {
+  width: 24px;
+  height: 24px;
 }
 .touch-actions .touch-plate {
   right: 36%;

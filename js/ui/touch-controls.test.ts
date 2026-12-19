@@ -15,10 +15,35 @@ const state = vi.hoisted(() => ({
   prepareGrenade: vi.fn(() => true),
   throwGrenade: vi.fn(),
   cancelGrenade: vi.fn(),
+  candidate: null as { kind: 'revive' | 'plant' | 'defuse'; label: string } | null,
+  active: false,
+  pickup: false,
+  start: vi.fn(),
+  cancel: vi.fn(),
 }));
 vi.mock('../systems/input.ts', () => ({ input: state.input, lookBy: vi.fn() }));
 vi.mock('../state.ts', () => ({ game: state.game, getEquippedWeapon: () => state.weapon }));
 vi.mock('../systems/touch-shot.ts', () => ({ queueTouchSniperShot: state.queueShot }));
+vi.mock('../systems/hold-action.ts', () => ({
+  getActiveHoldAction: () => (state.active ? state.candidate : null),
+  getHoldActionCandidate: () => state.candidate,
+  beginHoldAction: () => {
+    if (!state.candidate) return false;
+    state.active = true;
+    state.start();
+    return true;
+  },
+  endHoldAction: () => {
+    state.active = false;
+    state.cancel();
+  },
+}));
+vi.mock('../systems/weapon-drops.ts', () => ({
+  getTargetedWeaponDrop: () => (state.pickup ? {} : null),
+}));
+vi.mock('../systems/grenade-drops.ts', () => ({ hasGrenadeSwapTarget: () => false }));
+vi.mock('../systems/mp-game.ts', () => ({ isLocalDead: () => false }));
+vi.mock('../systems/downed-state.ts', () => ({ isLocalDowned: () => false }));
 vi.mock('../systems/grenades.ts', () => ({
   prepareGrenade: state.prepareGrenade,
   throwGrenade: state.throwGrenade,
@@ -31,6 +56,52 @@ vi.mock('../systems/touch-session.ts', () => ({
 
 beforeAll(async () => {
   await import('./touch-controls.ts');
+});
+
+it.each(['revive', 'plant', 'defuse'] as const)(
+  'toggles a timed %s action without cancelling on release',
+  (kind) => {
+    state.candidate = { kind, label: kind.toUpperCase() };
+    state.active = false;
+    state.start.mockClear();
+    state.cancel.mockClear();
+    const controls = document.createElement('touch-controls');
+    document.body.append(controls);
+    const button = controls.querySelector<HTMLButtonElement>('.touch-use')!;
+    expect(button.getAttribute('aria-label')).toBe(kind.toUpperCase());
+    button.dispatchEvent(new MouseEvent('pointerdown'));
+    button.dispatchEvent(new MouseEvent('pointerup'));
+    expect(state.start).toHaveBeenCalledOnce();
+    expect(state.cancel).not.toHaveBeenCalled();
+    button.dispatchEvent(new MouseEvent('pointerdown'));
+    expect(state.cancel).toHaveBeenCalledOnce();
+    controls.remove();
+    state.candidate = null;
+  },
+);
+
+it('uses a tap for instant pickups without starting a timed action', () => {
+  state.pickup = true;
+  state.start.mockClear();
+  const controls = document.createElement('touch-controls');
+  document.body.append(controls);
+  const button = controls.querySelector<HTMLButtonElement>('.touch-use')!;
+  expect(button.hidden).toBe(false);
+  expect(button.getAttribute('aria-label')).toBe('PICK UP');
+  const events: string[] = [];
+  const record = (e: KeyboardEvent): void => {
+    if (e.code === 'KeyF') events.push(e.type);
+  };
+  document.addEventListener('keydown', record);
+  document.addEventListener('keyup', record);
+  button.dispatchEvent(new MouseEvent('pointerdown'));
+  button.dispatchEvent(new MouseEvent('pointerup'));
+  expect(events).toEqual(['keydown', 'keyup']);
+  expect(state.start).not.toHaveBeenCalled();
+  document.removeEventListener('keydown', record);
+  document.removeEventListener('keyup', record);
+  controls.remove();
+  state.pickup = false;
 });
 
 it('aims and throws both grenade types on release, and cancels interrupted touches', () => {
