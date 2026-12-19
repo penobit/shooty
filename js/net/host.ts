@@ -109,6 +109,8 @@ export interface HostOptions {
   ) => Pick<DroppedWeapon, 'x' | 'y' | 'z' | 'yaw'>;
   isWeaponDropVisible?: (pose: PoseState, drop: DroppedWeapon) => boolean;
   isWeaponDropTargeted?: (pose: PoseState, drop: DroppedWeapon) => boolean;
+  botBlocked?: (x: number, y: number, z: number) => boolean;
+  botGround?: (x: number, z: number, y: number) => number;
 }
 
 interface HoldAction {
@@ -235,6 +237,10 @@ export class Host {
   private readonly sites: BombSite[];
   private round: Round | null = null;
   private lastTickAt: number | null = null;
+  private nextBotId = 1;
+  private readonly botShotAt = new Map<string, number>();
+  private readonly botBlocked: NonNullable<HostOptions['botBlocked']>;
+  private readonly botGround: NonNullable<HostOptions['botGround']>;
 
   constructor(
     readonly selfId: string,
@@ -243,6 +249,8 @@ export class Host {
     opts: HostOptions = {},
   ) {
     this.rand = opts.random ?? Math.random;
+    this.botBlocked = opts.botBlocked ?? (() => false);
+    this.botGround = opts.botGround ?? ((_x, _z, y) => y);
     this.spawnFinder = opts.spawnFinder ?? null;
     this.teamSpawnFinder = opts.teamSpawnFinder ?? null;
     this.now = opts.now ?? Date.now;
@@ -439,6 +447,38 @@ export class Host {
   }
 
   // ---------------------------------------------------------------- local (host player) API
+  addBot(team: TeamId): void {
+    if (this.stopped || this.phase !== 'lobby' || this.players.size >= this.config.maxPlayers)
+      return;
+    if (team !== 0 && team !== 1) return;
+    if (
+      this.config.mode !== 'ffa' &&
+      this.teamCounts()[team] >= Math.ceil(this.config.maxPlayers / 2)
+    )
+      return;
+    let id: string;
+    do id = `bot-${this.nextBotId++}`;
+    while (this.players.has(id) || this.pending.has(id));
+    this.addPlayer(id, `Bot ${this.nextBotId - 1}`, team, null);
+    const bot = this.players.get(id);
+    if (bot) {
+      bot.info.bot = true;
+      bot.info.ready = true;
+    }
+    this.broadcastLobby();
+  }
+
+  removeBot(team: TeamId): void {
+    if (this.stopped || this.phase !== 'lobby') return;
+    const bot = [...this.players.values()]
+      .reverse()
+      .find((p) => p.info.bot && p.info.team === team);
+    if (!bot) return;
+    this.dropPlayer(bot);
+    this.botShotAt.delete(bot.info.id);
+    this.broadcastLobby();
+  }
+
   setTeam(id: string, team: TeamId): void {
     const p = this.players.get(id);
     if (!p || this.phase !== 'lobby' || p.info.team === team || this.config.mode === 'ffa') return;
@@ -505,7 +545,7 @@ export class Host {
     for (const p of this.players.values()) {
       p.info.kills = 0;
       p.info.deaths = 0;
-      p.info.ready = false;
+      p.info.ready = p.info.bot === true;
       this.resetVitals(p);
       p.pose = null;
       p.poseDirty = false;
@@ -833,10 +873,91 @@ export class Host {
     }
     const dt = this.lastTickAt === null ? 0 : Math.max(0, now - this.lastTickAt);
     this.lastTickAt = now;
+    this.tickBots(now, Math.min(dt, 100) / 1000);
     this.tickVitals(now, dt);
     this.tickActions(now);
     if (this.phase === 'playing') this.tickBleed(now);
     if (this.phase === 'playing') this.tickRound(now);
+  }
+
+  private tickBots(now: number, dt: number): void {
+    if (this.round?.phase === 'pre' || this.round?.phase === 'post') return;
+    for (const bot of this.players.values()) {
+      if (!bot.info.bot || !bot.info.alive || bot.info.downed || !bot.pose) continue;
+      const pose = bot.pose;
+      const targets = [...this.players.values()].filter(
+        (p) =>
+          p !== bot &&
+          p.info.alive &&
+          p.pose &&
+          (this.config.mode === 'ffa' || p.info.team !== bot.info.team),
+      );
+      targets.sort(
+        (a, b) =>
+          Math.hypot(a.pose!.x - pose.x, a.pose!.z - pose.z) -
+          Math.hypot(b.pose!.x - pose.x, b.pose!.z - pose.z),
+      );
+      const target = targets[0];
+      if (!target?.pose) continue;
+      const dx = target.pose.x - pose.x;
+      const dz = target.pose.z - pose.z;
+      const distance = Math.hypot(dx, dz);
+      const visible = this.botCanSee(pose, target.pose);
+      const moving = distance > 8 || !visible;
+      if (moving && distance > 0.01) {
+        const step = Math.min(distance, 3 * dt);
+        const angle = Math.atan2(dz, dx);
+        for (const offset of [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2]) {
+          const x = pose.x + Math.cos(angle + offset) * step;
+          const z = pose.z + Math.sin(angle + offset) * step;
+          if (!this.botBlocked(x, pose.y, z)) {
+            pose.x = x;
+            pose.z = z;
+            pose.y = this.botGround(x, z, pose.y);
+            break;
+          }
+        }
+      }
+      pose.yaw = Math.atan2(-dx, -dz);
+      pose.pitch = Math.atan2(
+        getPoseEyeY(target.pose) - getPoseEyeY(pose),
+        Math.max(distance, 0.01),
+      );
+      pose.moving = moving;
+      bot.poseDirty = true;
+      if (visible && distance < 20 && now >= (this.botShotAt.get(bot.info.id) ?? 0)) {
+        this.botShotAt.set(bot.info.id, now + 800);
+        const length = Math.hypot(dx, dz) || 1;
+        this.shot(bot.info.id, {
+          weapon: pose.weapon,
+          ox: pose.x,
+          oy: getPoseEyeY(pose),
+          oz: pose.z,
+          dx: dx / length,
+          dy: 0,
+          dz: dz / length,
+        });
+        this.hit(bot.info.id, target.info.id, 22);
+        if (this.phase !== 'playing') return;
+      }
+    }
+  }
+
+  private botCanSee(from: PoseState, to: PoseState): boolean {
+    const distance = Math.hypot(to.x - from.x, to.z - from.z);
+    const steps = Math.ceil(distance / 0.5);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (
+        this.botBlocked(
+          from.x + (to.x - from.x) * t,
+          from.y + (to.y - from.y) * t,
+          from.z + (to.z - from.z) * t,
+        )
+      )
+        return false;
+    }
+    return true;
   }
 
   private tickVitals(now: number, dt: number): void {
@@ -1065,10 +1186,12 @@ export class Host {
     this.resetInventory(p);
     p.weaponRevision++;
     p.loadoutWindowEndsAt = this.now() + LOADOUT_WINDOW_MS;
+    const spawn = this.spawnFor(p, Math.floor(this.rand() * 4) || 0);
+    this.setBotSpawn(p, spawn);
     this.broadcast({
       t: 'respawn',
       id: p.info.id,
-      ...this.spawnFor(p, Math.floor(this.rand() * 4) || 0),
+      ...spawn,
       weaponRevision: p.weaponRevision,
       loadout: p.loadout,
       loadoutWindowMs: LOADOUT_WINDOW_MS,
@@ -1324,6 +1447,7 @@ export class Host {
     const index: [number, number] = [0, 0];
     for (const p of this.players.values()) {
       const s = this.spawnFor(p, index[p.info.team]++);
+      this.setBotSpawn(p, s);
       this.broadcast({
         t: 'respawn',
         id: p.info.id,
@@ -1336,6 +1460,25 @@ export class Host {
       });
       this.sendVitals(p, this.now());
     }
+  }
+
+  private setBotSpawn(p: Player, s: SpawnSpot): void {
+    if (!p.info.bot) return;
+    p.pose = {
+      x: s.x,
+      y: s.y,
+      z: s.z,
+      yaw: s.yaw,
+      pitch: 0,
+      moving: false,
+      sprinting: false,
+      crouched: false,
+      prone: false,
+      sliding: false,
+      weapon: 'ar',
+    };
+    p.poseDirty = true;
+    this.botShotAt.delete(p.info.id);
   }
 
   private spawnFor(p: Player, index: number): SpawnSpot {
@@ -1406,6 +1549,7 @@ export class Host {
   }
 
   private sendTo(p: Player, m: HostMsg): void {
+    if (p.info.bot) return;
     if (p.conn) {
       try {
         p.conn.send(m);

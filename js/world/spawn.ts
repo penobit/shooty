@@ -3,6 +3,14 @@ import { getActiveMap, getGroundHeight, getMapHalf, inPit, onPlatform, onRamp } 
 import { TEAM_SPAWNS } from '../net/protocol.ts';
 import type { TeamId } from '../net/protocol.ts';
 
+export function botMoveBlocked(x: number, y: number, z: number): boolean {
+  return collidesWithWall(x, z, 0.35, y);
+}
+
+export function botGroundHeight(x: number, z: number, y: number): number {
+  return getGroundHeight(x, z, y);
+}
+
 export interface SpawnPoint {
   x: number;
   y: number;

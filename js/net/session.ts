@@ -10,7 +10,7 @@ import { createPeer, describePeerError, NetError, waitPeerOpen } from './transpo
 import { DEFAULT_GAME_MODE, isCameraMode, isGameMode, ROOM_PREFIX } from './protocol.ts';
 import { DEFAULT_MAP, MAPS, isMapKey } from '../maps/definitions.ts';
 import { getBombSites } from '../maps/bomb-sites.ts';
-import { findRandomSpawn, findTeamSpawn } from '../world/spawn.ts';
+import { findRandomSpawn, findTeamSpawn, botMoveBlocked, botGroundHeight } from '../world/spawn.ts';
 import {
   getWeaponDropPositionAt,
   hasWeaponDropLineOfSight,
@@ -113,6 +113,12 @@ class HostSession implements Session {
   }
   returnToLobby(): void {
     this.host.returnToLobby();
+  }
+  addBot(team: TeamId): void {
+    this.host.addBot(team);
+  }
+  removeBot(team: TeamId): void {
+    this.host.removeBot(team);
   }
   sendPose(s: PoseState, weapons: WeaponPose): void {
     if (this.playing) this.host.pose(this.myId, s, weapons);
@@ -325,6 +331,8 @@ export async function createRoom(
     const bomb = config.mode === 'bomb';
     const host = new Host(peer.id, playerName, config, {
       spawnFinder: findRandomSpawn,
+      botBlocked: (x, y, z) => botMoveBlocked(x, y, z),
+      botGround: (x, z, y) => botGroundHeight(x, z, y),
       // map team spawns in tdm/bomb; bomb falls back to the protocol spawns (never random)
       teamSpawnFinder: (team, rand, index) => findTeamSpawn(team, rand, index, bomb),
       bombSites: getBombSites(map),

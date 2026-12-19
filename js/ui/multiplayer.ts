@@ -812,6 +812,27 @@ function lobbyActions(): MenuAction[] {
       onSelect: () => session?.setTeam(other),
     });
   }
+  if (s.isHost && s.addBot && s.removeBot) {
+    const teams: TeamId[] = modeOf(l.config) === 'ffa' ? [0] : [0, 1];
+    for (const team of teams) {
+      const label = modeOf(l.config) === 'ffa' ? 'BOT' : TEAM_NAMES[team] + ' BOT';
+      actions.push({
+        id: 'add-bot-' + team,
+        label: 'ADD ' + label,
+        disabled:
+          l.players.length >= l.config.maxPlayers ||
+          (modeOf(l.config) !== 'ffa' &&
+            l.players.filter((p) => p.team === team).length >= teamCapacity(l)),
+        onSelect: () => session?.addBot?.(team),
+      });
+      actions.push({
+        id: 'remove-bot-' + team,
+        label: 'REMOVE ' + label,
+        disabled: !l.players.some((p) => p.bot && p.team === team),
+        onSelect: () => session?.removeBot?.(team),
+      });
+    }
+  }
   actions.push({ id: 'copy', label: 'COPY INVITE CODE', key: 'C', onSelect: copyInvite });
   if (s.isHost)
     actions.push({

@@ -280,6 +280,7 @@ function parsePlayer(v: unknown): PlayerInfo | null {
     alive: v.alive !== false,
     ...(v.downed === true ? { downed: true } : {}),
     ...(v.ready === true ? { ready: true } : {}),
+    ...(v.bot === true ? { bot: true } : {}),
     ...(loadout ? { loadout } : {}),
     ...(isSkinKey(v.skin) ? { skin: v.skin } : {}),
   };

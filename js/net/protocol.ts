@@ -133,6 +133,7 @@ export interface PlayerInfo {
   ready?: boolean; // lobby ready-up state
   loadout?: Loadout; // pre-match loadout, shown on lobby avatars
   skin?: SkinKey;
+  bot?: boolean; // host-controlled player
 }
 
 // Pose of one player, sent client->host at STATE_HZ and relayed host->others.
@@ -351,6 +352,8 @@ export interface Session {
   startMatch(): void; // host only
   /** host only: after the match ended, bring everyone back to the ready-up lobby. */
   returnToLobby?(): void;
+  addBot?(team: TeamId): void;
+  removeBot?(team: TeamId): void;
   sendPose(s: PoseState, weapons: WeaponPose): void; // call at STATE_HZ while playing
   sendWeaponAction(revision: number, action: WeaponAction): void;
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;
