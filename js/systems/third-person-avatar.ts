@@ -254,14 +254,26 @@ export function hideThirdPersonAvatar(): void {
 
 function syncWeapon(av: LocalAvatar, equipped: ReturnType<typeof getEquippedWeapon>): void {
   const key = equipped ?? 'unarmed';
-  if (key === av.lastWeapon) return;
+  if (key === av.lastWeapon) {
+    if (key !== 'knife' && key !== 'unarmed' && game.weaponCustomizations?.[key])
+      displayHeldFirearm(
+        av.body.userData.gun as THREE.Object3D,
+        key,
+        game.weaponCustomizations[key],
+      );
+    return;
+  }
   av.lastWeapon = key;
   av.lastAmmo = -1; // a new weapon must not look like a shot
   const u = av.body.userData as EnemyUserData;
   const holdingKnife = key === 'knife';
   u.gun.visible = !holdingKnife && key !== 'unarmed';
   av.knife.visible = holdingKnife;
-  if (!holdingKnife && key !== 'unarmed') displayHeldFirearm(u.gun, key);
+  if (!holdingKnife && key !== 'unarmed') {
+    const build = game.weaponCustomizations?.[key];
+    if (build) displayHeldFirearm(u.gun, key, build);
+    else displayHeldFirearm(u.gun, key);
+  }
   if (holdingKnife) av.knifeSwing = 0;
 }
 

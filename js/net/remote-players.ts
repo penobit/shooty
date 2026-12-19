@@ -525,6 +525,7 @@ function sample(av: Avatar, rt: number): PoseState | null {
     prone: near.prone,
     sliding: near.sliding,
     weapon: near.weapon,
+    ...(near.customization ? { customization: near.customization } : {}),
     ...(traversal ? { traversal } : {}),
     ...(near.downed ? { downed: true } : {}),
     ...(near.action ? { action: near.action } : {}),
@@ -646,7 +647,7 @@ export function updateAvatars(dt: number): void {
     const holdingKnife = av.lastWeapon === 'knife';
     u.gun.visible = !unarmed && !holdingKnife && !handsBusy;
     if (!holdingKnife && isWeaponKey(av.lastWeapon) && av.lastWeapon !== 'knife') {
-      displayHeldFirearm(u.gun, av.lastWeapon);
+      displayHeldFirearm(u.gun, av.lastWeapon, pose?.customization);
       if (av.lastWeapon === 'elites' && u.flashT > 0 && av.firingHand) {
         selectWorldPistolMuzzle(u.gun, av.firingHand);
       }

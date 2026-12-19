@@ -3,6 +3,8 @@ import type { WeaponKey, KitKey } from './weapons/definitions.ts';
 import { loadoutWeapons, normalizeLoadout, withKit, type Loadout } from './weapons/loadout.ts';
 import { getLoadout, setLoadout } from './storage/store.ts';
 import type { WeaponSlots } from './weapons/inventory.ts';
+import { type WeaponCustomization } from './weapons/customization.ts';
+import type { FirearmKey } from './weapons/catalog.ts';
 
 export interface WeaponState {
   ammo: number;
@@ -31,6 +33,7 @@ export interface GameState {
   loadout: Loadout;
   currentWeaponKey: WeaponKey;
   weaponSlots: WeaponSlots;
+  weaponCustomizations: Partial<Record<FirearmKey, WeaponCustomization>>;
   weapon: WeaponState;
   magAmmo: Record<WeaponKey, number>;
   started: boolean;
@@ -96,6 +99,7 @@ export const game: GameState = {
   loadout: initialLoadout,
   currentWeaponKey: 'pistol',
   weaponSlots: loadoutWeapons(initialLoadout),
+  weaponCustomizations: {},
   weapon: createWeaponState('pistol'),
   magAmmo: createMagAmmo(),
   started: false,

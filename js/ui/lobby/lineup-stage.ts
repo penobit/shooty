@@ -331,7 +331,10 @@ export class LineupStage {
       }
       avatar.setPose(pose);
       avatar.setTeam(member.team);
-      avatar.setWeapon(member.loadout?.primary ?? DEFAULT_LOADOUT.primary);
+      avatar.setWeapon(
+        member.loadout?.primary ?? DEFAULT_LOADOUT.primary,
+        member.loadout?.customization?.primary,
+      );
       avatar.setReady(member.ready);
     }
     const ids = new Set(members.map((m) => m.id));

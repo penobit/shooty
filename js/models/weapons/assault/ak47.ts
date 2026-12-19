@@ -68,8 +68,11 @@ export function buildAK47(viewmodel = true): THREE.Group {
   stock.name = 'akStock';
   stock.rotation.y = Math.PI / 2;
   stock.position.x = -0.032;
-  gun.add(stock);
-  addBox('akButtplate', 0.073, 0.16, 0.014, 0, -0.065, 0.435, m.blackSteel);
+  const stockGroup = new THREE.Group();
+  stockGroup.name = 'attachment-base-stock';
+  stockGroup.add(stock);
+  stockGroup.add(addBox('akButtplate', 0.073, 0.16, 0.014, 0, -0.065, 0.435, m.blackSteel));
+  gun.add(stockGroup);
 
   tube(0.016, 0.72, 0.035, -0.69);
   tube(0.024, 0.08, 0.035, -1.05);

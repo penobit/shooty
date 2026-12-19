@@ -1,3 +1,4 @@
+import { getWeaponDefinition } from '../weapons/equipped.ts';
 import * as THREE from 'three';
 import { camera } from '../core/scene.ts';
 import { player } from '../entities/player.ts';
@@ -7,7 +8,7 @@ import { getMapHalf, mapColliders } from '../world/map.ts';
 import { sounds } from '../audio/sounds.ts';
 import { updateRecoil, getRecoilKick, getViewAngles } from './recoil.ts';
 import { game, getEquippedWeapon } from '../state.ts';
-import { getWeaponSprintMultiplier, WEAPONS } from '../weapons/definitions.ts';
+import { getWeaponSprintMultiplier } from '../weapons/definitions.ts';
 import { updateAds, lerp, HIP_FOV } from './ads.ts';
 import { isUsingArmor } from './armor.ts';
 import { updateCrosshair } from '../ui/hud.ts';
@@ -104,7 +105,7 @@ export function updatePlayer(dt: number): PlayerUpdateResult {
 
   const movingForward = move.dot(forward) > 0.1;
 
-  const weapon = WEAPONS[game.currentWeaponKey];
+  const weapon = getWeaponDefinition(game.currentWeaponKey);
   // ADS takes priority over sprint until the aim button is released and the
   // sights have lowered. Firing itself does not interrupt sprint movement.
   const canSprint =

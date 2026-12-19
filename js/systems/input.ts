@@ -1,6 +1,6 @@
+import { getWeaponDefinition } from '../weapons/equipped.ts';
 import { player } from '../entities/player.ts';
 import { game, getEquippedWeapon } from '../state.ts';
-import { WEAPONS } from '../weapons/definitions.ts';
 import { switchWeapon, switchWeaponSlot, startReload } from './weapon-actions.ts';
 import { startWeaponInspect, cancelWeaponInspect } from './weapon-inspect.ts';
 import {
@@ -108,7 +108,7 @@ document.addEventListener('mousemove', (e: MouseEvent): void => {
   if (!input.pointerLocked) return;
   // mouse look slows down while aiming
   const a = getAds();
-  const weapon = WEAPONS[game.currentWeaponKey];
+  const weapon = getWeaponDefinition(game.currentWeaponKey);
   // Match mouse movement to the current zoom: a smaller FOV magnifies the same
   // camera rotation on screen, so reduce sensitivity proportionally while ADS.
   const zoomScale = Math.tan((camera.fov * Math.PI) / 360) / Math.tan((HIP_FOV * Math.PI) / 360);
@@ -185,7 +185,7 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
     equipped &&
     !game.weapon.reloading &&
     !game.weapon.switching &&
-    game.weapon.ammo < WEAPONS[equipped].magSize
+    game.weapon.ammo < getWeaponDefinition(equipped).magSize
   ) {
     startReload();
   }

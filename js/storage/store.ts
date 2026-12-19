@@ -13,7 +13,13 @@ import {
   type NetMode,
 } from '../net/protocol.ts';
 import { DEFAULT_MAP, isMapKey, type MapKey } from '../maps/definitions.ts';
-import { DEFAULT_LOADOUT, isValidLoadout, kitPrimaries, type Loadout } from '../weapons/loadout.ts';
+import {
+  DEFAULT_LOADOUT,
+  isValidLoadout,
+  kitPrimaries,
+  normalizeLoadout,
+  type Loadout,
+} from '../weapons/loadout.ts';
 import { KITS, type KitKey } from '../weapons/kits.ts';
 import { DEFAULT_SKIN, isSkinKey, type SkinKey } from '../skins/definitions.ts';
 
@@ -133,9 +139,7 @@ function parsePrefs(raw: unknown, base: MatchPrefs): MatchPrefs {
 }
 
 function parseLoadout(raw: unknown): Loadout | null {
-  return isValidLoadout(raw)
-    ? { kit: raw.kit, primary: raw.primary, secondary: raw.secondary }
-    : null;
+  return isValidLoadout(raw) ? normalizeLoadout(raw) : null;
 }
 
 // ---------------------------------------------------------------------------------------

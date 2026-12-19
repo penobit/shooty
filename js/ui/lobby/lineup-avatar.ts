@@ -11,6 +11,7 @@ import {
   type EnemyUserData,
 } from '../../models/characters/enemy.ts';
 import { displayHeldFirearm } from '../../models/weapons/firearms.ts';
+import type { WeaponCustomization } from '../../weapons/customization.ts';
 import { lookQuat, solveArm } from '../../systems/enemy-rig.ts';
 import type { TeamId } from '../../net/protocol.ts';
 import type { FirearmKey } from '../../weapons/types.ts';
@@ -104,6 +105,7 @@ export class LineupAvatar {
   private ready = false;
   private team: TeamId | null | undefined;
   private weapon: FirearmKey | null = null;
+  private weaponBuild = '';
   private gunMaterials: THREE.Material[] = [];
   private fadeMaterials: FadeMaterial[] = [];
   private transparent = true;
@@ -174,12 +176,14 @@ export class LineupAvatar {
     }
   }
 
-  setWeapon(key: FirearmKey): void {
-    if (this.weapon === key) return;
+  setWeapon(key: FirearmKey, customization?: WeaponCustomization): void {
+    const build = JSON.stringify(customization) ?? '';
+    if (this.weapon === key && this.weaponBuild === build) return;
     this.weapon = key;
+    this.weaponBuild = build;
     this.disposeGunMaterials();
     try {
-      displayHeldFirearm(this.u.gun, key);
+      displayHeldFirearm(this.u.gun, key, customization);
     } catch {
       return; // keep the rig's own default rifle
     }

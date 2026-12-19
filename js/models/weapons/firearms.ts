@@ -12,6 +12,8 @@ import { buildMP5 } from './smg/mp5.ts';
 import { buildSniper, buildSniperScope } from './snipe/awp.ts';
 import { buildMag, buildRoundSight, triggerGuard } from './parts.ts';
 import { getWeaponMaterials } from './weapon-materials.ts';
+import { decorateWeapon } from './customization.ts';
+import type { WeaponCustomization } from '../../weapons/customization.ts';
 
 const existingModels = {
   ar: buildAR,
@@ -85,6 +87,7 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
   const receiverMaterial = finish === 'silver' ? material.steel : material.blackSteel;
   const model = new THREE.Group();
   const receiver = new THREE.Group();
+  receiver.name = 'firearmReceiver';
   receiver.add(
     at(
       rbox(width, pistol ? 0.075 : 0.12, receiverLength, receiverMaterial, 0.017),
@@ -114,15 +117,18 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
   grip.rotation.x = -0.24;
   model.add(grip, triggerGuard(material.dark, 0.044, 0.009, -0.055, -0.094));
   if (stock > 0) {
-    model.add(
+    const stockGroup = new THREE.Group();
+    stockGroup.name = 'attachment-base-stock';
+    stockGroup.add(
       at(
         rbox(width * 0.8, bullpup ? 0.137 : 0.086, stock, furniture, 0.024),
         0,
         0.015,
-        stock * 0.52,
+        stock * 0.48,
       ),
     );
-    model.add(at(rbox(width * 0.93, 0.128, 0.038, material.rubber, 0.012), 0, -0.014, stock));
+    stockGroup.add(at(rbox(width * 0.93, 0.128, 0.038, material.rubber, 0.012), 0, -0.014, stock));
+    model.add(stockGroup);
   }
   if (!pistol) {
     const foreZ = -(receiverLength * 0.68 + muzzleZ * 0.57) * 0.5;
@@ -137,8 +143,12 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
     if (shotgun) model.add(barrel(0.021, muzzleZ * 0.72, -0.046, -muzzleZ * 0.45));
   }
   const barrelRadius = key === 'tmp' ? 0.035 : shotgun ? 0.021 : 0.016;
-  model.add(barrel(barrelRadius, muzzleZ * 0.8, 0.028, -muzzleZ * 0.59));
-  model.add(barrel(barrelRadius * 1.42, 0.075, 0.028, -muzzleZ + 0.025));
+  const baseBarrel = barrel(barrelRadius, muzzleZ * 0.8, 0.028, -muzzleZ * 0.59);
+  baseBarrel.name = 'attachment-base-barrel';
+  model.add(baseBarrel);
+  const baseMuzzle = barrel(barrelRadius * 1.42, 0.075, 0.028, -muzzleZ + 0.025);
+  baseMuzzle.name = 'attachment-base-muzzle';
+  model.add(baseMuzzle);
   if (!sight) {
     // Both sight tips share one height. The rear gap leaves the front post visible in ADS.
     model.add(
@@ -172,14 +182,14 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
     } else {
       // Same round open-tube optic as the M4A1.
       const rearZ = -0.05;
-      model.add(
-        buildRoundSight({
-          y: SIGHT_HEIGHT,
-          rearZ,
-          blackSteel: material.blackSteel,
-          reticle: viewmodel,
-        }),
-      );
+      const optic = buildRoundSight({
+        y: SIGHT_HEIGHT,
+        rearZ,
+        blackSteel: material.blackSteel,
+        reticle: viewmodel,
+      });
+      optic.name = 'attachment-base-scope';
+      model.add(optic);
       const eyepiece = new THREE.Object3D();
       eyepiece.position.set(0, SIGHT_HEIGHT, rearZ);
       model.add(eyepiece);
@@ -198,6 +208,7 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
   if (key === 'm249') Object.assign(magOptions, { w: 0.19, h: 0.14, d: 0.21 });
   if (key === 'p90') Object.assign(magOptions, { w: 0.09, h: 0.032, d: 0.48 });
   const magazine = buildMag(magOptions);
+  magazine.name = 'attachment-base-magazine';
   magazine.position.set(
     key === 'm249' ? 0.035 : 0,
     key === 'p90' ? 0.111 : -0.143,
@@ -214,6 +225,7 @@ export function buildFirearmModel(key: FirearmKey, viewmodel: boolean): THREE.Gr
     const sharedMagazine = left.children[right.children.indexOf(magazine)];
     sharedMagazine?.removeFromParent();
     const leftMagazine = buildMag(magOptions);
+    leftMagazine.name = 'attachment-base-magazine';
     leftMagazine.position.copy(magazine.position);
     left.add(leftMagazine);
     left.position.set(DUAL_PISTOL_OFFSET, -0.018, 0);
@@ -313,16 +325,23 @@ export function getWorldFirearmModel(key: FirearmKey): THREE.Group {
   return template.clone();
 }
 
-export function displayHeldFirearm(mount: THREE.Object3D, key: FirearmKey): void {
+export function displayHeldFirearm(
+  mount: THREE.Object3D,
+  key: FirearmKey,
+  customization?: WeaponCustomization,
+): void {
   const previous = mount.getObjectByName('heldFirearm');
-  if (previous?.userData.weapon === key) return;
+  const buildKey = JSON.stringify(customization);
+  if (previous?.userData.weapon === key && previous.userData.buildKey === buildKey) return;
   previous?.removeFromParent();
   for (const child of mount.children) {
     if (child instanceof THREE.Mesh) child.visible = false;
   }
   const model = getWorldFirearmModel(key);
+  decorateWeapon(model, customization, key);
   model.name = 'heldFirearm';
   model.userData.weapon = key;
+  model.userData.buildKey = buildKey;
   model.rotation.y = Math.PI;
   model.position.z = -0.1;
   const muzzle = mount.getObjectByName('muzzle');

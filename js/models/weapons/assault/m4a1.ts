@@ -23,7 +23,9 @@ export function buildAR(viewmodel = true): THREE.Group {
   const g = new THREE.Group();
 
   // ---- receivers ----
-  g.add(at(rbox(0.12, 0.09, 0.62, M.polymer, 0.03), 0, -0.035, -0.33)); // lower
+  const receiver = at(rbox(0.12, 0.09, 0.62, M.polymer, 0.03), 0, -0.035, -0.33);
+  receiver.name = 'arLowerReceiver';
+  g.add(receiver);
   g.add(at(rbox(0.11, 0.075, 0.66, M.blackSteel, 0.025), 0, 0.055, -0.35)); // upper
   g.add(at(box(0.002, 0.03, 0.12, M.dark), 0.0557, 0.058, -0.33)); // ejection port
 
@@ -41,6 +43,7 @@ export function buildAR(viewmodel = true): THREE.Group {
   g.add(at(rbox(0.085, 0.04, 0.14, M.polymer, 0.015), 0, -0.085, -0.3));
   const magOpts = { w: 0.075, h: 0.22, d: 0.12, r: 0.02, mat: M.mag, baseMat: M.polymer };
   const mag = buildMag(magOpts);
+  mag.name = 'attachment-base-magazine';
   mag.position.set(0, -0.15, -0.3);
   mag.rotation.x = 0.15;
   g.add(mag);
@@ -58,9 +61,16 @@ export function buildAR(viewmodel = true): THREE.Group {
   g.add(at(rbox(0.012, 0.03, 0.016, M.blackSteel, 0.004, 2), 0, -0.06, -0.19));
 
   // ---- stock ----
-  g.add(at(rbox(0.04, 0.04, 0.3, M.blackSteel, 0.015), 0, 0.02, 0.15)); // buffer tube
-  g.add(at(rbox(0.055, 0.1, 0.26, M.polymer, 0.02), 0, -0.01, 0.27)); // slim stock
-  g.add(at(rbox(0.06, 0.12, 0.025, M.rubber, 0.01, 2), 0, -0.01, 0.41)); // butt pad
+  // Extend the buffer tube into the receiver, rather than starting in mid-air
+  // behind its rounded rear face. Its outer end still reaches the stock body.
+  const buffer = at(rbox(0.04, 0.04, 0.34, M.blackSteel, 0.012), 0, 0.02, 0.13);
+  buffer.name = 'arStockBuffer';
+  g.add(buffer);
+  const stock = new THREE.Group();
+  stock.name = 'attachment-base-stock';
+  stock.add(at(rbox(0.055, 0.1, 0.26, M.polymer, 0.02), 0, -0.01, 0.27));
+  stock.add(at(rbox(0.06, 0.12, 0.025, M.rubber, 0.01, 2), 0, -0.01, 0.41));
+  g.add(stock);
 
   // ---- handguard, vents, barrel ----
   const hg = rbox(0.075, 0.075, 0.4, M.blackSteel, 0.012);
@@ -74,6 +84,7 @@ export function buildAR(viewmodel = true): THREE.Group {
     for (const s of [-1, 1]) g.add(at(box(0.006, 0.05, 0.01, M.dark), s * 0.0425, 0.005, z));
   }
   const barrel = cyl(0.014, 0.5, M.blackSteel, 24);
+  barrel.name = 'attachment-base-barrel';
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.01, -0.85);
   g.add(barrel);
@@ -84,17 +95,18 @@ export function buildAR(viewmodel = true): THREE.Group {
 
   // ---- flash hider ----
   const hider = flashHider(0.02, 0.09, M.blackSteel, M.dark, 6);
+  hider.name = 'attachment-base-muzzle';
   hider.position.set(0, 0.01, -1.14);
   g.add(hider);
 
-  g.add(
-    buildRoundSight({
-      y: SCOPE_Y,
-      rearZ: EYE_LENS_Z,
-      blackSteel: M.blackSteel,
-      reticle: viewmodel,
-    }),
-  );
+  const sight = buildRoundSight({
+    y: SCOPE_Y,
+    rearZ: EYE_LENS_Z,
+    blackSteel: M.blackSteel,
+    reticle: viewmodel,
+  });
+  sight.name = 'attachment-base-scope';
+  g.add(sight);
 
   if (!viewmodel) return g;
 

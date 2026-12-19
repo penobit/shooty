@@ -1,10 +1,10 @@
+import { getWeaponDefinition } from '../weapons/equipped.ts';
 // COD-style scope for weapons with `scoped: true` (the assault rifle).
 // The overlay (#scopeOverlay, markup + CSS in index.html / assets/styles.css) is a
 // black mask with a circular window that fades in as the ADS blend rises.
 // The viewmodel fades out alongside it for a smooth handoff.
 import * as THREE from 'three';
 import { game } from '../state.ts';
-import { WEAPONS } from '../weapons/definitions.ts';
 import { gunGroup } from '../models/weapons/viewmodel.ts';
 import { input } from '../systems/input.ts';
 import { player } from '../entities/player.ts';
@@ -52,7 +52,7 @@ function smoothstep(e0: number, e1: number, x: number): number {
 }
 
 function isScopedWeapon(): boolean {
-  return WEAPONS[game.currentWeaponKey].scoped === true;
+  return getWeaponDefinition(game.currentWeaponKey).scoped === true;
 }
 
 function setOverlay(opacity: number): void {

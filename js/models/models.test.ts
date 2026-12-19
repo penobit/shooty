@@ -34,6 +34,96 @@ beforeAll(() => {
 });
 
 describe('model construction and lifecycle', () => {
+  it('keeps stock joints connected for every stock variant', async () => {
+    const { buildFirearmModel } = await import('./weapons/firearms.ts');
+    const { decorateWeapon } = await import('./weapons/customization.ts');
+    const { DEFAULT_CUSTOMIZATION } = await import('../weapons/customization.ts');
+    const { FIREARM_KEYS } = await import('../weapons/catalog.ts');
+    for (const key of FIREARM_KEYS) {
+      for (const variant of ['default', 'heavy', 'light'] as const) {
+        const model = buildFirearmModel(key, false);
+        const receiver = model.getObjectByName('firearmReceiver');
+        const baseline = model.getObjectByName('attachment-base-stock');
+        const initial = baseline && new THREE.Box3().setFromObject(baseline).min.z;
+        decorateWeapon(model, { ...DEFAULT_CUSTOMIZATION, stock: variant }, key);
+        const stock = model.getObjectByName('attachment-base-stock');
+        if (stock && initial !== undefined) {
+          const bounds = new THREE.Box3().setFromObject(stock);
+          expect(bounds.min.z, `${key} ${variant}: stock wrist`).toBeCloseTo(initial, 5);
+          if (receiver)
+            expect(bounds.min.z, `${key}: receiver joint`).toBeLessThan(
+              new THREE.Box3().setFromObject(receiver).max.z,
+            );
+        }
+        if (key === 'ar') {
+          const buffer = model.getObjectByName('arStockBuffer')!;
+          const body = model.getObjectByName('arLowerReceiver')!;
+          const bufferBounds = new THREE.Box3().setFromObject(buffer);
+          expect(bufferBounds.min.z).toBeLessThan(new THREE.Box3().setFromObject(body).max.z);
+          expect(bufferBounds.max.z).toBeGreaterThan(new THREE.Box3().setFromObject(stock!).min.z);
+        }
+        if (key === 'mp5' && variant !== 'default') {
+          const cap = new THREE.Box3().setFromObject(model.getObjectByName('mp5RearCap')!);
+          const fitted = new THREE.Box3().setFromObject(model.getObjectByName('custom-stock')!);
+          expect(cap.intersectsBox(fitted), `mp5 ${variant}: rear cap`).toBe(true);
+        }
+        if (key === 'tmp' && variant !== 'default') {
+          const body = new THREE.Box3().setFromObject(receiver!);
+          const fitted = new THREE.Box3().setFromObject(model.getObjectByName('custom-stock')!);
+          expect(body.intersectsBox(fitted), `tmp ${variant}: receiver`).toBe(true);
+        }
+      }
+    }
+  });
+  it('adds a reticle and aligns customized optics in the first-person model only', async () => {
+    const { buildFirearmModel } = await import('./weapons/firearms.ts');
+    const { decorateWeapon } = await import('./weapons/customization.ts');
+    const { DEFAULT_CUSTOMIZATION } = await import('../weapons/customization.ts');
+    for (const scope of ['reflex', 'magnified'] as const) {
+      const build = { ...DEFAULT_CUSTOMIZATION, scope };
+      const model = buildFirearmModel('mp5', true);
+      decorateWeapon(model, build, 'mp5', true);
+      const optic = model.getObjectByName('custom-scope');
+      const reticle = optic?.getObjectByName('optic-reticle');
+      expect(reticle, scope).toBeDefined();
+      if (scope === 'magnified') {
+        const tube = optic?.getObjectByName(
+          'optic-magnifier-tube',
+        ) as THREE.Mesh<THREE.CylinderGeometry>;
+        expect(tube.geometry.parameters.openEnded).toBe(true);
+      }
+      expect(model.userData.customOpticY).toBeCloseTo(reticle!.position.y);
+      const world = buildFirearmModel('mp5', false);
+      decorateWeapon(world, build, 'mp5');
+      expect(world.getObjectByName('optic-reticle')).toBeUndefined();
+    }
+  });
+  it('fits customized parts to each weapon instead of adding offset placeholder boxes', async () => {
+    const { buildFirearmModel } = await import('./weapons/firearms.ts');
+    const { decorateWeapon } = await import('./weapons/customization.ts');
+    const { DEFAULT_CUSTOMIZATION } = await import('../weapons/customization.ts');
+    const { FIREARM_KEYS } = await import('../weapons/catalog.ts');
+    const build = {
+      ...DEFAULT_CUSTOMIZATION,
+      magazine: 'extended',
+      scope: 'reflex',
+      barrel: 'long',
+      grip: 'vertical',
+      stock: 'heavy',
+    } as const;
+    for (const key of FIREARM_KEYS) {
+      const weapon = buildFirearmModel(key, false);
+      const magazine = weapon.getObjectByName('attachment-base-magazine');
+      const oldPosition = magazine?.position.clone();
+      decorateWeapon(weapon, build, key);
+      expect(weapon.getObjectByName('custom-scope'), key).toBeDefined();
+      expect(weapon.getObjectByName('custom-magazine'), key).toBeUndefined();
+      if (magazine && oldPosition && key !== 'p90') {
+        expect(magazine.scale.y, key).toBeGreaterThan(1);
+        expect(magazine.position.y, key).toBeLessThan(oldPosition.y);
+      }
+    }
+  });
   it('builds Pouria Vali with his distinctive robe and white facial hair', async () => {
     const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
     const { isSkinKey } = await import('../skins/definitions.ts');
@@ -307,6 +397,28 @@ describe('model construction and lifecycle', () => {
       expect(hits).toHaveLength(0);
     }
     disposeEnemyModel(kitty);
+  });
+
+  it('adds cosmetic bangs to the Kitty variant without changing the original', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const original = buildEnemyModel('hello-kitty');
+    const variant = buildEnemyModel('hello-kitty-bangs');
+    const head = variant.userData.head as THREE.Group;
+    const bangs = head.children.filter((child) => child.name === 'kittyBangs');
+    expect(bangs).toHaveLength(5);
+    expect(((bangs[0] as THREE.Mesh).material as THREE.MeshStandardMaterial).color.getHex()).toBe(
+      0x171717,
+    );
+    expect((original.userData.head as THREE.Group).getObjectByName('kittyBangs')).toBeUndefined();
+    expect(head.children.filter((child) => child.name === 'kittyEar')).toHaveLength(2);
+    expect(head.getObjectByName('kittyRibbon')).toBeDefined();
+    for (const lock of bangs) {
+      const hits: THREE.Intersection[] = [];
+      (lock as THREE.Mesh).raycast(new THREE.Raycaster(), hits);
+      expect(hits).toHaveLength(0);
+    }
+    disposeEnemyModel(original);
+    disposeEnemyModel(variant);
   });
 
   it('gives Spider-Man a webbed red suit with blue legs and red boots', async () => {

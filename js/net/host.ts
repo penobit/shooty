@@ -15,6 +15,7 @@ import { applyDamage, applyDownedDamage, applyPlate, regenerate } from '../syste
 import { loadoutWeapons, sameLoadout, type Loadout } from '../weapons/loadout.ts';
 import { isSkinKey, type SkinKey } from '../skins/definitions.ts';
 import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types.ts';
+import { type WeaponCustomization } from '../weapons/customization.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import {
   getWeaponSlot,
@@ -134,7 +135,12 @@ interface Player {
   respawnTimer: ReturnType<typeof setTimeout> | null;
   loadoutWindowEndsAt: number;
   weaponRevision: number;
-  inventory: { slots: WeaponSlots; ammo: [number, number]; equipped: WeaponKey | null } | null;
+  inventory: {
+    slots: WeaponSlots;
+    ammo: [number, number];
+    equipped: WeaponKey | null;
+    customization?: [WeaponCustomization | undefined, WeaponCustomization | undefined];
+  } | null;
   loadout?: FirearmLoadout;
   // knock-down state (bomb mode)
   bleedHp: number;
@@ -587,6 +593,7 @@ export class Host {
     if (!p || this.phase !== 'playing' || !p.info.alive) return;
     // downed/action are host-authoritative: never trust the client's copy
     const clean: PoseState = { ...s };
+    delete clean.customization;
     delete clean.downed;
     delete clean.action;
     for (const [dropId, owner] of this.weaponDropOwners) {
@@ -604,10 +611,25 @@ export class Host {
           : (inventory.slots.find((weapon) => weapon === clean.weapon) ?? null);
       for (const slot of [0, 1] as const) {
         const weapon = inventory.slots[slot];
-        inventory.ammo[slot] = weapon ? Math.min(WEAPON_MAG_SIZE[weapon], weapons.ammo[slot]) : 0;
+        inventory.ammo[slot] = weapon
+          ? Math.min(
+              Math.ceil(
+                WEAPON_MAG_SIZE[weapon] *
+                  (inventory.customization?.[slot]?.magazine === 'extended' ? 1.5 : 1),
+              ),
+              weapons.ammo[slot],
+            )
+          : 0;
       }
     }
-    p.pose = p.inventory ? { ...clean, weapon: p.inventory.equipped ?? 'unarmed' } : clean;
+    const active = p.inventory?.equipped;
+    const build =
+      active && active !== 'knife'
+        ? p.inventory?.customization?.[getWeaponSlot(active)]
+        : undefined;
+    p.pose = p.inventory
+      ? { ...clean, weapon: active ?? 'unarmed', ...(build ? { customization: build } : {}) }
+      : clean;
     p.poseDirty = true;
   }
 
@@ -650,8 +672,14 @@ export class Host {
       this.dropPlayerWeapon(p, inventory.slots[slot], false, target);
       inventory.slots[slot] = target.weapon;
       inventory.ammo[slot] = target.ammo;
+      inventory.customization ??= [undefined, undefined];
+      inventory.customization[slot] = target.customization;
       inventory.equipped = target.weapon;
-      pickedUp = { weapon: target.weapon, ammo: target.ammo };
+      pickedUp = {
+        weapon: target.weapon,
+        ammo: target.ammo,
+        ...(target.customization ? { customization: target.customization } : {}),
+      };
     } else {
       const old = inventory.equipped;
       if (!old || old === 'knife' || action.automatic) return null;
@@ -659,9 +687,15 @@ export class Host {
       this.dropPlayerWeapon(p, old, true);
       inventory.slots[slot] = null;
       inventory.ammo[slot] = 0;
+      if (inventory.customization) inventory.customization[slot] = undefined;
       inventory.equipped = inventory.slots[1] ?? inventory.slots[0] ?? 'knife';
     }
-    p.pose = { ...pose, weapon: inventory.equipped ?? 'unarmed' };
+    const active = inventory.equipped;
+    const build =
+      active && active !== 'knife' ? inventory.customization?.[getWeaponSlot(active)] : undefined;
+    p.pose = { ...pose, weapon: active ?? 'unarmed' };
+    delete p.pose.customization;
+    if (build) p.pose.customization = build;
     p.poseDirty = true;
     return { slots: [...inventory.slots], equipped: inventory.equipped, pickedUp };
   }
@@ -679,6 +713,9 @@ export class Host {
       id: this.nextWeaponDropId++,
       weapon,
       ammo: inventory.ammo[getWeaponSlot(weapon)],
+      ...(inventory.customization?.[getWeaponSlot(weapon)]
+        ? { customization: inventory.customization[getWeaponSlot(weapon)] }
+        : {}),
       x,
       y,
       z,
@@ -1219,11 +1256,20 @@ export class Host {
   private resetInventory(p: Player): void {
     if (p.info.loadout) p.loadout = loadoutWeapons(p.info.loadout);
     const loadout = p.loadout;
+    const builds = p.info.loadout?.customization;
     p.inventory = loadout
       ? {
           slots: [...loadout],
-          ammo: [WEAPON_MAG_SIZE[loadout[0]], WEAPON_MAG_SIZE[loadout[1]]],
+          ammo: [
+            Math.ceil(
+              WEAPON_MAG_SIZE[loadout[0]] * (builds?.secondary?.magazine === 'extended' ? 1.5 : 1),
+            ),
+            Math.ceil(
+              WEAPON_MAG_SIZE[loadout[1]] * (builds?.primary?.magazine === 'extended' ? 1.5 : 1),
+            ),
+          ],
           equipped: loadout[1],
+          customization: [builds?.secondary, builds?.primary],
         }
       : null;
   }

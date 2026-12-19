@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import type { KitKey } from '../../weapons/kits.ts';
 import type { FirearmKey } from '../../weapons/catalog.ts';
 import type { Loadout } from '../../weapons/loadout.ts';
@@ -66,6 +67,7 @@ const { setLoadout } = await import('../../storage/store.ts');
 const { buildLoadoutPanel, buildLoadoutSummary, openLoadoutDialog } =
   await import('./loadout-panel.ts');
 const { loadoutWithKit, weaponStats } = await import('./loadout-stats.ts');
+const { gunsmithExtent } = await import('./loadout-preview.ts');
 
 function tiles(root: ParentNode, slot: 'primary' | 'secondary'): HTMLButtonElement[] {
   return Array.from(
@@ -80,6 +82,14 @@ function at<T>(list: ArrayLike<T>, index: number): T {
 }
 
 describe('loadout panel', () => {
+  it('reserves space under the gunsmith picker for the menu action dock', () => {
+    const loadoutCss = readFileSync('assets/menu/loadout.css', 'utf8');
+    const shellCss = readFileSync('assets/menu/shell.css', 'utf8');
+    expect(loadoutCss).toMatch(
+      /menu-shell:has\(loadout-panel\.is-customizing\)\s+\.gunsmithPicker\s*\{[^}]*padding-bottom:/s,
+    );
+    expect(shellCss).toMatch(/#msg menu-shell \.msBottom\s*\{[^}]*z-index:\s*2/s);
+  });
   beforeEach(() => {
     storeState.loadout = { kit: 'assault', primary: 'ar', secondary: 'pistol' };
     storeState.listeners.clear();
@@ -87,6 +97,38 @@ describe('loadout panel', () => {
   });
   afterEach(() => {
     document.body.replaceChildren();
+  });
+
+  it('opens the gunsmith and saves part and operator-color selections', () => {
+    const panel = buildLoadoutPanel();
+    document.body.append(panel);
+    panel.querySelector<HTMLButtonElement>('.loadoutCustomize')!.click();
+    expect(panel.classList.contains('is-customizing')).toBe(true);
+    expect(
+      panel.querySelector<
+        InstanceType<typeof import('./loadout-preview.ts').LoadoutWeaponPreviewElement>
+      >('.gunsmithStage loadout-weapon-preview')?.gunsmith,
+    ).toBe(true);
+    expect(
+      panel.querySelector<
+        InstanceType<typeof import('./loadout-preview.ts').LoadoutWeaponPreviewElement>
+      >('.loadoutDetail loadout-weapon-preview')?.gunsmith,
+    ).toBe(false);
+    panel.querySelector<HTMLButtonElement>('[data-choice="long"]')!.click();
+    expect(storeState.loadout.customization?.primary?.barrel).toBe('long');
+    panel.querySelector<HTMLButtonElement>('[data-part="camo"]')!.click();
+    panel.querySelector<HTMLButtonElement>('[data-choice="rick"]')!.click();
+    expect(storeState.loadout.customization?.primary?.camo).toBe('rick');
+    panel.querySelector<HTMLButtonElement>('.gunsmithBack')!.click();
+    expect(panel.classList.contains('is-customizing')).toBe(false);
+  });
+
+  it('frames the stationary profile within both wide and narrow stages', () => {
+    for (const aspect of [0.6, 1, 3]) {
+      const extent = gunsmithExtent(2, 0.6, aspect);
+      expect(extent * 2 * aspect).toBeGreaterThanOrEqual(2);
+      expect(extent * 2).toBeGreaterThanOrEqual(0.6);
+    }
   });
 
   it('navigates between classes and weapons with WASD in the match picker', () => {

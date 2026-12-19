@@ -2,8 +2,15 @@ import * as THREE from 'three';
 import { buildFirearmModel } from '../../models/weapons/firearms.ts';
 import { FIREARM_CATALOG, type FirearmKey } from '../../weapons/catalog.ts';
 import { buildWeaponIcon } from '../weapon-icon.ts';
+import { decorateWeapon } from '../../models/weapons/customization.ts';
+import type { WeaponCustomization } from '../../weapons/customization.ts';
 
 const TURN_SPEED = 0.45; // radians per second
+
+/** Orthographic half-height that fits a side profile within the available stage. */
+export function gunsmithExtent(width: number, height: number, aspect: number): number {
+  return Math.max(height / 1.35, width / (1.75 * Math.max(aspect, 0.01)), 0.05);
+}
 
 export function webglAvailable(): boolean {
   return (
@@ -21,7 +28,29 @@ export class LoadoutWeaponPreviewElement extends HTMLElement {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
   private readonly pivot = new THREE.Group();
-  private readonly models = new Map<FirearmKey, THREE.Group>();
+  private readonly models = new Map<string, THREE.Group>();
+  private build: WeaponCustomization | undefined;
+  private fixedSide = false;
+  private sideWidth = 1;
+  private sideHeight = 1;
+
+  /** A stationary side profile, framed for the full-screen gunsmith stage. */
+  set gunsmith(value: boolean) {
+    if (this.fixedSide === value) return;
+    this.fixedSide = value;
+    this.pivot.rotation.y = Math.PI / 2;
+    if (this.isConnected) this.show();
+  }
+
+  get gunsmith(): boolean {
+    return this.fixedSide;
+  }
+
+  set customization(value: WeaponCustomization | undefined) {
+    if (JSON.stringify(this.build) === JSON.stringify(value)) return;
+    this.build = value;
+    if (this.isConnected) this.show();
+  }
   private extent = 1;
   private frame = 0;
   private lastTime = 0;
@@ -126,22 +155,31 @@ export class LoadoutWeaponPreviewElement extends HTMLElement {
       this.renderer.clear();
       return;
     }
-    let model = this.models.get(key);
+    const cacheKey = `${key}:${JSON.stringify(this.build)}`;
+    let model = this.models.get(cacheKey);
     if (!model) {
       model = buildFirearmModel(key, false);
+      decorateWeapon(model, this.build, key);
       // centre the model on the pivot so the turntable spins around its middle
       const center = new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3());
       model.position.sub(center);
-      this.models.set(key, model);
+      this.models.set(cacheKey, model);
     }
     this.pivot.add(model);
+    if (this.fixedSide) this.pivot.rotation.y = Math.PI / 2;
+    this.pivot.updateMatrixWorld(true);
     const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+    this.sideWidth = size.x;
+    this.sideHeight = size.y;
     this.extent = Math.max(size.length() * 0.55, 0.35);
-    this.camera.position.set(0, this.extent * 0.6, this.extent * 4);
+    this.camera.position.set(0, this.fixedSide ? 0 : this.extent * 0.6, this.extent * 4);
     this.camera.lookAt(0, 0, 0);
     this.camera.near = 0.01;
     this.camera.far = this.extent * 10;
-    if (!this.frame) {
+    if (this.fixedSide && this.frame) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    } else if (!this.fixedSide && !this.frame) {
       this.lastTime = performance.now();
       this.frame = requestAnimationFrame((t) => this.tick(t));
     }
@@ -166,10 +204,13 @@ export class LoadoutWeaponPreviewElement extends HTMLElement {
     const height = this.clientHeight;
     if (!width || !height) return;
     const aspect = width / height;
-    this.camera.left = -this.extent * aspect;
-    this.camera.right = this.extent * aspect;
-    this.camera.top = this.extent;
-    this.camera.bottom = -this.extent;
+    const extent = this.fixedSide
+      ? gunsmithExtent(this.sideWidth, this.sideHeight, aspect)
+      : this.extent;
+    this.camera.left = -extent * aspect;
+    this.camera.right = extent * aspect;
+    this.camera.top = extent;
+    this.camera.bottom = -extent;
     this.camera.updateProjectionMatrix();
     if (width !== this.lastWidth || height !== this.lastHeight) {
       this.lastWidth = width;

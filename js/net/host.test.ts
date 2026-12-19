@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { Host } from './host.ts';
 import type { HostConn } from './host.ts';
 import type { HostMsg, PoseState } from './protocol.ts';
+import { DEFAULT_CUSTOMIZATION } from '../weapons/customization.ts';
 
 function conn(id: string): HostConn & { log: HostMsg[] } {
   const log: HostMsg[] = [];
@@ -79,6 +80,18 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
     weaponsHost.addConn(peer);
     weaponsHost.handleMessage(peer.id, { t: 'join', name: peer.id });
   }
+  const customized = {
+    ...DEFAULT_CUSTOMIZATION,
+    camo: 'rick',
+    barrel: 'long',
+    magazine: 'extended',
+  } as const;
+  weaponsHost.setLoadout(victim.id, {
+    kit: 'engineer',
+    primary: 'mp5',
+    secondary: 'pistol',
+    customization: { primary: customized },
+  });
   const hostLog: HostMsg[] = [];
   weaponsHost.events.on('weaponAction', (m) => hostLog.push(m));
   weaponsHost.startMatch();
@@ -141,6 +154,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
     deathDrop?.weapon === 'mp5' && deathDrop.ammo === 7,
     'death after first pose drops equipped gun and its ammo',
   );
+  expect(deathDrop?.customization).toEqual(customized);
 
   if (deathDrop) {
     weaponsHost.weaponAction(host, 0, { targetId: deathDrop.id, automatic: false });
@@ -151,6 +165,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
       automatic: false,
     });
     const pickup = hostLog.filter((m) => m.t === 'weaponAction').at(-1);
+    expect(pickup?.change?.pickedUp?.customization).toEqual(customized);
     const rejected = rival.log.filter((m) => m.t === 'weaponAction').at(-1);
     const replaced = rival.log.filter((m) => m.t === 'weaponDrops').at(-1)?.drops[0];
     ok(

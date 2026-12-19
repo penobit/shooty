@@ -3,6 +3,7 @@ import Dexie from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MAP } from '../maps/definitions.ts';
 import { DEFAULT_LOADOUT } from '../weapons/loadout.ts';
+import { DEFAULT_CUSTOMIZATION } from '../weapons/customization.ts';
 import {
   DB_NAME,
   flushStore,
@@ -56,6 +57,13 @@ describe('store with IndexedDB', () => {
   beforeEach(() => {
     vi.stubGlobal('indexedDB', new IDBFactory());
     vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+  });
+  it('persists weapon customization across reloads', async () => {
+    await initStore();
+    const customization = { ...DEFAULT_CUSTOMIZATION, camo: 'rick', magazine: 'extended' } as const;
+    setLoadout({ ...DEFAULT_LOADOUT, customization: { primary: customization } });
+    await reload();
+    expect(getLoadout().customization?.primary).toEqual(customization);
   });
   afterEach(async () => {
     await resetStoreForTests();

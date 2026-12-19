@@ -94,6 +94,7 @@ export function buildPistol(viewmodel = true): THREE.Group {
 
   const magOpts = { w: 0.062, h: 0.19, d: 0.082, r: 0.018, mat: M.mag, baseMat: M.polymer };
   const mag = buildMag(magOpts);
+  mag.name = 'attachment-base-magazine';
   // Seat the base plate flush with the bottom of the grip, rather than below it.
   mag.position.set(0, -0.12, -0.02);
   mag.rotation.x = gripRot;

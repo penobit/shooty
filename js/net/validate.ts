@@ -19,6 +19,7 @@ import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
 import { isValidLoadout, normalizeLoadout, type Loadout } from '../weapons/loadout.ts';
 import { isSkinKey } from '../skins/definitions.ts';
 import { WEAPON_MAG_SIZE, type FirearmKey, type WeaponKey } from '../weapons/types.ts';
+import { isWeaponCustomization } from '../weapons/customization.ts';
 import { getWeaponSlot, type DroppedWeapon } from '../weapons/inventory.ts';
 
 const COORD_LIMIT = 10000;
@@ -65,7 +66,7 @@ function isFirearmKey(v: unknown): v is FirearmKey {
 /** A copy of `v` when it is a valid loadout (extra fields dropped), else null. */
 export function parseLoadout(v: unknown): Loadout | null {
   if (!isValidLoadout(v)) return null;
-  return { kit: v.kit, primary: v.primary, secondary: v.secondary };
+  return normalizeLoadout(v);
 }
 
 /** Like parseLoadout, but repairs an invalid loadout (unknown kit -> DEFAULT_LOADOUT). */
@@ -82,10 +83,21 @@ function parseWeaponPose(v: unknown): WeaponPose | null {
     : null;
 }
 
-function parseWeaponAmmo(v: unknown): Pick<DroppedWeapon, 'weapon' | 'ammo'> | null {
+function parseWeaponAmmo(
+  v: unknown,
+): Pick<DroppedWeapon, 'weapon' | 'ammo' | 'customization'> | null {
   if (!isRecord(v) || !isFirearmKey(v.weapon) || !nonnegativeInt(v.ammo)) return null;
-  if (v.ammo > WEAPON_MAG_SIZE[v.weapon]) return null;
-  return { weapon: v.weapon, ammo: v.ammo };
+  if (v.customization !== undefined && !isWeaponCustomization(v.customization)) return null;
+  const capacity =
+    v.customization?.magazine === 'extended'
+      ? Math.ceil(WEAPON_MAG_SIZE[v.weapon] * 1.5)
+      : WEAPON_MAG_SIZE[v.weapon];
+  if (v.ammo > capacity) return null;
+  return {
+    weapon: v.weapon,
+    ammo: v.ammo,
+    ...(v.customization ? { customization: { ...v.customization } } : {}),
+  };
 }
 
 function parseWeaponChange(v: unknown): WeaponChange | null {
@@ -166,6 +178,7 @@ export function parsePose(v: unknown): PoseState | null {
     prone: v.prone === true,
     sliding: v.sliding === true,
     weapon,
+    ...(isWeaponCustomization(v.customization) ? { customization: { ...v.customization } } : {}),
     ...(traversal ? { traversal } : {}),
     ...(v.downed === true ? { downed: true } : {}),
     ...(isHoldActionKind(v.action) ? { action: v.action } : {}),

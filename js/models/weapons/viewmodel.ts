@@ -5,6 +5,8 @@ import { buildKnifeViewmodel } from './knife.ts';
 import type { WeaponKey } from '../../weapons/definitions.ts';
 import { WEAPONS } from '../../weapons/definitions.ts';
 import { getWeaponHandSide, toggleWeaponHandSide } from './weapon-hand.ts';
+import { game } from '../../state.ts';
+import { decorateWeapon } from './customization.ts';
 
 export const gunGroup = new THREE.Group();
 // Mirror the entire pose in camera space, including its position and both arms.
@@ -59,7 +61,7 @@ export function finishWeaponHandSwitch(): void {
 
 const knifeViewmodel = buildKnifeViewmodel();
 
-const models = new Map<WeaponKey, THREE.Group>([['knife', knifeViewmodel.model]]);
+const models = new Map<string, THREE.Group>([['knife', knifeViewmodel.model]]);
 
 export function poseKnifeHands(lowered: number, swing: number): void {
   knifeViewmodel.poseHands(gunGroup, lowered, swing);
@@ -75,10 +77,13 @@ export function getWeaponRestPosition(key: WeaponKey): THREE.Vector3 {
 // userData on the group: flash, muzzle, adsOffset, scope (AR only), scopeEyepiece.
 export function setActiveWeaponModel(key: WeaponKey): void {
   while (gunGroup.children.length) gunGroup.remove(gunGroup.children[0]!);
-  let model = models.get(key);
+  const build = key === 'knife' ? undefined : game.weaponCustomizations?.[key];
+  const cacheKey = build ? `${key}:${JSON.stringify(build)}` : key;
+  let model = models.get(cacheKey);
   if (!model) {
     model = key === 'knife' ? knifeViewmodel.model : buildFirearmModel(key, true);
-    models.set(key, model);
+    if (key !== 'knife') decorateWeapon(model, build, key, true);
+    models.set(cacheKey, model);
   }
   gunGroup.add(model);
   const dual = getDualPistols(model);

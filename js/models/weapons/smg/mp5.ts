@@ -44,12 +44,14 @@ export function buildMP5(viewmodel = true): THREE.Group {
     g.add(at(box(0.004, 0.012, 0.18, M.dark), side * 0.047, -0.03, -0.585));
   }
   const barrel = cyl(0.014, 0.1, M.blackSteel, 20);
+  barrel.name = 'attachment-base-barrel';
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.005, -0.78);
   g.add(barrel);
   g.add(at(rbox(0.03, 0.045, 0.04, M.blackSteel, 0.006), 0, 0.058, -0.68)); // front sight drum
   g.add(at(rbox(0.006, 0.03, 0.012, M.blackSteel, 0.002, 2), 0, 0.09, -0.68));
   const hider = flashHider(0.02, 0.05, M.blackSteel, M.dark, 6);
+  hider.name = 'attachment-base-muzzle';
   hider.position.set(0, 0.005, -0.84);
   g.add(hider);
 
@@ -64,6 +66,7 @@ export function buildMP5(viewmodel = true): THREE.Group {
 
   const magOptions = { w: 0.07, h: 0.2, d: 0.09, r: 0.018, mat: M.mag, baseMat: M.polymer };
   const mag = buildMag(magOptions);
+  mag.name = 'attachment-base-magazine';
   mag.position.set(0, -0.2, -0.3);
   mag.rotation.x = 0.12;
   g.add(mag);
@@ -74,7 +77,9 @@ export function buildMP5(viewmodel = true): THREE.Group {
   g.add(newMag);
 
   // SP5 pistol variant: no stock, just a rear buffer cap.
-  g.add(at(rbox(0.07, 0.085, 0.04, M.blackSteel, 0.012), 0, -0.01, -0.06));
+  const rearCap = at(rbox(0.07, 0.085, 0.04, M.blackSteel, 0.012), 0, -0.01, -0.06);
+  rearCap.name = 'mp5RearCap';
+  g.add(rearCap);
 
   if (!viewmodel) return g;
 

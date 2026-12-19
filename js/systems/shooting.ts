@@ -1,3 +1,4 @@
+import { getWeaponDefinition } from '../weapons/equipped.ts';
 import * as THREE from 'three';
 import { camera } from '../core/scene.ts';
 import { castImpactRay, getImpactTargets } from '../core/raycaster.ts';
@@ -9,7 +10,7 @@ import { spawnImpact } from '../entities/impacts.ts';
 import { damageGlass } from '../entities/glass.ts';
 import { game, getEquippedWeapon } from '../state.ts';
 import type { HitZone } from '../weapons/definitions.ts';
-import { WEAPONS, zoneDamage } from '../weapons/definitions.ts';
+import { zoneDamage } from '../weapons/definitions.ts';
 import { sounds } from '../audio/sounds.ts';
 import { updateHUD, showHitMarker, showArmorBreak } from '../ui/hud.ts';
 import { gunGroup } from '../models/weapons/viewmodel.ts';
@@ -97,7 +98,7 @@ function fireGun(pistol?: DualPistol): boolean {
     return false;
   }
 
-  const weapon = WEAPONS[game.currentWeaponKey];
+  const weapon = getWeaponDefinition(game.currentWeaponKey);
   game.weapon.shootCooldown = weapon.fireRate;
   game.weapon.ammo--;
   if (game.weapon.ammo <= 0) {
@@ -141,7 +142,7 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
     isHoldActionActive()
   )
     return;
-  const weapon = WEAPONS[key];
+  const weapon = getWeaponDefinition(key);
   const model = gunGroup.userData.activeModel as THREE.Object3D | undefined;
   const dual = key === 'elites' && model ? getDualPistols(model) : undefined;
   const firingHand = dual ? getDualPistolHand(game.weapon.ammo) : undefined;

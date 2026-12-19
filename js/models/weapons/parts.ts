@@ -173,6 +173,7 @@ export function buildRoundSight({ y, rearZ, blackSteel, reticle }: RoundSightOpt
         toneMapped: false,
       }),
     );
+    mesh.name = 'optic-reticle';
     mesh.position.set(0, y, rearZ - 0.02);
     mesh.renderOrder = 5;
     g.add(mesh);

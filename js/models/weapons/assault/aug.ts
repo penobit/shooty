@@ -44,6 +44,7 @@ export function buildAug(viewmodel = true): THREE.Group {
   });
   const magOpts = { w: 0.06, h: 0.2, d: 0.1, r: 0.02, mat: magMat, baseMat: M.polymer };
   const mag = buildMag(magOpts);
+  mag.name = 'attachment-base-magazine';
   mag.position.set(0, -0.15, 0.24);
   g.add(mag);
   const newMag = buildMag(magOpts);
@@ -54,19 +55,23 @@ export function buildAug(viewmodel = true): THREE.Group {
   // ---- handguard, vertical foregrip, barrel ----
   g.add(at(rbox(0.082, 0.085, 0.3, M.blackSteel, 0.016), 0, 0.02, -0.57));
   const foregrip = at(rbox(0.05, 0.17, 0.06, olive, 0.02), 0, -0.1, -0.45);
+  foregrip.name = 'attachment-base-grip';
   foregrip.rotation.x = 0.12;
   g.add(foregrip);
   const barrel = cyl(0.016, 0.45, M.blackSteel, 24);
+  barrel.name = 'attachment-base-barrel';
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.028, -0.8);
   g.add(barrel);
   g.add(at(rbox(0.03, 0.05, 0.05, M.blackSteel, 0.008, 2), 0, 0.06, -0.74)); // gas block
   const hider = flashHider(0.021, 0.09, M.blackSteel, M.dark, 6);
+  hider.name = 'attachment-base-muzzle';
   hider.position.set(0, 0.028, MUZZLE_Z + 0.045);
   g.add(hider);
 
   // ---- carry-handle rail and long scope ----
   g.add(at(rbox(0.06, 0.022, 0.3, M.blackSteel, 0.008), 0, 0.1, -0.1));
+  const scopeStart = g.children.length;
   const tubeMat = M.blackSteel.clone();
   tubeMat.side = THREE.DoubleSide;
   const tubeZ = SCOPE_REAR_Z - 0.05 - SCOPE_LENGTH / 2;
@@ -93,6 +98,10 @@ export function buildAug(viewmodel = true): THREE.Group {
       reticle: viewmodel,
     }),
   );
+  const scopeParts = new THREE.Group();
+  scopeParts.name = 'attachment-base-scope';
+  scopeParts.add(...g.children.slice(scopeStart));
+  g.add(scopeParts);
 
   if (!viewmodel) return g;
 

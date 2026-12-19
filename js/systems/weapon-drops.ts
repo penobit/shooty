@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { camera, scene } from '../core/scene.ts';
 import { player } from '../entities/player.ts';
 import { getWorldFirearmModel } from '../models/weapons/firearms.ts';
+import { decorateWeapon } from '../models/weapons/customization.ts';
 import { game, getEquippedWeapon } from '../state.ts';
 import { WEAPONS } from '../weapons/definitions.ts';
 import type { FirearmKey } from '../weapons/types.ts';
+import type { WeaponCustomization } from '../weapons/customization.ts';
 import {
   getWeaponSlot,
   WEAPON_INTERACT_RANGE,
@@ -97,7 +99,10 @@ function getDropTemplate(weapon: FirearmKey): { mesh: THREE.Group; halfLength: n
 
 function putDrop(data: DroppedWeapon, animateArrival = false): void {
   const existing = drops.get(data.id);
-  if (existing?.data.weapon === data.weapon) {
+  if (
+    existing?.data.weapon === data.weapon &&
+    JSON.stringify(existing.data.customization) === JSON.stringify(data.customization)
+  ) {
     existing.data = data;
     if (existing.body || existing.anim) return;
     existing.mesh.position.set(data.x, data.y, data.z);
@@ -107,6 +112,8 @@ function putDrop(data: DroppedWeapon, animateArrival = false): void {
   if (existing) removeDrop(data.id);
   const template = getDropTemplate(data.weapon);
   const mesh = template.mesh.clone();
+  const model = mesh.children[0];
+  if (model instanceof THREE.Group) decorateWeapon(model, data.customization, data.weapon);
   mesh.position.set(data.x, data.y, data.z);
   mesh.rotation.y = data.yaw;
   scene.add(mesh);
@@ -234,9 +241,10 @@ function addSoloDrop(
   ammo: number,
   { x, y, z, yaw }: DropPosition,
   velocity?: THREE.Vector3,
+  customization?: WeaponCustomization,
 ): number {
   const id = nextSoloId++;
-  putDrop({ id, weapon, ammo, x, y, z, yaw });
+  putDrop({ id, weapon, ammo, x, y, z, yaw, ...(customization ? { customization } : {}) });
   const entry = drops.get(id);
   if (entry && velocity) {
     entry.body = {
@@ -267,6 +275,7 @@ export function dropSoloDeathWeapon(
   z: number,
   yaw: number,
   impulse?: DropImpulse,
+  customization?: WeaponCustomization,
 ): void {
   const bound = getMapHalf() - 0.3;
   const spawnX = THREE.MathUtils.clamp(x, -bound, bound);
@@ -274,7 +283,7 @@ export function dropSoloDeathWeapon(
   const velocity = impulse
     ? new THREE.Vector3(impulse.x, impulse.y, impulse.z)
     : new THREE.Vector3((Math.random() - 0.5) * 2, 1 + Math.random(), (Math.random() - 0.5) * 2);
-  addSoloDrop(weapon, ammo, { x: spawnX, y: y + 1.1, z: spawnZ, yaw }, velocity);
+  addSoloDrop(weapon, ammo, { x: spawnX, y: y + 1.1, z: spawnZ, yaw }, velocity, customization);
 }
 
 function pickUpSoloDrop(drop: DroppedWeapon): void {
@@ -286,7 +295,7 @@ function pickUpSoloDrop(drop: DroppedWeapon): void {
   removeDrop(drop.id);
   if (old) {
     const ammo = old === active ? game.weapon.ammo : game.magAmmo[old];
-    addSoloDrop(old, ammo, drop);
+    addSoloDrop(old, ammo, drop, undefined, game.weaponCustomizations?.[old]);
   }
   applyWeaponInventory(slots, drop.weapon, drop);
 }
@@ -319,7 +328,7 @@ export function handleSoloWeaponDrop(): void {
     lookDir.y * 4 + 1.5,
     lookDir.z * 4 + player.velZ,
   );
-  addSoloDrop(active, game.weapon.ammo, position, velocity);
+  addSoloDrop(active, game.weapon.ammo, position, velocity, game.weaponCustomizations?.[active]);
   const slots: WeaponSlots = [...game.weaponSlots];
   const slot = getWeaponSlot(active);
   slots[slot] = null;

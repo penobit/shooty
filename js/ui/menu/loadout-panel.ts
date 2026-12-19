@@ -9,6 +9,13 @@ import {
 import { getLoadout, onStoreChange, setLoadout } from '../../storage/store.ts';
 import { buildWeaponIcon } from '../weapon-icon.ts';
 import { LoadoutWeaponPreviewElement } from './loadout-preview.ts';
+import { SKINS, isSkinKey } from '../../skins/definitions.ts';
+import {
+  CUSTOMIZATION_OPTIONS,
+  DEFAULT_CUSTOMIZATION,
+  type CustomizationSlot,
+  type WeaponCustomization,
+} from '../../weapons/customization.ts';
 import {
   STAT_DEFINITIONS,
   loadoutWithKit,
@@ -90,6 +97,7 @@ function bindMatchNavigation(dialog: HTMLDialogElement): void {
   dialog.addEventListener(
     'keydown',
     (event) => {
+      if ((event.target as HTMLElement).closest('.gunsmith')) return;
       if (event.key === ' ' || event.key === 'Enter') {
         event.stopPropagation();
         return;
@@ -147,6 +155,33 @@ interface Inspect {
   key: FirearmKey;
 }
 
+function choiceName(choice: string): string {
+  if (isSkinKey(choice)) return SKINS[choice].name.toUpperCase();
+  return choice === 'default' ? 'STANDARD' : choice.toUpperCase();
+}
+
+function optionDescription(slot: CustomizationSlot, choice: string): string {
+  if (slot === 'camo')
+    return choice === 'default'
+      ? 'ORIGINAL FINISH'
+      : isSkinKey(choice)
+        ? 'OPERATOR SOLID COLOR'
+        : 'TACTICAL FINISH';
+  const descriptions: Record<string, string> = {
+    'barrel:long': '+ DAMAGE  /  − AIM SPEED',
+    'barrel:short': '+ AIM SPEED  /  − DAMAGE',
+    'scope:reflex': 'CLEAR SIGHT  /  − AIM SPEED',
+    'scope:magnified': '+ ZOOM  /  − AIM SPEED',
+    'stock:heavy': '+ CONTROL  /  − MOBILITY',
+    'stock:light': '+ MOBILITY  /  − CONTROL',
+    'grip:vertical': '+ RECOIL CONTROL  /  − HIP ACCURACY',
+    'grip:angled': '+ HIP ACCURACY  /  − RECOIL CONTROL',
+    'magazine:extended': '+ CAPACITY  /  − RELOAD SPEED',
+    'magazine:fast': '+ RELOAD SPEED',
+  };
+  return descriptions[`${slot}:${choice}`] ?? 'NO MODIFIERS';
+}
+
 /**
  * Class + loadout editor: CLASS cards (left), PRIMARY / SECONDARY weapon tiles (middle) and the
  * selected weapon's turntable preview with stat bars (right). Every pick saves via setLoadout.
@@ -166,6 +201,14 @@ export class LoadoutPanelElement extends HTMLElement {
   private readonly detailCategory = el('div', 'loadoutDetailCategory');
   private readonly preview = new LoadoutWeaponPreviewElement();
   private readonly stats = el('div', 'loadoutStats');
+  private readonly gunsmith = el('section', 'gunsmith');
+  private readonly gunsmithPreview = new LoadoutWeaponPreviewElement();
+  private readonly gunsmithName = el('h2', 'gunsmithName');
+  private readonly gunsmithParts = el('div', 'gunsmithParts');
+  private readonly gunsmithPicker = el('div', 'gunsmithPicker');
+  private readonly gunsmithStats = el('div', 'gunsmithStats');
+  private editing = false;
+  private activePart: CustomizationSlot = 'barrel';
   private readonly statRows = new Map<
     StatKey,
     {
@@ -209,7 +252,12 @@ export class LoadoutPanelElement extends HTMLElement {
     if (!allowed.includes(key)) return;
     this.activeSlot = slot;
     this.inspect = null;
-    this.commit({ ...this.loadout, [slot]: key });
+    const customization = { ...this.loadout.customization };
+    if (this.loadout[slot] !== key) delete customization[slot];
+    const next = { ...this.loadout, [slot]: key };
+    if (Object.keys(customization).length) next.customization = customization;
+    else delete next.customization;
+    this.commit(next);
   }
 
   private commit(next: Loadout): void {
@@ -278,9 +326,18 @@ export class LoadoutPanelElement extends HTMLElement {
     }
     const info = el('div', 'loadoutDetailInfo');
     info.append(this.detailSlot, this.detailName, this.detailCategory);
-    detail.append(info, this.preview, this.stats);
+    const customize = el('button', 'loadoutCustomize', 'CUSTOMIZE WEAPON  →');
+    customize.type = 'button';
+    customize.addEventListener('click', () => {
+      this.inspect = null;
+      this.editing = true;
+      this.classList.add('is-customizing');
+      this.renderDetail();
+    });
+    detail.append(info, this.preview, this.stats, customize);
 
-    this.append(classes, slots, detail);
+    this.buildGunsmith();
+    this.append(classes, slots, detail, this.gunsmith);
   }
 
   private fillTiles(grid: HTMLElement, slot: LoadoutSlot, keys: FirearmKey[]): void {
@@ -348,10 +405,13 @@ export class LoadoutPanelElement extends HTMLElement {
     this.detailName.textContent = entry.name;
     this.detailCategory.textContent = entry.category;
     this.preview.weapon = shown;
+    this.preview.customization = comparing ? undefined : this.loadout.customization?.[slot];
+    if (this.editing) this.renderGunsmith();
     this.classList.toggle('comparing', comparing);
 
-    const now = weaponStats(shown);
-    const base = weaponStats(equipped);
+    const build = this.loadout.customization?.[slot];
+    const now = weaponStats(shown, comparing ? undefined : build);
+    const base = weaponStats(equipped, build);
     for (const { key } of STAT_DEFINITIONS) {
       const row = this.statRows.get(key);
       if (!row) continue;
@@ -366,8 +426,148 @@ export class LoadoutPanelElement extends HTMLElement {
       const trend = !comparing || change === 0 ? 'same' : change > 0 ? 'up' : 'down';
       row.row.dataset.trend = trend;
       row.diff.textContent = trend === 'same' ? '' : `${change > 0 ? '+' : ''}${change}`;
-      row.value.textContent = statValueLabel(shown, key);
+      row.value.textContent = statValueLabel(shown, key, comparing ? undefined : build);
     }
+  }
+
+  private buildGunsmith(): void {
+    this.gunsmithPreview.gunsmith = true;
+    this.gunsmith.setAttribute('aria-label', 'Weapon customization');
+    const header = el('header', 'gunsmithHeader');
+    const back = el('button', 'gunsmithBack', '←  LOADOUT');
+    back.type = 'button';
+    back.addEventListener('click', () => {
+      this.editing = false;
+      this.classList.remove('is-customizing');
+    });
+    const title = el('div', '');
+    title.append(
+      el('div', 'gunsmithEyebrow', 'WEAPON CUSTOMIZATION / GUNSMITH'),
+      this.gunsmithName,
+    );
+    header.append(back, title, el('div', 'gunsmithHint', 'SELECT A PART TO CUSTOMIZE'));
+    const stage = el('div', 'gunsmithStage');
+    this.gunsmithParts.setAttribute('role', 'group');
+    this.gunsmithParts.setAttribute('aria-label', 'Weapon parts');
+    stage.append(this.gunsmithPreview, this.gunsmithParts, this.gunsmithStats);
+    this.gunsmithPicker.setAttribute('aria-label', 'Part options');
+    this.gunsmith.append(header, stage, this.gunsmithPicker);
+  }
+
+  private renderGunsmith(): void {
+    const slot = this.activeSlot;
+    const weapon = this.loadout[slot];
+    const build = this.loadout.customization?.[slot] ?? DEFAULT_CUSTOMIZATION;
+    this.gunsmithName.textContent = FIREARM_CATALOG[weapon].name;
+    this.gunsmithPreview.weapon = weapon;
+    this.gunsmithPreview.customization = this.loadout.customization?.[slot];
+    this.gunsmithParts.replaceChildren();
+    for (const key of Object.keys(CUSTOMIZATION_OPTIONS) as CustomizationSlot[]) {
+      const button = el('button', `gunsmithPart gunsmithPart-${key}`);
+      button.type = 'button';
+      button.dataset.part = key;
+      button.setAttribute('aria-pressed', String(this.activePart === key));
+      button.classList.toggle('selected', this.activePart === key);
+      button.append(
+        el('span', 'gunsmithPartLabel', key === 'magazine' ? 'MAGAZINE' : key.toUpperCase()),
+        el('strong', '', choiceName(build[key])),
+      );
+      button.addEventListener('click', () => {
+        this.activePart = key;
+        this.renderGunsmith();
+        this.gunsmithParts.querySelector<HTMLButtonElement>(`[data-part="${key}"]`)?.focus();
+      });
+      this.gunsmithParts.append(button);
+    }
+    this.gunsmithStats.replaceChildren(el('div', 'gunsmithStatsTitle', 'WEAPON STATS'));
+    const stats = weaponStats(weapon, this.loadout.customization?.[slot]);
+    for (const { key, label } of STAT_DEFINITIONS) {
+      const row = el('div', 'gunsmithStat');
+      const bar = el('span', 'gunsmithStatBar');
+      const fill = el('span', 'gunsmithStatFill');
+      fill.style.width = `${stats[key] * 100}%`;
+      bar.append(fill);
+      row.append(
+        el('span', '', label),
+        bar,
+        el('b', '', statValueLabel(weapon, key, this.loadout.customization?.[slot])),
+      );
+      this.gunsmithStats.append(row);
+    }
+    const head = el('div', 'gunsmithPickerHead');
+    head.append(
+      el('div', 'gunsmithPickerTitle', `${this.activePart.toUpperCase()} / SELECT OPTION`),
+      el(
+        'div',
+        'gunsmithPickerHint',
+        this.activePart === 'camo'
+          ? 'COSMETIC ONLY · NO STAT CHANGES'
+          : 'CHOOSE A SETUP TO SEE ITS TRADE-OFFS',
+      ),
+    );
+    const list = el('div', 'gunsmithOptions');
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', `${this.activePart} options`);
+    list.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>('button'));
+      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      if (index < 0) return;
+      event.preventDefault();
+      buttons[
+        (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+      ]?.focus();
+    });
+    list.addEventListener(
+      'wheel',
+      (event) => {
+        if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+        const next = Math.max(
+          0,
+          Math.min(list.scrollWidth - list.clientWidth, list.scrollLeft + event.deltaY),
+        );
+        if (next !== list.scrollLeft) {
+          event.preventDefault();
+          list.scrollLeft = next;
+        }
+      },
+      { passive: false },
+    );
+    for (const choice of CUSTOMIZATION_OPTIONS[this.activePart]) {
+      const option = el('button', 'gunsmithOption');
+      option.type = 'button';
+      option.dataset.choice = choice;
+      const selected = build[this.activePart] === choice;
+      option.classList.toggle('selected', selected);
+      option.setAttribute('aria-pressed', String(selected));
+      if (this.activePart === 'camo') {
+        const swatch = el('span', 'gunsmithSwatch');
+        const colors: Record<string, string> = {
+          default: '#323a3e',
+          desert: '#b69b67',
+          woodland: '#58683f',
+          urban: '#737e83',
+        };
+        swatch.style.backgroundColor = isSkinKey(choice)
+          ? `#${SKINS[choice].color.toString(16).padStart(6, '0')}`
+          : (colors[choice] ?? '#323a3e');
+        option.append(swatch);
+      } else option.append(el('span', 'gunsmithOptionIndex', choice === 'default' ? '—' : '+'));
+      option.append(
+        el('strong', '', choiceName(choice)),
+        el('span', 'gunsmithOptionDescription', optionDescription(this.activePart, choice)),
+      );
+      option.addEventListener('click', () => {
+        const next = { ...build, [this.activePart]: choice } as WeaponCustomization;
+        this.commit({
+          ...this.loadout,
+          customization: { ...this.loadout.customization, [slot]: next },
+        });
+        this.gunsmithPicker.querySelector<HTMLButtonElement>(`[data-choice="${choice}"]`)?.focus();
+      });
+      list.append(option);
+    }
+    this.gunsmithPicker.replaceChildren(head, list);
   }
 }
 

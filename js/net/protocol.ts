@@ -7,6 +7,7 @@ import type { MapKey } from '../maps/definitions.ts';
 import type { DroppedWeapon, FirearmLoadout, WeaponSlots } from '../weapons/inventory.ts';
 import type { Loadout } from '../weapons/loadout.ts';
 import type { FiringHand, WeaponKey } from '../weapons/types.ts';
+import type { WeaponCustomization } from '../weapons/customization.ts';
 import type { TraversalKind } from '../systems/traversal.ts';
 import type { SkinKey } from '../skins/definitions.ts';
 
@@ -152,6 +153,7 @@ export interface PoseState {
   /** Active vault/climb/window move and its progress 0..1. */
   traversal?: { kind: TraversalKind; t: number };
   weapon: string; // WeaponKey
+  customization?: WeaponCustomization;
   /** Knocked down (bomb mode). Host-authoritative; the client echoes it for animation. */
   downed?: boolean;
   /** Hold action being performed (revive animation / planting / defusing). */
@@ -169,7 +171,7 @@ export type WeaponAction = { targetId: number | null; automatic: boolean };
 export interface WeaponChange {
   slots: WeaponSlots;
   equipped: WeaponKey | null;
-  pickedUp: Pick<DroppedWeapon, 'weapon' | 'ammo'> | null;
+  pickedUp: Pick<DroppedWeapon, 'weapon' | 'ammo' | 'customization'> | null;
 }
 
 export type PingTarget =

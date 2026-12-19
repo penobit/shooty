@@ -1,5 +1,6 @@
 import { FIREARM_CATALOG, type FirearmKey } from './catalog.ts';
 import type { FiringHand } from './types.ts';
+import type { WeaponCustomization } from './customization.ts';
 
 export type WeaponSlot = 0 | 1;
 export type WeaponSlots = [FirearmKey | null, FirearmKey | null];
@@ -9,6 +10,7 @@ export interface DroppedWeapon {
   id: number;
   weapon: FirearmKey;
   ammo: number;
+  customization?: WeaponCustomization;
   x: number;
   y: number;
   z: number;

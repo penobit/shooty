@@ -1,7 +1,7 @@
+import { getWeaponDefinition } from '../weapons/equipped.ts';
 import { player } from '../entities/player.ts';
 import { sounds } from '../audio/sounds.ts';
 import { createMagAmmo, createWeaponState, game, getEquippedWeapon } from '../state.ts';
-import { WEAPONS } from '../weapons/definitions.ts';
 import type { WeaponKey } from '../weapons/definitions.ts';
 import { loadoutWeapons } from '../weapons/loadout.ts';
 import {
@@ -61,9 +61,16 @@ export function resetWeaponLoadout(loadout: FirearmLoadout = loadoutWeapons(game
   cancelWeaponInspect();
   finishWeaponHandSwitch();
   game.weaponSlots = [...loadout];
+  game.weaponCustomizations = {};
+  if (game.loadout.secondary === loadout[0] && game.loadout.customization?.secondary)
+    game.weaponCustomizations[loadout[0]] = { ...game.loadout.customization.secondary };
+  if (game.loadout.primary === loadout[1] && game.loadout.customization?.primary)
+    game.weaponCustomizations[loadout[1]] = { ...game.loadout.customization.primary };
   game.currentWeaponKey = loadout[1];
   game.magAmmo = createMagAmmo();
+  for (const key of loadout) game.magAmmo[key] = getWeaponDefinition(key).magSize;
   Object.assign(game.weapon, createWeaponState(game.currentWeaponKey));
+  game.weapon.ammo = game.magAmmo[game.currentWeaponKey];
   setActiveWeaponModel(game.currentWeaponKey);
   gunGroup.visible = true;
 }
@@ -71,12 +78,17 @@ export function resetWeaponLoadout(loadout: FirearmLoadout = loadoutWeapons(game
 export function applyWeaponInventory(
   slots: WeaponSlots,
   equipped: WeaponKey | null,
-  pickup?: Pick<DroppedWeapon, 'weapon' | 'ammo'>,
+  pickup?: Pick<DroppedWeapon, 'weapon' | 'ammo' | 'customization'>,
 ): void {
   const previous = getEquippedWeapon();
   if (previous) game.magAmmo[previous] = game.weapon.ammo;
   game.weaponSlots = [...slots];
-  if (pickup) game.magAmmo[pickup.weapon] = pickup.ammo;
+  if (pickup) {
+    game.magAmmo[pickup.weapon] = pickup.ammo;
+    if (pickup.customization)
+      game.weaponCustomizations[pickup.weapon] = { ...pickup.customization };
+    else delete game.weaponCustomizations[pickup.weapon];
+  }
   if (equipped === previous && (!pickup || pickup.weapon !== equipped)) return;
 
   cancelArmorUse();
@@ -121,7 +133,7 @@ export function startReload(cycleBolt = true): void {
   }
   game.weapon.reloading = true;
   game.weapon.reloadOnRelease = false;
-  game.weapon.reloadTimer = WEAPONS[game.currentWeaponKey].reloadTime;
+  game.weapon.reloadTimer = getWeaponDefinition(game.currentWeaponKey).reloadTime;
   game.weapon.boltSoundPlayed = false;
   sounds.reloadStart();
 }

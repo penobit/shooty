@@ -31,6 +31,7 @@ export function buildSniperScope(
   SCOPE_Y: number,
   SCOPE_Z: number,
 ): SniperScope {
+  const scopeStart = g.children.length;
   const EYE_LENS_Z = SCOPE_Z + SCOPE_HALF + 0.055;
   const OBJ_LENS_Z = SCOPE_Z - SCOPE_HALF - 0.055;
   const glass = new THREE.MeshPhysicalMaterial({
@@ -89,6 +90,10 @@ export function buildSniperScope(
   const eyepiece = new THREE.Object3D();
   eyepiece.position.set(0, SCOPE_Y, EYE_LENS_Z);
   g.add(eyepiece);
+  const scopeParts = new THREE.Group();
+  scopeParts.name = 'attachment-base-scope';
+  scopeParts.add(...g.children.slice(scopeStart));
+  g.add(scopeParts);
   return { eyepiece, flare };
 }
 
@@ -148,6 +153,7 @@ export function buildSniper(viewmodel = true): THREE.Group {
   g.add(at(rbox(0.06, 0.03, 0.1, oliveDark, 0.01), 0, -0.07, -0.34));
   const magOpts = { w: 0.05, h: 0.14, d: 0.085, r: 0.012, mat: M.mag, baseMat: M.polymer };
   const mag = buildMag(magOpts);
+  mag.name = 'attachment-base-magazine';
   mag.position.set(0, -0.15, -0.34);
   g.add(mag);
   const newMag = buildMag(magOpts);
@@ -157,10 +163,12 @@ export function buildSniper(viewmodel = true): THREE.Group {
 
   // ---- barrel + muzzle brake ----
   const barrel = cyl(0.014, 1.0, M.blackSteel, 20);
+  barrel.name = 'attachment-base-barrel';
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.015, -1.15);
   g.add(barrel);
   const brake = flashHider(0.02, 0.1, M.blackSteel, M.dark, 6);
+  brake.name = 'attachment-base-muzzle';
   brake.position.set(0, 0.015, -1.6);
   g.add(brake);
 

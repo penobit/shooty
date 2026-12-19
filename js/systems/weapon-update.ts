@@ -1,6 +1,6 @@
+import { getWeaponDefinition } from '../weapons/equipped.ts';
 import * as THREE from 'three';
 import { game, getEquippedWeapon } from '../state.ts';
-import { WEAPONS } from '../weapons/definitions.ts';
 import type { WeaponKey } from '../weapons/definitions.ts';
 import { sounds } from '../audio/sounds.ts';
 import { updateHUD } from '../ui/hud.ts';
@@ -103,14 +103,15 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
   // ---- reload ----
   if (game.weapon.reloading && !pendingWeaponAction) {
     game.weapon.reloadTimer -= dt;
-    const reloadProgress = 1 - game.weapon.reloadTimer / WEAPONS[game.currentWeaponKey].reloadTime;
+    const reloadProgress =
+      1 - game.weapon.reloadTimer / getWeaponDefinition(game.currentWeaponKey).reloadTime;
     if (game.weapon.reloadBolt && !game.weapon.boltSoundPlayed && reloadProgress >= 0.7) {
       game.weapon.boltSoundPlayed = true;
-      WEAPONS[game.currentWeaponKey].boltSound();
+      getWeaponDefinition(game.currentWeaponKey).boltSound();
     }
     if (game.weapon.reloadTimer <= 0) {
       game.weapon.reloading = false;
-      game.weapon.ammo = WEAPONS[game.currentWeaponKey].magSize;
+      game.weapon.ammo = getWeaponDefinition(game.currentWeaponKey).magSize;
       game.magAmmo[game.currentWeaponKey] = game.weapon.ammo;
       sounds.reloadEnd();
       updateHUD();
@@ -136,7 +137,7 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
   // ---- animation poses ----
   const key = gunGroup.userData.key as WeaponKey;
   const holdingKnife = key === 'knife';
-  const boltHand = WEAPONS[key].boltAction ? 'right' : 'left';
+  const boltHand = getWeaponDefinition(key).boltAction ? 'right' : 'left';
   const model = gunGroup.userData.activeModel as THREE.Object3D | undefined;
   const dual = model && getDualPistols(model);
 
@@ -149,7 +150,7 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
     !game.weapon.boltSoundPlayed
   ) {
     game.weapon.boltSoundPlayed = true;
-    WEAPONS[game.currentWeaponKey].boltSound();
+    getWeaponDefinition(game.currentWeaponKey).boltSound();
   }
 
   const pose =
@@ -157,7 +158,7 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
       ? sampleBoltPose(1 - game.weapon.boltCycleTimer / 0.7, boltHand)
       : game.weapon.reloading
         ? sampleReloadPose(
-            1 - game.weapon.reloadTimer / WEAPONS[key].reloadTime,
+            1 - game.weapon.reloadTimer / getWeaponDefinition(key).reloadTime,
             boltHand,
             game.weapon.reloadBolt,
           )
@@ -188,22 +189,23 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
 
   // aimed pose: sights centred on screen
   const adsOff = model && (model.userData.adsOffset as THREE.Vector3 | undefined);
-  const adsDefault = WEAPONS[key].presentation.adsDefault;
+  const adsDefault = getWeaponDefinition(key).presentation.adsDefault;
   // adsOffset is a translation relative to the hip pose (models/weapons/*.js)
   let adsY = adsOff && adsOff.isVector3 ? baseGunY + adsOff.y : adsDefault.y;
+  if (typeof model?.userData.customOpticY === 'number') adsY = -model.userData.customOpticY;
   let adsZ = adsOff && adsOff.isVector3 ? baseGunZ + adsOff.z : adsDefault.z;
   // scoped weapons (AR): hold the gun so the scope's eyepiece sits `adsEyeDist` in front of the
   // eye (COD-style: the weapon stays visible and you look through the scope from a short distance)
   const eyepiece = model && (model.userData.scopeEyepiece as THREE.Object3D | null | undefined);
-  const eyeDist = WEAPONS[key].adsEyeDist;
+  const eyeDist = getWeaponDefinition(key).adsEyeDist;
   // sniper: phase 1 (adsT 0..0.65) raises the gun to the eye, phase 2 pushes the eyepiece right up
   // to the camera as the full-screen scope fades in (see ui/scope.ts)
-  const sniper = WEAPONS[key].scoped === true;
+  const sniper = getWeaponDefinition(key).scoped === true;
   const poseT = sniper ? smooth(0, 0.5, adsT) : adsT;
   if (eyepiece && eyeDist) {
     // end distance: the eyepiece lens (radius EYE_LENS_R) fills exactly the overlay window
     // (86vh diameter, see #scopeWindow) at the full scope FOV, so the hand-off is seamless
-    const fovRad = ((WEAPONS[key].scopeFov ?? 12) * Math.PI) / 180;
+    const fovRad = ((getWeaponDefinition(key).scopeFov ?? 12) * Math.PI) / 180;
     // (the rim of the eyepiece bell sits EYE_RIM_BACK behind the lens)
     const dEnd = EYE_LENS_R / (0.86 * Math.tan(fovRad / 2)) - EYE_RIM_BACK;
     const approach = smooth(0.4, 0.75, adsT);
@@ -258,12 +260,12 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
         : 0;
   crouchT += (crouchTarget - crouchT) * Math.min(1, dt * (player.sliding ? 18 : 10));
   const crouchPose = crouchT * crouchT * (3 - 2 * crouchT);
-  const sprintPose = WEAPONS[key].presentation.sprintPose;
+  const sprintPose = getWeaponDefinition(key).presentation.sprintPose;
 
   // hipness: 1 at hip, 0 when fully aimed. Sprint / reload / switch tilts and the
   // hip yaw fade out so the aimed gun is perfectly straight. Recoil kick is kept.
   const hip = 1 - poseT;
-  const { dip: reloadDip, rotation: reloadRot } = WEAPONS[key].presentation.reloadPose;
+  const { dip: reloadDip, rotation: reloadRot } = getWeaponDefinition(key).presentation.reloadPose;
   const dip = (pose.tilt * reloadDip + swing * 0.35 + sp * sprintPose.dip) * hip;
   const rot = (pose.tilt * reloadRot + swing * 0.4 + sp * sprintPose.rotX) * hip;
 

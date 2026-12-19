@@ -4,11 +4,13 @@
 import { KITS, isKitKey, type KitKey } from './kits.ts';
 import { FIREARM_CATALOG, FIREARM_KEYS, type FirearmKey } from './catalog.ts';
 import type { FirearmLoadout } from './inventory.ts';
+import { isWeaponCustomization, type WeaponCustomization } from './customization.ts';
 
 export interface Loadout {
   kit: KitKey; // class (ASSAULT / RECON / ENGINEER / MEDIC)
   primary: FirearmKey; // must be allowed for the kit (see kitPrimaries)
   secondary: FirearmKey; // a pistol
+  customization?: Partial<Record<'primary' | 'secondary', WeaponCustomization>>;
 }
 
 export const DEFAULT_LOADOUT: Readonly<Loadout> = Object.freeze({
@@ -70,7 +72,14 @@ export function isValidLoadout(value: unknown): value is Loadout {
     isFirearmKey(v.primary) &&
     isFirearmKey(v.secondary) &&
     isKitPrimary(v.kit, v.primary) &&
-    isSecondaryOption(v.secondary)
+    isSecondaryOption(v.secondary) &&
+    (v.customization === undefined ||
+      (typeof v.customization === 'object' &&
+        v.customization !== null &&
+        Object.entries(v.customization).every(
+          ([slot, build]) =>
+            (slot === 'primary' || slot === 'secondary') && isWeaponCustomization(build),
+        )))
   );
 }
 
@@ -90,7 +99,7 @@ export function normalizeLoadout(value: unknown): Loadout {
   const v = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
   const kit = isKitKey(v.kit) ? v.kit : DEFAULT_LOADOUT.kit;
   const fallback = defaultLoadoutForKit(kit);
-  return {
+  const result: Loadout = {
     kit,
     primary: isFirearmKey(v.primary) && isKitPrimary(kit, v.primary) ? v.primary : fallback.primary,
     secondary:
@@ -98,6 +107,16 @@ export function normalizeLoadout(value: unknown): Loadout {
         ? v.secondary
         : fallback.secondary,
   };
+  if (typeof v.customization === 'object' && v.customization !== null) {
+    const builds = v.customization as Record<string, unknown>;
+    const customization: NonNullable<Loadout['customization']> = {};
+    if (result.primary === v.primary && isWeaponCustomization(builds.primary))
+      customization.primary = { ...builds.primary };
+    if (result.secondary === v.secondary && isWeaponCustomization(builds.secondary))
+      customization.secondary = { ...builds.secondary };
+    if (Object.keys(customization).length) result.customization = customization;
+  }
+  return result;
 }
 
 /** Switches the kit, keeping the primary when the new kit allows it. */
@@ -106,7 +125,16 @@ export function withKit(loadout: Loadout, kit: KitKey): Loadout {
 }
 
 export function sameLoadout(a: Loadout, b: Loadout): boolean {
-  return a.kit === b.kit && a.primary === b.primary && a.secondary === b.secondary;
+  return (
+    a.kit === b.kit &&
+    a.primary === b.primary &&
+    a.secondary === b.secondary &&
+    (['primary', 'secondary'] as const).every(
+      (slot) =>
+        JSON.stringify(a.customization?.[slot] ?? null) ===
+        JSON.stringify(b.customization?.[slot] ?? null),
+    )
+  );
 }
 
 /** Inventory slots [sidearm, primary] for a loadout. */

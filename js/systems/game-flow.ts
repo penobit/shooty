@@ -35,7 +35,19 @@ export function endGame(killerPosition?: THREE.Vector3, killerName?: string): vo
   const weapon = getEquippedWeapon();
   if (weapon && weapon !== 'knife') {
     const { x, y, z } = player.pos;
-    dropSoloDeathWeapon(weapon, game.weapon.ammo, x, y - player.stanceHeight, z, player.yaw);
+    const build = game.weaponCustomizations?.[weapon];
+    if (build)
+      dropSoloDeathWeapon(
+        weapon,
+        game.weapon.ammo,
+        x,
+        y - player.stanceHeight,
+        z,
+        player.yaw,
+        undefined,
+        build,
+      );
+    else dropSoloDeathWeapon(weapon, game.weapon.ammo, x, y - player.stanceHeight, z, player.yaw);
   }
   resetVitalsEffects(); // the death camera shows the world in normal colour
   game.gameOver = true; // freezes input / shooting; update.ts keeps running the death sequence

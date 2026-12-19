@@ -1,10 +1,10 @@
+import { getWeaponDefinition } from '../weapons/equipped.ts';
 // Camera (view) recoil for sustained fire.
 // The kick is kept as a separate offset from player.pitch / player.yaw so that
 // mouse aim is never permanently modified. The offset decays back to zero after
 // firing stops, and mouse movement made during recovery adds on top naturally.
 
 import { game } from '../state.ts';
-import { WEAPONS } from '../weapons/definitions.ts';
 import type { WeaponDefinition, WeaponKey } from '../weapons/definitions.ts';
 import { getScopeSway } from '../ui/scope.ts';
 
@@ -26,7 +26,7 @@ let fireGap = 0.12; // firing counts as "stopped" after this many seconds idle
 let lastWeaponKey: WeaponKey | null = null;
 
 function patternFor(key: WeaponKey): WeaponDefinition['recoilPattern'] {
-  return WEAPONS[key].recoilPattern;
+  return getWeaponDefinition(key).recoilPattern;
 }
 
 // Scale applied to kick/sway: grows with burst length, capped per weapon
@@ -48,7 +48,7 @@ export function getSpreadScale(
 // adsT (0..1) scales the kick down towards the weapon's adsRecoilMul while aimed.
 export function recordShot(weaponKey: WeaponKey, adsT: number = 0): void {
   const p = patternFor(weaponKey);
-  const aimMul = 1 + (WEAPONS[weaponKey].adsRecoilMul - 1) * adsT;
+  const aimMul = 1 + (getWeaponDefinition(weaponKey).adsRecoilMul - 1) * adsT;
   if (weaponKey !== lastWeaponKey) {
     burstIndex = 0;
     lastWeaponKey = weaponKey;
@@ -60,7 +60,7 @@ export function recordShot(weaponKey: WeaponKey, adsT: number = 0): void {
   offsetYaw += (Math.random() - 0.5) * 2 * p.sway * scale;
 
   burstIndex++;
-  fireGap = Math.max(0.12, WEAPONS[weaponKey].fireRate * 1.6);
+  fireGap = Math.max(0.12, getWeaponDefinition(weaponKey).fireRate * 1.6);
   timeSinceShot = 0;
 }
 
