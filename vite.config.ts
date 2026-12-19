@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
+import { readdir, readFile } from 'node:fs/promises';
 import { lanUrls, startLanServer } from './server/lan-server.ts';
 
 const lanPort = Number(process.env.LAN_PORT ?? 0);
@@ -37,8 +38,23 @@ const lanPlugin = (): Plugin => ({
   },
 });
 
+const characterPortraits = (): Plugin => ({
+  name: 'character-portraits',
+  async generateBundle() {
+    const directory = 'assets/menu/characters';
+    for (const name of await readdir(directory)) {
+      if (!name.endsWith('.svg')) continue;
+      this.emitFile({
+        type: 'asset',
+        fileName: `${directory}/${name}`,
+        source: await readFile(`${directory}/${name}`),
+      });
+    }
+  },
+});
+
 export default defineConfig({
-  plugins: [lanPlugin()],
+  plugins: [lanPlugin(), characterPortraits()],
   server: {
     host: true,
     proxy: multiplayerProxy,

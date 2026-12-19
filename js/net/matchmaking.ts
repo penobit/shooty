@@ -36,11 +36,11 @@ export interface MatchmakingDeps {
 }
 
 const defaultDeps: MatchmakingDeps = {
-  // loaded lazily so this module stays cheap to import (session.ts pulls in PeerJS + the world)
-  listRooms: async (net) => (await import('./session.ts')).listRooms(net),
-  joinRoom: async (net, name, code) => (await import('./session.ts')).joinRoom(net, name, code),
+  listRooms: async (net) => (await import('./matchmaking-session.ts')).listRooms(net),
+  joinRoom: async (net, name, code) =>
+    (await import('./matchmaking-session.ts')).joinRoom(net, name, code),
   createRoom: async (net, name, config) =>
-    (await import('./session.ts')).createRoom(net, name, config),
+    (await import('./matchmaking-session.ts')).createRoom(net, name, config),
   now: () => Date.now(),
   setTimeout: (fn, ms) => setTimeout(fn, ms),
   clearTimeout: (handle) => clearTimeout(handle),

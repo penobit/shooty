@@ -73,7 +73,7 @@ export function openRespawnLoadout(): boolean {
   opening = true;
   const current = ++generation;
   document.exitPointerLock();
-  void import('../ui/menu/loadout-panel.ts')
+  void import('../ui/menu/respawn-loadout.ts')
     .then(({ openLoadoutDialog, closeLoadoutDialog }) => {
       if (generation !== current || !isLoadoutWindowOpen()) return;
       closeDialog = closeLoadoutDialog;
