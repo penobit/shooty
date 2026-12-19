@@ -86,6 +86,7 @@ const planted = (patch: Partial<RoundState> = {}): RoundState =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   resetHoldActions();
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
     cb(0);
@@ -97,6 +98,7 @@ afterEach(() => {
   clearBomb();
   resetHoldActions();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('plant / defuse offer', () => {
@@ -249,10 +251,30 @@ describe('visuals', () => {
     expect(group.position.x).toBe(10);
     const sprite = group.children.find((c) => c instanceof THREE.Sprite) as THREE.Sprite;
     expect((sprite.material as THREE.SpriteMaterial).depthTest).toBe(false);
+    expect((sprite.material as THREE.SpriteMaterial).map).toBeNull();
     syncBombRound(round(), null, 0); // sites already shown
     expect(f.add).toHaveBeenCalledTimes(2);
     clearBomb();
     expect(f.remove).toHaveBeenCalledTimes(2);
+  });
+
+  it('draws the site letters when a canvas context is available', () => {
+    const context = {
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillText: vi.fn(),
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      context as unknown as CanvasRenderingContext2D,
+    );
+    showBombSites(SITES);
+    expect(context.fillText).toHaveBeenCalledWith('A', 64, 68);
+    expect(context.fillText).toHaveBeenCalledWith('B', 64, 68);
+    const group = f.add.mock.calls[0]![0] as THREE.Group;
+    const sprite = group.children.find((child) => child instanceof THREE.Sprite) as THREE.Sprite;
+    expect(sprite.material.map).toBeInstanceOf(THREE.CanvasTexture);
   });
 
   it('plants the bomb mesh, beeps and blinks while the fuse runs', () => {

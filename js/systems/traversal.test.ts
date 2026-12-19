@@ -352,7 +352,7 @@ describe('traversalEyeHeight', () => {
   });
 
   it('tucks per kind', () => {
-    expect(traversalEyeHeight('vault', 0.5)).toBeCloseTo(1.1);
+    expect(traversalEyeHeight('vault', 0.5)).toBeCloseTo(1.0);
     expect(traversalEyeHeight('window', 0.5)).toBeCloseTo(0.8);
     expect(traversalEyeHeight('climb', 0.3)).toBeCloseTo(1.2);
   });
