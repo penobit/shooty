@@ -1,9 +1,0 @@
-/var/www/shooty/AGENTS.md
-/var/www/shooty/MULTIPLAYER.md
-/var/www/shooty/README.md
-/var/www/shooty/assets/README.md
-/var/www/shooty/assets/audio/README.md
-/var/www/shooty/assets/models/characters/README.md
-/var/www/shooty/assets/models/weapons/README.md
-/var/www/shooty/assets/textures/README.md
-/var/www/shooty/index.html
