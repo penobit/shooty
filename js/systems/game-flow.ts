@@ -1,3 +1,4 @@
+import { requestGameControl, exitGameControl } from './touch-session.ts';
 import * as THREE from 'three';
 import { player } from '../entities/player.ts';
 import { applyStoredLoadout, game, getEquippedWeapon } from '../state.ts';
@@ -66,7 +67,7 @@ export function updateDeathSequence(dt: number): void {
   deathTimer += dt;
   if (isDeathCamComplete() || deathTimer >= DEATH_MENU_DELAY) {
     deathTimer = -1;
-    document.exitPointerLock();
+    exitGameControl();
     showMenu();
   }
 }
@@ -119,7 +120,7 @@ export function startGame(): void {
   game.started = true;
   resetGame();
   msgEl.classList.add('hidden');
-  void document.body.requestPointerLock();
+  void requestGameControl();
 }
 
 // Menu button: START / PLAY AGAIN begin a fresh run, RESUME just re-locks the mouse
@@ -135,11 +136,11 @@ msgEl.addEventListener('click', (e: MouseEvent) => {
   if (!(e.target as Element).closest('#menuBtn')) return;
   if (game.mode === 'mp') {
     // multiplayer: the button only re-locks the mouse (the UI module owns leaving / the end screen)
-    if (!game.gameOver) void document.body.requestPointerLock();
+    if (!game.gameOver) void requestGameControl();
     return;
   }
   if (!game.started || game.gameOver) startGame();
-  else void document.body.requestPointerLock();
+  else void requestGameControl();
 });
 
 // R restarts after game over

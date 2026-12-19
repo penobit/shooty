@@ -31,6 +31,7 @@ import { updateTraversalHands } from '../models/traversal-hands.ts';
 import { updateReviveHands } from '../models/revive-hands.ts';
 import { isLocalDowned } from './downed-state.ts';
 import { getActiveHoldAction, getHoldActionProgress } from './hold-action.ts';
+import { consumeTouchSniperShot } from './touch-shot.ts';
 
 type FlashMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
 
@@ -60,6 +61,8 @@ function smooth(e0: number, e1: number, x: number): number {
 }
 
 export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): void {
+  const touchShot =
+    consumeTouchSniperShot() && getEquippedWeapon() === 'sniper' && input.pointerLocked;
   updateWeaponHand(dt);
   const thirdPerson = isThirdPerson();
   let slidePose: number;
@@ -362,7 +365,7 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
 
   // ---- shoot ----
   const stabbing = getEquippedWeapon() === 'knife' && input.secondaryDown;
-  if ((input.mouseDown || stabbing) && !pendingWeaponAction && !traversal) {
+  if ((input.mouseDown || stabbing || touchShot) && !pendingWeaponAction && !traversal) {
     shoot(sprinting || player.sliding, stabbing);
   }
 

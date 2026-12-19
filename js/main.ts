@@ -3,6 +3,7 @@ import './core/lighting.ts';
 import { applyMap } from './world/map.ts';
 import './models/weapons/viewmodel.ts';
 import './systems/input.ts';
+import './ui/touch-controls.ts';
 import './ui/hud.ts';
 import { showMenu } from './ui/hud.ts';
 import { prefetchMultiplayer } from './ui/multiplayer-loader.ts';

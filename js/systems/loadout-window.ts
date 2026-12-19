@@ -1,3 +1,4 @@
+import { requestGameControl, exitGameControl, isTouchDevice } from './touch-session.ts';
 import { LOADOUT_WINDOW_MS } from '../net/protocol.ts';
 
 let endsAt = 0;
@@ -69,10 +70,10 @@ export function stopLoadoutWindow(resume: boolean): void {
 
 export function openRespawnLoadout(): boolean {
   if (!isLoadoutWindowOpen() || isLoadoutPickerOpen()) return false;
-  suppressUnlock = document.pointerLockElement === document.body;
+  suppressUnlock = document.pointerLockElement === document.body || isTouchDevice();
   opening = true;
   const current = ++generation;
-  document.exitPointerLock();
+  exitGameControl();
   void import('../ui/menu/respawn-loadout.ts')
     .then(({ openLoadoutDialog, closeLoadoutDialog }) => {
       if (generation !== current || !isLoadoutWindowOpen()) return;
@@ -83,7 +84,7 @@ export function openRespawnLoadout(): boolean {
         dialog = null;
         // Pointer lock requires a user gesture; expiration may fall back to the pause menu.
         try {
-          void Promise.resolve(document.body.requestPointerLock()).catch(() => {
+          void Promise.resolve(requestGameControl()).catch(() => {
             window.dispatchEvent(new Event('loadout:resume-failed'));
           });
         } catch {

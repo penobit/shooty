@@ -13,6 +13,7 @@ import {
   isLocalDead,
   isMultiplayerWeaponActionPending,
   mpInteractWithDroppedWeapon,
+  cycleVoiceChat,
 } from './mp-game.ts';
 import { msgEl, showMenu, flashMessage } from '../ui/hud.ts';
 import { useArmor } from './armor.ts';
@@ -26,6 +27,7 @@ import { toggleThirdPersonShoulder } from './third-person-camera.ts';
 import { isLocalDowned } from './downed-state.ts';
 import { beginHoldAction, endHoldAction, isHoldActionActive } from './hold-action.ts';
 import { consumeLoadoutUnlock, isLoadoutPickerOpen, openRespawnLoadout } from './loadout-window.ts';
+import { consumeTouchSniperShot } from './touch-shot.ts';
 
 export interface InputState {
   keys: Record<string, boolean>;
@@ -53,6 +55,9 @@ export const input: InputState = {
 document.addEventListener('contextmenu', (e: MouseEvent): void => e.preventDefault());
 
 document.addEventListener('keydown', (e: KeyboardEvent): void => {
+  if (!e.repeat && e.code === 'KeyK' && input.pointerLocked && game.started && game.mode === 'mp') {
+    cycleVoiceChat();
+  }
   input.keys[e.key.toLowerCase()] = true;
   if (e.key === 'Shift') input.keys['shift'] = true;
   if (!e.repeat && e.key.toLowerCase() === 'c') input.crouchPressed = true;
@@ -104,7 +109,7 @@ document.addEventListener('mousedown', (e: MouseEvent): void => {
 });
 document.addEventListener('mouseup', syncButtons);
 
-document.addEventListener('mousemove', (e: MouseEvent): void => {
+export function lookBy(movementX: number, movementY: number): void {
   if (!input.pointerLocked) return;
   // mouse look slows down while aiming
   const a = getAds();
@@ -114,10 +119,11 @@ document.addEventListener('mousemove', (e: MouseEvent): void => {
   const zoomScale = Math.tan((camera.fov * Math.PI) / 360) / Math.tan((HIP_FOV * Math.PI) / 360);
   const adsScale = 1 - (1 - weapon.adsSensMul * zoomScale) * a;
   const sens = 0.0022 * adsScale;
-  player.yaw -= e.movementX * sens;
-  player.pitch -= e.movementY * sens;
+  player.yaw -= movementX * sens;
+  player.pitch -= movementY * sens;
   player.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, player.pitch));
-});
+}
+document.addEventListener('mousemove', (e: MouseEvent): void => lookBy(e.movementX, e.movementY));
 
 // Weapon switching / reload
 document.addEventListener('keydown', (e: KeyboardEvent): void => {
@@ -193,10 +199,13 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
   if (game.weapon.switching || game.weapon.reloading) input.adsHeld = false;
 });
 
-document.addEventListener('pointerlockchange', (): void => {
-  input.pointerLocked = document.pointerLockElement === document.body;
+function updateControl(locked: boolean): void {
+  input.pointerLocked = locked;
   if (input.pointerLocked) msgEl.classList.add('hidden');
   else {
+    consumeTouchSniperShot();
+    input.keys = {};
+    input.mouseDown = false;
     input.adsHeld = false;
     input.secondaryDown = false;
     cancelWeaponInspect();
@@ -205,6 +214,12 @@ document.addEventListener('pointerlockchange', (): void => {
     hideSlideLegs();
     if (!game.gameOver && !consumeLoadoutUnlock()) showMenu();
   }
+}
+document.addEventListener('pointerlockchange', (): void => {
+  updateControl(document.pointerLockElement === document.body);
+});
+window.addEventListener('touch-control', (event: Event): void => {
+  updateControl((event as CustomEvent<boolean>).detail);
 });
 
 window.addEventListener('loadout:resume-failed', () => {
