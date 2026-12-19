@@ -1,73 +1,66 @@
 import * as THREE from 'three';
 import { camera } from '../core/scene.ts';
 import { player } from '../entities/player.ts';
-import { rbox, segment } from './shared/shapes.ts';
+import { getProfile } from '../storage/store.ts';
+import type { SkinKey } from '../skins/definitions.ts';
+import { buildEnemyModel, disposeEnemyModel, type EnemyUserData } from './characters/enemy.ts';
 
-// First-person legs are separate from the remote character rig so they can be
-// shown only during a slide, without obstructing the normal weapon view.
-const trousers = new THREE.MeshStandardMaterial({ color: 0x424b37, roughness: 0.96 });
-const kneePads = new THREE.MeshStandardMaterial({ color: 0x272b26, roughness: 0.9 });
-const boots = new THREE.MeshStandardMaterial({ color: 0x181b1a, roughness: 0.86 });
-
+// A camera-relative lower body uses the same geometry and palette as the operator.
 const legs = new THREE.Group();
+legs.name = 'firstPersonLegs';
 legs.visible = false;
 camera.add(legs);
 
-function makeLeg(side: number): THREE.Group {
-  const leg = new THREE.Group();
-  leg.position.x = side * 0.22;
+let model: THREE.Group | null = null;
+let skin: SkinKey | null = null;
+let slideBlend = 0;
+let walkPhase = 0;
+const bodyOffset = new THREE.Vector3();
+const pitchAxis = new THREE.Vector3(1, 0, 0);
 
-  leg.add(
-    segment(
-      new THREE.Vector3(0, 0, -0.2),
-      new THREE.Vector3(side * 0.02, -0.16, -0.77),
-      0.125,
-      trousers,
-    ),
-  );
-  leg.add(
-    segment(
-      new THREE.Vector3(side * 0.02, -0.16, -0.77),
-      new THREE.Vector3(side * 0.035, -0.27, -1.32),
-      0.095,
-      trousers,
-    ),
-  );
-
-  const pad = rbox(0.19, 0.1, 0.17, kneePads, 0.025);
-  pad.position.set(side * 0.02, -0.17, -0.78);
-  leg.add(pad);
-
-  const boot = rbox(0.23, 0.16, 0.4, boots, 0.035);
-  boot.position.set(side * 0.035, -0.29, -1.47);
-  boot.rotation.x = -0.08;
-  leg.add(boot);
-
-  const toe = rbox(0.21, 0.055, 0.15, kneePads, 0.018);
-  toe.position.set(side * 0.035, -0.37, -1.62);
-  leg.add(toe);
-
-  legs.add(leg);
-  return leg;
+function ensureModel(): EnemyUserData {
+  const selected = getProfile().skin;
+  if (!model || skin !== selected) {
+    if (model) {
+      legs.remove(model);
+      disposeEnemyModel(model);
+    }
+    model = buildEnemyModel(selected);
+    skin = selected;
+    const rig = model.userData as EnemyUserData;
+    // Keep only the hips' legs and the robe, when present. The upper body and
+    // equipment would intersect the camera and the first-person weapon.
+    for (const child of model.children) child.visible = child === rig.hips;
+    for (const child of rig.hips.children) {
+      child.visible = child === rig.legL || child === rig.legR || child.name === 'pouriaRobe';
+    }
+    // Pouria's regular rig hides the thighs underneath his robe.
+    legs.add(model);
+  }
+  return model.userData as EnemyUserData;
 }
 
-const left = makeLeg(-1);
-const right = makeLeg(1);
-let slideBlend = 0;
-
 export function updateSlideLegs(dt: number): number {
+  const rig = ensureModel();
   const target = player.sliding ? 1 : 0;
   slideBlend += (target - slideBlend) * (1 - Math.exp(-dt * (target ? 18 : 20)));
-  legs.visible = slideBlend > 0.04;
-  if (!legs.visible) return 0;
-
   const eased = slideBlend * slideBlend * (3 - 2 * slideBlend);
-  legs.position.set(0, -1.1 + eased * 0.74, -0.3 + eased * 0.3);
-  const sway = Math.sin(performance.now() * 0.018) * 0.018 * eased;
-  left.rotation.y = -0.035 + sway;
-  right.rotation.y = 0.035 - sway;
-  left.rotation.x = 0.025 * eased;
-  right.rotation.x = -0.025 * eased;
+  legs.visible = true;
+  // Cancel camera pitch so the body remains upright as the player looks down.
+  legs.rotation.set(-camera.rotation.x, 0, 0);
+  bodyOffset.set(0, -player.stanceHeight, 0).applyAxisAngle(pitchAxis, -camera.rotation.x);
+  legs.position.copy(bodyOffset);
+  model!.rotation.y = Math.PI;
+  rig.hips.position.y = -0.48 * eased;
+  const speed = Math.hypot(player.velX, player.velZ);
+  walkPhase += dt * Math.min(speed, 8) * 2;
+  const stride = Math.sin(walkPhase) * Math.min(speed / 5, 1) * (1 - eased);
+  rig.legL.rotation.x = stride * 0.45 - 1.28 * eased;
+  rig.legR.rotation.x = -stride * 0.45 - 1.18 * eased;
+  rig.kneeL.rotation.x = Math.max(0, -stride) * 0.4 + 0.3 * eased;
+  rig.kneeR.rotation.x = Math.max(0, stride) * 0.4 + 0.34 * eased;
+  rig.footL.rotation.x = 0.98 * eased;
+  rig.footR.rotation.x = 0.84 * eased;
   return eased;
 }
 

@@ -60,6 +60,12 @@ describe('model construction and lifecycle', () => {
       robe.geometry.parameters.radiusTop,
     );
     expect(belt.scale.x).toBeGreaterThanOrEqual(1.8);
+    expect(robe.position.y + robe.geometry.parameters.height / 2).toBeGreaterThan(belt.position.y);
+    const shirt = model.getObjectByName('pouriaUndershirt') as THREE.Mesh;
+    expect(shirt.geometry).toBeInstanceOf(THREE.ShapeGeometry);
+    expect(shirt.position.z).toBeCloseTo(0.205);
+    expect(robe.scale.z).toBeGreaterThanOrEqual(0.68);
+    expect(belt.scale.z).toBeGreaterThanOrEqual(1.15);
     for (const [leg, knee, foot] of [
       [model.userData.legL, model.userData.kneeL, model.userData.footL],
       [model.userData.legR, model.userData.kneeR, model.userData.footR],
@@ -241,12 +247,15 @@ describe('model construction and lifecycle', () => {
       const helmet = head.getObjectByName('soldierHelmet') as THREE.Mesh;
       expect(helmet.userData.zone).toBe('head');
       expect((helmet.material as THREE.Material).colorWrite).toBe(skin === DEFAULT_SKIN);
+      const face = head.getObjectByName('soldierFace') as THREE.Mesh;
+      expect(face.userData.zone).toBe('head');
+      expect((face.material as THREE.Material).colorWrite).toBe(skin === DEFAULT_SKIN);
       for (const strap of straps) expect(strap.userData.zone).toBe('head');
       disposeEnemyModel(model);
     }
   });
 
-  it('places Kitty’s ears against her head while preserving Batman’s ear placement', async () => {
+  it('places Kitty’s and Batman’s ears against their heads', async () => {
     const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
     const kitty = buildEnemyModel('hello-kitty');
     const batman = buildEnemyModel('batman');
@@ -261,8 +270,23 @@ describe('model construction and lifecycle', () => {
       const z = (base.z - 0.045) / (0.15 * 0.9);
       expect(x * x + y * y + z * z).toBeLessThan(1);
     }
-    const batEar = (batman.userData.head as THREE.Group).getObjectByName('batmanEar');
-    expect(batEar?.position.y).toBe(0.35);
+    const batEars = (batman.userData.head as THREE.Group).children.filter(
+      (child) => child.name === 'batmanEar',
+    ) as THREE.Mesh<THREE.ConeGeometry>[];
+    expect(batEars).toHaveLength(2);
+    for (const ear of batEars) {
+      expect(ear.geometry.parameters.radius).toBeLessThan(0.045);
+      expect(ear.geometry.parameters.height).toBeLessThan(0.15);
+      expect(ear.geometry.parameters.height).toBeGreaterThan(0.1);
+      expect(Math.abs(ear.position.x)).toBeLessThan(0.075);
+      const base = ear.position
+        .clone()
+        .add(new THREE.Vector3(0, -ear.geometry.parameters.height / 2, 0));
+      const x = base.x / (0.13 * 0.85);
+      const y = (base.y - 0.18) / 0.13;
+      const z = (base.z - 0.045) / (0.13 * 0.9);
+      expect(x * x + y * y + z * z).toBeLessThan(1);
+    }
     disposeEnemyModel(kitty);
     disposeEnemyModel(batman);
   });
@@ -422,5 +446,32 @@ describe('model construction and lifecycle', () => {
     vm.finishWeaponHandSwitch();
     expect(vm.gunGroup.parent).toBeDefined();
     expect(vm.getWeaponRestPosition('knife')).toBeInstanceOf(THREE.Vector3);
+  });
+
+  it('uses the selected operator legs in first person and poses them during a slide', async () => {
+    const { camera } = await import('../core/scene.ts');
+    const { player } = await import('../entities/player.ts');
+    const { getProfile, updateProfile } = await import('../storage/store.ts');
+    const { updateSlideLegs, hideSlideLegs } = await import('./slide-legs.ts');
+    const previousSkin = getProfile().skin;
+    updateProfile({ skin: 'spider-man' });
+    player.sliding = false;
+    updateSlideLegs(0.2);
+    const legs = camera.getObjectByName('firstPersonLegs') as THREE.Group;
+    expect(legs.visible).toBe(true);
+    const model = legs.children[0] as THREE.Group;
+    expect(model.getObjectByName('spiderBoot')).toBeDefined();
+    const hip = model.userData.legL as THREE.Group;
+    player.sliding = true;
+    expect(updateSlideLegs(0.2)).toBeGreaterThan(0.9);
+    expect(hip.rotation.x).toBeLessThan(-1);
+    updateProfile({ skin: 'soldier' });
+    updateSlideLegs(0.01);
+    expect(legs.children[0]).not.toBe(model);
+    expect(legs.getObjectByName('spiderBoot')).toBeUndefined();
+    hideSlideLegs();
+    expect(legs.visible).toBe(false);
+    player.sliding = false;
+    updateProfile({ skin: previousSkin });
   });
 });

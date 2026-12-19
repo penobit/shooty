@@ -210,7 +210,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
       ],
       pants,
       skin === 'pouria-vali' ? 1.8 : 1.3,
-      0.68,
+      skin === 'pouria-vali' ? 1.15 : 0.68,
     ),
     'torso',
     true,
@@ -218,7 +218,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
 
   const belt = add(hips, cyl(0.19, 0.075, beltMaterial, 32), 'torso');
   belt.name = 'utilityBelt';
-  belt.scale.set(skin === 'pouria-vali' ? 1.8 : 1.32, 1, 0.74);
+  belt.scale.set(skin === 'pouria-vali' ? 1.8 : 1.32, 1, skin === 'pouria-vali' ? 1.15 : 0.74);
   belt.position.set(0, 0.9, 0);
 
   // belt pouches on each hip
@@ -248,7 +248,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
       ],
       m.uniform,
       skin === 'pouria-vali' ? 1.95 : 1.35,
-      0.7,
+      skin === 'pouria-vali' ? 1.15 : 0.7,
     ),
     'torso',
     true,
@@ -290,7 +290,9 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   const hAdd = <T extends THREE.Object3D>(mesh: T, zone: HitZone, shadow = false): T =>
     add(head, mesh, zone, shadow);
 
-  const face = hAdd(ball(0.1, m.skin, 24), 'head', true);
+  // Other operators draw their own head over the shared hit geometry.
+  const face = hAdd(ball(0.1, skin === DEFAULT_SKIN ? m.skin : helmetMaterial, 24), 'head', true);
+  face.name = 'soldierFace';
   face.scale.set(0.86, 1.12, 0.95);
   face.position.set(0, 0.16, 0);
 
@@ -448,24 +450,26 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
       const nose = detail(head, ball(0.024, m.skin, 16));
       nose.scale.set(0.8, 1.3, 0.7);
       nose.position.set(0, 0.17, 0.175);
-      const shirt = detail(
-        upper,
-        new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.18, 3), undershirt),
-      );
+      // A flat inset follows the front of the robe instead of protruding in profile.
+      const shirtShape = new THREE.Shape();
+      shirtShape.moveTo(-0.1, 0.09);
+      shirtShape.lineTo(0.1, 0.09);
+      shirtShape.lineTo(0, -0.09);
+      shirtShape.closePath();
+      const shirt = detail(upper, new THREE.Mesh(new THREE.ShapeGeometry(shirtShape), undershirt));
       shirt.name = 'pouriaUndershirt';
-      shirt.rotation.z = Math.PI;
-      shirt.position.set(0, 1.39, 0.16);
+      shirt.position.set(0, 1.39, 0.205);
       const lapel = detail(upper, rbox(0.018, 0.4, 0.018, m.uniform, 0.006));
       lapel.name = 'pouriaLapel';
       lapel.rotation.z = -0.55;
-      lapel.position.set(-0.04, 1.2, 0.145);
+      lapel.position.set(-0.04, 1.2, 0.22);
       const robe = detail(
         hips,
-        new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.37, 0.72, 32, 1, true), m.uniform),
+        new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.37, 0.82, 32, 1, true), m.uniform),
       );
       robe.name = 'pouriaRobe';
-      robe.scale.z = 0.7;
-      robe.position.y = 0.49;
+      robe.scale.z = 0.68;
+      robe.position.y = 0.53;
     }
     if (skin === 'rick') {
       // A fan of broad spikes surrounds the crown and sides behind the face.
@@ -511,13 +515,16 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     }
     if (skin === 'batman' || skin === 'hello-kitty') {
       for (const side of [-1, 1]) {
-        const ear = detail(head, new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.15, 4), m.helmet));
-        ear.name = skin === 'hello-kitty' ? 'kittyEar' : 'batmanEar';
-        ear.position.set(
-          side * 0.09,
-          skin === 'hello-kitty' ? 0.32 : 0.35,
-          skin === 'hello-kitty' ? 0.045 : 0,
+        const kitty = skin === 'hello-kitty';
+        const ear = detail(
+          head,
+          new THREE.Mesh(
+            new THREE.ConeGeometry(kitty ? 0.045 : 0.032, kitty ? 0.15 : 0.13, 4),
+            m.helmet,
+          ),
         );
+        ear.name = skin === 'hello-kitty' ? 'kittyEar' : 'batmanEar';
+        ear.position.set(side * (kitty ? 0.09 : 0.06), kitty ? 0.32 : 0.3, 0.045);
       }
     }
     if (skin === 'hello-kitty') {
