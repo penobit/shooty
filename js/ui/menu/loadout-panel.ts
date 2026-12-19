@@ -10,6 +10,8 @@ import {
 import { getLoadout, onStoreChange, setLoadout } from '../../storage/store.ts';
 import { buildWeaponIcon } from '../weapon-icon.ts';
 import { LoadoutWeaponPreviewElement } from './loadout-preview.ts';
+import { buildGrenadeIcon, buildKitIcon } from './loadout-panel-icons.ts';
+import { bindArrowNavigation, bindMatchNavigation } from './loadout-panel-navigation.ts';
 import { CAMOS, isCamoKey } from '../../weapons/camos.ts';
 import {
   CUSTOMIZATION_OPTIONS,
@@ -25,66 +27,9 @@ import {
   type StatKey,
 } from './loadout-stats.ts';
 
+export { buildGrenadeIcon, buildKitIcon } from './loadout-panel-icons.ts';
+
 export type LoadoutSlot = 'primary' | 'secondary';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-/** Distinct canister silhouettes for grenade tiles and the detail preview. */
-export function buildGrenadeIcon(kind: Exclude<GrenadeKind, 'explosive'>): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 64 96');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.classList.add('loadoutGrenadeIcon');
-  const body = document.createElementNS(SVG_NS, 'path');
-  body.setAttribute(
-    'd',
-    kind === 'flash'
-      ? 'M20 26 H44 L47 33 V82 Q47 89 40 89 H24 Q17 89 17 82 V33 Z'
-      : 'M19 30 H45 L48 37 V79 Q48 87 41 87 H23 Q16 87 16 79 V37 Z',
-  );
-  body.setAttribute('fill', kind === 'flash' ? '#9eaab3' : '#718680');
-  body.setAttribute('stroke', 'currentColor');
-  body.setAttribute('stroke-width', '2');
-  const detail = document.createElementNS(SVG_NS, 'path');
-  detail.setAttribute(
-    'd',
-    kind === 'flash'
-      ? 'M20 44 H44 M20 69 H44 M26 34 V80 M38 34 V80 M23 24 V16 H41 V24 M40 17 L51 12 L54 15 L45 31 M24 16 Q15 7 11 15 Q9 22 17 24'
-      : 'M19 48 H45 M19 60 H45 M23 29 V20 H41 V29 M39 21 L51 16 L53 19 L45 34 M24 20 Q15 11 11 19 Q9 26 17 28',
-  );
-  detail.setAttribute('fill', 'none');
-  detail.setAttribute('stroke', 'currentColor');
-  detail.setAttribute('stroke-width', '3');
-  detail.setAttribute('stroke-linecap', 'round');
-  svg.append(body, detail);
-  return svg;
-}
-
-const KIT_ICON_PATHS: Record<KitKey, string> = {
-  // twin chevrons: frontline assault
-  assault: 'M4 14l8-6 8 6v4l-8-6-8 6zM4 8l8-6 8 6v3l-8-6-8 6z',
-  // scope reticle
-  recon:
-    'M12 3a9 9 0 110 18 9 9 0 010-18zm0 2.2a6.8 6.8 0 100 13.6 6.8 6.8 0 000-13.6zM11 1h2v6h-2zM11 17h2v6h-2zM1 11h6v2H1zM17 11h6v2h-6z',
-  // wrench
-  engineer:
-    'M21 6.5a5 5 0 01-6.7 4.7L6.6 19a2 2 0 11-2.8-2.8l7.8-7.7A5 5 0 0116.5 2l-3 3 .9 3.6L18 9.5z',
-  // medical cross
-  medic: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
-};
-
-export function buildKitIcon(kit: KitKey): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.classList.add('loadoutKitIcon');
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', KIT_ICON_PATHS[kit]);
-  path.setAttribute('fill', 'currentColor');
-  path.setAttribute('fill-rule', 'evenodd');
-  svg.append(path);
-  return svg;
-}
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -103,83 +48,6 @@ function currentLoadout(): Loadout {
   if (isValidLoadout(stored)) return { ...stored };
   const kit: KitKey = stored.kit in KITS ? stored.kit : 'assault';
   return loadoutWithKit(stored, kit);
-}
-
-/** Arrow keys move focus between the buttons of one group (roving within a list). */
-function bindArrowNavigation(group: HTMLElement): void {
-  group.addEventListener('keydown', (event) => {
-    const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
-    if (!keys.includes(event.key)) return;
-    const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('button'));
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    if (index < 0 || !buttons.length) return;
-    event.preventDefault();
-    let next = index;
-    if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = buttons.length - 1;
-    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') next = index - 1;
-    else next = index + 1;
-    next = (next + buttons.length) % buttons.length;
-    buttons[next]?.focus();
-  });
-}
-
-/** Navigate all picker choices by their on-screen position. */
-function bindMatchNavigation(dialog: HTMLDialogElement): void {
-  dialog.addEventListener(
-    'keydown',
-    (event) => {
-      if ((event.target as HTMLElement).closest('.gunsmith')) return;
-      if (event.key === ' ' || event.key === 'Enter') {
-        event.stopPropagation();
-        return;
-      }
-      const directions: Record<string, [number, number]> = {
-        ArrowLeft: [-1, 0],
-        a: [-1, 0],
-        ArrowRight: [1, 0],
-        d: [1, 0],
-        ArrowUp: [0, -1],
-        w: [0, -1],
-        ArrowDown: [0, 1],
-        s: [0, 1],
-      };
-      const direction = directions[event.key] ?? directions[event.key.toLowerCase()];
-      if (!direction) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      const buttons = Array.from(
-        dialog.querySelectorAll<HTMLButtonElement>('.loadoutKit, .loadoutTile'),
-      );
-      const current = document.activeElement;
-      if (!(current instanceof HTMLButtonElement) || !buttons.includes(current)) {
-        buttons[0]?.focus();
-        return;
-      }
-      const rect = current.getBoundingClientRect();
-      const x = rect.left + rect.width / 2;
-      const y = rect.top + rect.height / 2;
-      let best: HTMLButtonElement | undefined;
-      let bestScore = Infinity;
-      for (const button of buttons) {
-        if (button === current) continue;
-        const r = button.getBoundingClientRect();
-        const dx = r.left + r.width / 2 - x;
-        const dy = r.top + r.height / 2 - y;
-        const forward = dx * direction[0] + dy * direction[1];
-        if (forward <= 0) continue;
-        const sideways = Math.abs(dx * direction[1] - dy * direction[0]);
-        const score = forward + sideways * 2;
-        if (score < bestScore) {
-          best = button;
-          bestScore = score;
-        }
-      }
-      best?.focus();
-    },
-    true,
-  );
 }
 
 interface Inspect {

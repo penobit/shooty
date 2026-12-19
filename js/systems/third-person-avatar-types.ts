@@ -1,0 +1,54 @@
+import type * as THREE from 'three';
+import type { TraversalKind } from './traversal.ts';
+
+export interface LocalAvatar {
+  group: THREE.Group;
+  body: THREE.Group;
+  knife: THREE.Group;
+  plate: THREE.Group;
+  lastWeapon: string;
+  lastAmmo: number;
+  wasAttacking: boolean;
+  knifeSwing: number;
+  crouchBlend: number;
+  proneBlend: number;
+  slideBlend: number;
+  armorBlend: number;
+  traversalBlend: number;
+  travKind: TraversalKind;
+  travT: number;
+  travYaw: number;
+  lastX: number;
+  lastZ: number;
+  bodyYaw: number;
+  speedSm: number;
+  moveDir: number;
+  phaseDir: number;
+  relSm: number;
+  leanF: number;
+  leanS: number;
+  turnRate: number;
+  yawStable: number;
+  lastYaw: number;
+  sprintBlend: number;
+  adsBlend: number;
+  reloadBlend: number;
+  switchBlend: number;
+  reloadT0: number;
+  kick: number;
+  airTime: number;
+  airBlend: number;
+  riseBlend: number;
+  takeoffBlend: number;
+  landSquash: number;
+  squash: number;
+  wasOnGround: boolean;
+  lastVelY: number;
+  alpha: number;
+  fadeMaterials: THREE.Material[];
+  aimPoint: THREE.Vector3;
+  /** Knock-down / hold-action (revive, plant, defuse) pose weights and their clock. */
+  downedBlend: number;
+  actionBlend: number;
+  animTime: number;
+}

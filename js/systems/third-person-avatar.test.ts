@@ -126,6 +126,7 @@ describe('local third-person avatar', () => {
     h.game.weapon.reloading = false;
     h.game.weapon.switching = false;
     h.game.weapon.recoil = 0;
+    h.game.weapon.recoilVel = 0;
     h.game.weapon.knifeAttack = null;
     h.equipped.mockReturnValue('ar');
     h.armorProgress.mockReturnValue(0);
@@ -347,6 +348,25 @@ describe('local third-person avatar', () => {
     expect(magHandWeight(0)).toBeCloseTo(0, 3);
     expect(magHandWeight(0.4)).toBeCloseTo(1, 3);
     expect(magHandWeight(1)).toBeCloseTo(0, 3);
+  });
+
+  it('switches held models without interpreting the new ammo count as a shot', () => {
+    setMatchCameraMode('tpp');
+    run(2);
+    const gun = body().userData.gun as THREE.Group;
+    expect(gun.visible).toBe(true);
+
+    h.equipped.mockReturnValue('knife');
+    h.game.weapon.ammo = 0;
+    run(1);
+    expect(gun.visible).toBe(false);
+    expect(getThirdPersonAvatarState()?.kick).toBeCloseTo(0, 5);
+
+    h.equipped.mockReturnValue('ar');
+    h.game.weapon.ammo = 5;
+    run(1);
+    expect(gun.visible).toBe(true);
+    expect(getThirdPersonAvatarState()?.kick).toBeCloseTo(0, 5);
   });
 
   it('fades the body when the camera closes in on the player', () => {
