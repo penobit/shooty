@@ -13,6 +13,7 @@ export function updateHandStyle(): void {
   const colors: Record<SkinKey, [number, number]> = {
     soldier: [0xd9a77c, 0x2d3a2c],
     'hello-kitty': [0xfff8f6, 0xf3a9c8],
+    'hello-kitty-bangs': [0xfff8f6, 0xf3a9c8],
     'spider-man': [0xc92230, 0x2454a8],
     batman: [0x171a20, 0x171a20],
     rick: [0xe3b19c, 0xe9f0e9],
@@ -49,6 +50,7 @@ export function addHandDetails(palm: THREE.Mesh, material: THREE.Material): void
     handDetails.add(new WeakRef(detail));
   };
   add('hello-kitty', new THREE.SphereGeometry(0.065, 12, 8), 0, 0, 0);
+  add('hello-kitty-bangs', new THREE.SphereGeometry(0.065, 12, 8), 0, 0, 0);
   add('spider-man', new THREE.BoxGeometry(0.065, 0.02, 0.055), 0, -0.07, 0.03);
 }
 

@@ -16,10 +16,11 @@ it('selects and highlights an operator', () => {
   button?.click();
   expect(getProfile().skin).toBe('spider-man');
   expect(button?.getAttribute('aria-pressed')).toBe('true');
-  expect(panel.querySelectorAll('button')).toHaveLength(8);
+  expect(panel.querySelectorAll('button')).toHaveLength(9);
   for (const key of [
     'soldier',
     'hello-kitty',
+    'hello-kitty-bangs',
     'spider-man',
     'batman',
     'rick',
@@ -36,14 +37,17 @@ it('selects and highlights an operator', () => {
   }
 });
 
-it.each(['rick', 'morty', 'link', 'pouria-vali'] as const)('selects %s as the operator', (skin) => {
-  const panel = buildCharacterPanel();
-  document.body.append(panel);
-  const button = panel.querySelector<HTMLButtonElement>(`[data-skin="${skin}"]`);
-  button?.click();
-  expect(getProfile().skin).toBe(skin);
-  expect(button?.getAttribute('aria-pressed')).toBe('true');
-});
+it.each(['hello-kitty-bangs', 'rick', 'morty', 'link', 'pouria-vali'] as const)(
+  'selects %s as the operator',
+  (skin) => {
+    const panel = buildCharacterPanel();
+    document.body.append(panel);
+    const button = panel.querySelector<HTMLButtonElement>(`[data-skin="${skin}"]`);
+    button?.click();
+    expect(getProfile().skin).toBe(skin);
+    expect(button?.getAttribute('aria-pressed')).toBe('true');
+  },
+);
 
 it('scrolls overflowing tiles horizontally with the mouse wheel without hijacking other gestures', () => {
   const panel = buildCharacterPanel();

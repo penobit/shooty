@@ -93,9 +93,11 @@ export function disposeEnemyModel(model: THREE.Group): void {
 export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   const group = new THREE.Group();
   const m = createEnemyMaterials();
+  const kitty = skin === 'hello-kitty' || skin === 'hello-kitty-bangs';
   if (skin !== 'soldier') {
     const palette = {
       'hello-kitty': [0xf6a9c8, 0xfff8f6, 0xe96798],
+      'hello-kitty-bangs': [0xf6a9c8, 0xfff8f6, 0xe96798],
       'spider-man': [0x2454a8, 0xc92230, 0xb81e29],
       batman: [0x555963, 0x171a20, 0x252932],
       rick: [0xe9f0e9, 0x98d9df, 0xb5e1e4],
@@ -114,7 +116,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     m.glove.color.setHex(palette[1]!);
     m.gear.color.setHex(palette[2]!);
     m.boot.color.setHex(palette[1]!);
-    m.eye.color.setHex(skin === 'hello-kitty' ? 0x171717 : 0xffffff);
+    m.eye.color.setHex(kitty ? 0x171717 : 0xffffff);
     if (skin === 'rick' || skin === 'morty' || skin === 'link' || skin === 'pouria-vali') {
       m.skin.color.setHex(0xe4b49e);
       m.glove.color.copy(m.skin.color);
@@ -402,13 +404,13 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     group.userData.teamMarkers = [markerMat];
     // Cover the soldier's equipment with a recognisable face or mask while leaving the
     // original hit meshes in place beneath it.
-    const mask = detail(head, ball(skin === 'hello-kitty' ? 0.15 : 0.13, m.skin, 24));
-    mask.scale.set(skin === 'hello-kitty' ? 1.15 : 0.85, 1, 0.9);
+    const mask = detail(head, ball(kitty ? 0.15 : 0.13, m.skin, 24));
+    mask.scale.set(kitty ? 1.15 : 0.85, 1, 0.9);
     mask.position.set(0, 0.18, 0.045);
     for (const side of skin === 'pouria-vali' ? [] : [-1, 1]) {
       const human = skin === 'rick' || skin === 'morty' || skin === 'link';
-      const eye = detail(head, ball(skin === 'hello-kitty' ? 0.012 : 0.025, m.eye, 12));
-      eye.scale.set(skin === 'hello-kitty' || human ? 1 : 1.5, 1, 0.35);
+      const eye = detail(head, ball(kitty ? 0.012 : 0.025, m.eye, 12));
+      eye.scale.set(kitty || human ? 1 : 1.5, 1, 0.35);
       eye.position.set(side * 0.055, 0.19, 0.17);
       if (human) {
         const pupil = detail(head, ball(0.007, m.metal, 10));
@@ -513,9 +515,8 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
         ear.rotation.z = -side * 1.1;
       }
     }
-    if (skin === 'batman' || skin === 'hello-kitty') {
+    if (skin === 'batman' || kitty) {
       for (const side of [-1, 1]) {
-        const kitty = skin === 'hello-kitty';
         const ear = detail(
           head,
           new THREE.Mesh(
@@ -523,11 +524,11 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
             m.helmet,
           ),
         );
-        ear.name = skin === 'hello-kitty' ? 'kittyEar' : 'batmanEar';
+        ear.name = kitty ? 'kittyEar' : 'batmanEar';
         ear.position.set(side * (kitty ? 0.09 : 0.06), kitty ? 0.32 : 0.3, 0.045);
       }
     }
-    if (skin === 'hello-kitty') {
+    if (kitty) {
       const ribbon = new THREE.MeshStandardMaterial({ color: 0xf6a9c8, roughness: 0.7 });
       materials.push(ribbon);
       hitMaterials.push(ribbon);
@@ -556,6 +557,17 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
           const whisker = detail(head, rbox(0.1, 0.005, 0.005, m.eye, 0.001));
           whisker.position.set(side * 0.12, y, 0.1);
         }
+      }
+    }
+    if (skin === 'hello-kitty-bangs') {
+      const hair = new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.85 });
+      materials.push(hair);
+      hitMaterials.push(hair);
+      for (let i = -2; i <= 2; i++) {
+        const lock = detail(head, ball(0.045, hair, 16));
+        lock.name = 'kittyBangs';
+        lock.scale.set(0.75, 1.15, 0.4);
+        lock.position.set(i * 0.032, 0.285 - Math.abs(i) * 0.006, 0.158 - Math.abs(i) * 0.006);
       }
     }
     if (skin === 'batman') {

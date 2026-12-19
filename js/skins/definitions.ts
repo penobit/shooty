@@ -1,6 +1,7 @@
 export const SKIN_KEYS = [
   'soldier',
   'hello-kitty',
+  'hello-kitty-bangs',
   'spider-man',
   'batman',
   'rick',
@@ -16,6 +17,11 @@ export const SKINS: Record<SkinKey, { name: string; description: string; color: 
   'hello-kitty': {
     name: 'Hello Kitty',
     description: 'A cheerful feline operator.',
+    color: 0xf3a9c8,
+  },
+  'hello-kitty-bangs': {
+    name: 'Hello Kitty Bangs',
+    description: 'The cheerful feline operator with bangs.',
     color: 0xf3a9c8,
   },
   'spider-man': { name: 'Spider-Man', description: 'A web-slinging hero.', color: 0xd63038 },
