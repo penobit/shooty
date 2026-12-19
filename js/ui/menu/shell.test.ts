@@ -366,4 +366,17 @@ describe('layouts over the 3D stage', () => {
     expect(el.querySelector('.msCtaHost')).toBeNull();
     expect(el.querySelectorAll('.msActions .msAction')).toHaveLength(2);
   });
+
+  it('can dock a panel primary action without hiding its side content', () => {
+    shell.showMenuScreen(screen({ dockPrimary: true, side: nodes('DETAILS'), actions: bar() }));
+    const el = msg.querySelector('menu-shell') as HTMLElement;
+    expect(el.hasAttribute('data-dock-primary')).toBe(true);
+    expect(el.querySelector('.msSide')?.textContent).toBe('DETAILS');
+    expect(el.querySelector('.msCtaHost .msCta')?.textContent).toContain('PLAY');
+    expect(el.querySelector(':scope > .msCtaDock .msCta')).not.toBeNull();
+    expect(el.querySelector('.msBottom .msCta')).toBeNull();
+    expect(el.querySelectorAll('.msActions .msAction')).toHaveLength(1);
+    shell.showMenuScreen(screen({ actions: bar() }));
+    expect(el.hasAttribute('data-dock-primary')).toBe(false);
+  });
 });

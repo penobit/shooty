@@ -228,7 +228,12 @@ it('renders the game-over and paused menus without the nav', () => {
   expect(shell().querySelector('.msNav')).toBeNull();
   expect(action('again').id).toBe('menuBtn');
   expect(action('quit').id).toBe('quitBtn');
-  expect(actionLabels()).toContain('PLAY AGAIN');
+  expect(actionLabels()).toEqual(['PLAY AGAIN', 'SETTINGS', 'MAIN MENU']);
+  expect([...shell().querySelectorAll('.msActions .msAction')]).toEqual([
+    action('again'),
+    action('settings'),
+    action('quit'),
+  ]);
 
   fixtures.game.gameOver = false;
   hud.showMenu();

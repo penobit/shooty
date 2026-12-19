@@ -203,6 +203,7 @@ export type ClientMsg =
   | { t: 'join'; name: string; team?: TeamId }
   | { t: 'setTeam'; team: TeamId }
   | { t: 'ready'; ready: boolean }
+  | { t: 'returnToLobby' }
   | { t: 'loadout'; loadout: Loadout }
   | { t: 'skin'; skin: SkinKey }
   | { t: 'pose'; s: PoseState; weapons?: WeaponPose }
@@ -229,6 +230,7 @@ export type ClientMsg =
 export type HostMsg =
   | { t: 'welcome'; you: string; lobby: LobbyState }
   | { t: 'lobby'; lobby: LobbyState }
+  | { t: 'readyNotice'; message: string }
   | { t: 'reject'; reason: string }
   | { t: 'start' } // match begins; clients spawn
   | { t: 'poses'; poses: Record<string, PoseState> } // everyone except the receiver
@@ -321,6 +323,7 @@ export interface RoomListing {
 
 export interface SessionEvents {
   lobby: (l: LobbyState) => void; // any lobby/roster change (also fired after join)
+  readyNotice: (message: string) => void;
   start: () => void; // match begins -> gameplay must spawn local player + remote players
   poses: (poses: Record<string, PoseState>) => void;
   weaponDrops: (drops: DroppedWeapon[]) => void;
@@ -341,6 +344,8 @@ export interface SessionEvents {
 }
 
 export interface Session {
+  /** Existing signaling peer, used for direct voice connections. */
+  readonly voicePeer?: import('peerjs').default | null;
   readonly mode: NetMode;
   readonly isHost: boolean;
   readonly myId: string; // PeerJS id (valid after create/join resolves)

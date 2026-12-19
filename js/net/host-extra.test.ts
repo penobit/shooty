@@ -70,6 +70,7 @@ function noArmor(h: Host, ...ids: string[]): void {
 function join(h: Host, c: ReturnType<typeof conn>, team?: 0 | 1): void {
   h.addConn(c);
   h.handleMessage(c.id, { t: 'join', name: c.id, ...(team === undefined ? {} : { team }) });
+  h.setReady(c.id, true);
 }
 
 afterEach(() => {
@@ -129,6 +130,7 @@ it('manages pending, duplicate, full, in-progress, and dropped connections', () 
   expect(kept.close.mock.calls.length).toBeGreaterThan(0);
 
   const h3 = makeHost({ maxPlayers: 4 });
+  join(h3, conn('guest'));
   h3.startMatch();
   const late = conn('late');
   h3.addConn(late);
@@ -182,6 +184,7 @@ it('normalizes room config, eye heights, direct joins, and single-player pose fl
 
 it('falls back to a zero spawn when randomness is unusable', () => {
   const h = makeHost({ options: { random: () => Number.NaN } });
+  join(h, conn('guest'));
   const respawns: HostMsg[] = [];
   h.events.on('respawn', (m) => respawns.push(m));
   h.startMatch();

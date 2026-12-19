@@ -58,6 +58,7 @@ function setup(peers: [string, TeamId][]) {
     conns[id] = c;
     h.addConn(c);
     h.handleMessage(id, { t: 'join', name: id, team });
+    h.setReady(id, true);
   }
   const local: HostMsg[] = [];
   for (const ev of ['damage', 'kill', 'end', 'round', 'downed', 'revive', 'revived'] as const)

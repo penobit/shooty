@@ -243,6 +243,7 @@ it('drives host callbacks for spawns, weapon drops, visibility, and targeting', 
   fake.peer = new FakePeer();
   const session = await createRoom('internet', 'Host', config);
   const host = (session as unknown as { host: Host }).host;
+  host.addBot(1);
 
   session.sendWeaponAction(0, { targetId: null, automatic: false });
   session.sendShot({ weapon: 'pistol', ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: 1 });

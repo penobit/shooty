@@ -38,7 +38,6 @@ import {
   DOWNED_HP,
   isCameraMode,
   isGameMode,
-  LOBBY_COUNTDOWN_MS,
   MAX_ARMOR_HP,
   MAX_HP,
   MAX_PLAYERS,
@@ -417,6 +416,9 @@ export class Host {
       case 'ready':
         this.setReady(id, msg.ready);
         break;
+      case 'returnToLobby':
+        if (this.phase === 'playing') this.returnToLobby();
+        break;
       case 'loadout':
         this.setLoadout(id, msg.loadout);
         break;
@@ -539,9 +541,9 @@ export class Host {
     return this.phase === 'lobby' && canStartLobby(this.lobby);
   }
 
-  /** After a match ended: back to the lobby so players can ready up for another round. */
+  /** Return everyone to the lobby, preserving the room and its players. */
   returnToLobby(): void {
-    if (this.phase !== 'ended') return;
+    if (this.phase === 'lobby') return;
     this.phase = 'lobby';
     this.round = null;
     this.scores = [0, 0];
@@ -563,6 +565,29 @@ export class Host {
 
   startMatch(): void {
     if (this.phase !== 'lobby') return;
+    const unready = [...this.players.values()].filter(
+      (p) => p.info.id !== this.selfId && !p.info.bot && p.info.ready !== true,
+    );
+    if (unready.length > 0) {
+      const host = this.players.get(this.selfId);
+      if (host)
+        this.sendTo(host, {
+          t: 'readyNotice',
+          message: 'Waiting for players to ready up: ' + unready.map((p) => p.info.name).join(', '),
+        });
+      for (const p of unready)
+        this.sendTo(p, {
+          t: 'readyNotice',
+          message: 'The host wants to start the match. Please ready up.',
+        });
+      return;
+    }
+    if (!canStartLobby(this.lobby)) {
+      const host = this.players.get(this.selfId);
+      if (host)
+        this.sendTo(host, { t: 'readyNotice', message: 'Not enough players to start the match.' });
+      return;
+    }
     const now = this.now();
     this.phase = 'playing';
     this.countdownEndsAt = null;
@@ -1558,17 +1583,7 @@ export class Host {
 
   /** Starts or cancels the auto-start countdown to match the lobby's readiness. */
   private updateCountdown(): void {
-    if (this.phase !== 'lobby') {
-      this.countdownEndsAt = null;
-      return;
-    }
-    const lobby = this.lobby;
-    const go = canStartLobby(lobby) && lobby.players.every((p) => p.ready === true);
-    if (!go) this.countdownEndsAt = null;
-    else if (this.countdownEndsAt === null) {
-      this.countdownEndsAt = this.now() + LOBBY_COUNTDOWN_MS;
-      this.countdownSecond = Math.ceil(LOBBY_COUNTDOWN_MS / 1000);
-    }
+    this.countdownEndsAt = null;
   }
 
   private tickCountdown(now: number): void {
@@ -1612,6 +1627,9 @@ export class Host {
     switch (m.t) {
       case 'lobby':
         e.emit('lobby', m.lobby);
+        break;
+      case 'readyNotice':
+        e.emit('readyNotice', m.message);
         break;
       case 'start':
         e.emit('start');

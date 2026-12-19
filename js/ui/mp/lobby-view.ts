@@ -45,7 +45,7 @@ export function lineupMembers(l: LobbyState, myId: string, code: string): Lineup
         team: ffa ? null : p.team,
         isHost: p.id === hostId,
         isMe: p.id === myId,
-        ready: p.ready === true,
+        ready: p.id === hostId || p.ready === true,
       };
       if (p.loadout) m.loadout = p.loadout;
       if (p.skin) m.skin = p.skin;
@@ -61,7 +61,7 @@ export function hasPlayersToStart(l: LobbyState): boolean {
 }
 
 export function readyCount(l: LobbyState): number {
-  return l.players.filter((p) => p.ready === true).length;
+  return l.players.filter((p, index) => index === 0 || p.ready === true).length;
 }
 
 export interface LobbyStatusText {
@@ -96,7 +96,10 @@ export function lobbyStatusText(
   }
   if (ready < n) {
     const mine = myId === undefined ? undefined : l.players.find((p) => p.id === myId);
-    const prefix = mine && mine.ready !== true ? 'READY UP' : 'WAITING FOR PLAYERS TO READY UP';
+    const prefix =
+      mine && mine !== l.players[0] && mine.ready !== true
+        ? 'READY UP'
+        : 'WAITING FOR PLAYERS TO READY UP';
     return { headline: prefix + ' · ' + ready + '/' + n + ' READY', detail: readyLine };
   }
   return { headline: 'ALL PLAYERS READY', detail: readyLine };
@@ -216,9 +219,10 @@ export function buildMatchCard({ lobby, code, net, onCopy }: MatchCardInfo): HTM
 }
 
 function rosterRow(p: PlayerInfo, myId: string, hostId: string): HTMLElement {
-  const row = el('li', 'mm-rosterRow' + (p.id === myId ? ' me' : '') + (p.ready ? ' ready' : ''));
-  const tick = el('span', 'mm-tick', p.ready ? '✓' : '');
-  tick.title = p.ready ? 'Ready' : 'Not ready';
+  const ready = p.id === hostId || p.ready === true;
+  const row = el('li', 'mm-rosterRow' + (p.id === myId ? ' me' : '') + (ready ? ' ready' : ''));
+  const tick = el('span', 'mm-tick', ready ? '✓' : '');
+  tick.title = ready ? 'Ready' : 'Not ready';
   row.append(tick, el('span', 'mm-rosterName', p.name));
   if (p.id === hostId) row.append(el('span', 'mm-tag', 'HOST'));
   if (p.id === myId) row.append(el('span', 'mm-tag you', 'YOU'));

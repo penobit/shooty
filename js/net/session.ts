@@ -85,6 +85,9 @@ class HostSession implements Session {
   get myId(): string {
     return this.host.selfId;
   }
+  get voicePeer(): Peer {
+    return this.peer;
+  }
   get lobby(): LobbyState {
     return this.host.lobby;
   }
@@ -165,6 +168,7 @@ class HostSession implements Session {
   }
 
   private accept(c: DataConnection): void {
+    if (c.metadata?.kind === 'voice-control') return;
     let registered = false;
     const adapter: HostConn = {
       id: c.peer,
@@ -240,10 +244,16 @@ class ClientSession implements Session {
     client.events.on('end', () => {
       this.playing = false;
     });
+    client.events.on('lobby', (lobby) => {
+      this.playing = lobby.phase === 'playing';
+    });
   }
 
   get myId(): string {
     return this.client.myId;
+  }
+  get voicePeer(): Peer | null {
+    return this.client.voicePeer;
   }
   get code(): string {
     return this.client.code;
@@ -271,7 +281,7 @@ class ClientSession implements Session {
     /* host only */
   }
   returnToLobby(): void {
-    /* host only */
+    if (this.playing) this.client.send({ t: 'returnToLobby' });
   }
   sendPose(s: PoseState, weapons: WeaponPose): void {
     if (this.playing) this.client.send({ t: 'pose', s, weapons });

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Host } from './host.ts';
 import type { HostConn } from './host.ts';
-import { canStartLobby, LOBBY_COUNTDOWN_MS, RESPAWN_SECONDS } from './protocol.ts';
+import { canStartLobby, RESPAWN_SECONDS } from './protocol.ts';
 import type { HostMsg, LobbyState, PoseState, RoomConfig } from './protocol.ts';
 import { loadoutWeapons, type Loadout } from '../weapons/loadout.ts';
 
@@ -80,6 +80,28 @@ describe('canStartLobby', () => {
 });
 
 describe('ready-up and loadouts', () => {
+  it('notifies only the host and unready players and starts when everyone is ready', () => {
+    const h = makeHost('ffa');
+    const a = conn('a');
+    const b = conn('b');
+    join(h, a);
+    join(h, b);
+    h.setReady('b', true);
+    const notices: string[] = [];
+    h.events.on('readyNotice', (message) => notices.push(message));
+    h.startMatch();
+    expect(h.lobby.phase).toBe('lobby');
+    expect(notices[0]).toContain('a');
+    expect(a.log.some((m) => m.t === 'readyNotice')).toBe(true);
+    expect(b.log.some((m) => m.t === 'readyNotice')).toBe(false);
+    h.setReady('a', true);
+    clock += 20_000;
+    h.tick();
+    expect(h.lobby.phase).toBe('lobby');
+    h.startMatch();
+    expect(h.lobby.phase).toBe('playing');
+    h.stop();
+  });
   it('broadcasts valid skins in the lobby and locks them during a match', () => {
     const h = makeHost();
     const a = conn('a');
@@ -87,6 +109,7 @@ describe('ready-up and loadouts', () => {
     h.handleMessage('a', { t: 'skin', skin: 'hello-kitty' });
     expect(lastLobby(a)?.players.find((p) => p.id === 'a')?.skin).toBe('hello-kitty');
     h.handleMessage('a', { t: 'skin', skin: 'invalid' });
+    h.setReady('a', true);
     h.startMatch();
     h.handleMessage('a', { t: 'skin', skin: 'batman' });
     expect(h.lobby.players.find((p) => p.id === 'a')?.skin).toBe('hello-kitty');
@@ -124,6 +147,7 @@ describe('ready-up and loadouts', () => {
     const a = conn('a');
     join(h, a);
     h.handleMessage('a', { t: 'loadout', loadout: recon });
+    h.setReady('a', true);
     h.startMatch();
     const respawn = a.log.find(
       (m): m is Extract<HostMsg, { t: 'respawn' }> => m.t === 'respawn' && m.id === 'a',
@@ -142,6 +166,8 @@ describe('ready-up and loadouts', () => {
     const b = conn('b');
     join(h, a);
     join(h, b);
+    h.setReady('a', true);
+    h.setReady('b', true);
     h.startMatch();
     h.handleMessage('a', {
       t: 'pose',
@@ -172,6 +198,7 @@ describe('mid-match loadout changes', () => {
       const h = makeHost('ffa', 10);
       const a = conn('a');
       join(h, a);
+      h.setReady('a', true);
       h.startMatch();
       expect(a.log.find((m) => m.t === 'respawn' && m.id === 'a')).not.toHaveProperty(
         'loadoutWindowMs',
@@ -201,6 +228,7 @@ describe('mid-match loadout changes', () => {
       const h = makeHost('ffa', 10);
       const a = conn('a');
       join(h, a);
+      h.setReady('a', true);
       h.startMatch();
       h.handleMessage('a', {
         t: 'pose',
@@ -237,58 +265,17 @@ describe('mid-match loadout changes', () => {
 });
 
 describe('auto-start countdown', () => {
-  it('counts down once everyone is ready and starts on expiry', () => {
+  it('waits for the host to start even after everyone is ready', () => {
     const h = makeHost();
     const a = conn('a');
     join(h, a);
-    expect(h.canStart).toBe(true);
-    h.setReady('host', true);
-    expect(h.lobby.countdownMs).toBeNull();
-    h.handleMessage('a', { t: 'ready', ready: true });
-    expect(lastLobby(a)?.countdownMs).toBe(LOBBY_COUNTDOWN_MS);
-
-    const before = a.log.length;
-    clock += 400;
+    h.setReady('a', true);
+    clock += 20_000;
     h.tick();
-    expect(a.log.length).toBe(before); // same whole second: no rebroadcast
-    clock += 700;
-    h.tick();
-    expect(lastLobby(a)?.countdownMs).toBe(LOBBY_COUNTDOWN_MS - 1100);
-
-    clock += LOBBY_COUNTDOWN_MS;
-    h.tick();
-    expect(h.lobby.phase).toBe('playing');
     expect(h.lobby.countdownMs).toBeNull();
-    expect(a.log.some((m) => m.t === 'start')).toBe(true);
-    h.stop();
-  });
-
-  it('cancels when someone un-readies, joins, or leaves', () => {
-    const h = makeHost();
-    const a = conn('a');
-    join(h, a);
-    h.setReady('host', true);
-    h.handleMessage('a', { t: 'ready', ready: true });
-    expect(h.lobby.countdownMs).toBe(LOBBY_COUNTDOWN_MS);
-    h.handleMessage('a', { t: 'ready', ready: false });
-    expect(lastLobby(a)?.countdownMs).toBeNull();
-
-    h.handleMessage('a', { t: 'ready', ready: true });
-    expect(h.lobby.countdownMs).not.toBeNull();
-    const b = conn('b');
-    join(h, b); // not ready yet
-    expect(h.lobby.countdownMs).toBeNull();
-    h.handleMessage('b', { t: 'ready', ready: true });
-    expect(h.lobby.countdownMs).toBe(LOBBY_COUNTDOWN_MS);
-
-    // team modes: the only blue player leaving makes the lobby unstartable
-    const blue = h.lobby.players.filter((p) => p.team === 1);
-    expect(blue).toHaveLength(1);
-    h.removeConn(blue[0]?.id ?? '');
-    expect(h.lobby.countdownMs).toBeNull();
-    clock += LOBBY_COUNTDOWN_MS * 2;
-    h.tick();
     expect(h.lobby.phase).toBe('lobby');
+    h.startMatch();
+    expect(h.lobby.phase).toBe('playing');
     h.stop();
   });
 
@@ -321,6 +308,21 @@ describe('auto-start countdown', () => {
     // a new player may join again, and ready-up works for the next match
     join(h, conn('late'));
     expect(h.lobby.players).toHaveLength(3);
+    h.stop();
+  });
+
+  it('returns all players to the lobby when a guest quits an active match', () => {
+    const h = makeHost('ffa');
+    const a = conn('a');
+    join(h, a);
+    h.setReady('a', true);
+    h.startMatch();
+    expect(h.lobby.phase).toBe('playing');
+    h.handleMessage('a', { t: 'returnToLobby' });
+    expect(h.lobby.phase).toBe('lobby');
+    expect(h.lobby.players.map((p) => p.id)).toEqual(['host', 'a']);
+    expect(h.lobby.players.every((p) => !p.ready)).toBe(true);
+    expect(lastLobby(a)?.phase).toBe('lobby');
     h.stop();
   });
 });

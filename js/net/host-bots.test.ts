@@ -53,6 +53,7 @@ describe('host bots', () => {
     const c: HostConn = { id: 'guest', send: (m) => log.push(m), close: vi.fn() };
     h.addConn(c);
     h.handleMessage('guest', { t: 'join', name: 'guest' });
+    h.setReady('guest', true);
     h.addBot(0);
     let localPoses = 0;
     h.events.on('poses', () => localPoses++);

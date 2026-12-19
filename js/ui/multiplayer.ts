@@ -1,3 +1,4 @@
+import { requestGameControl, exitGameControl, isTouchDevice } from '../systems/touch-session.ts';
 import { game } from '../state.ts';
 import { msgEl, showMenu, registerMenuHooks } from './hud.ts';
 import { registerTabHandler, showMenuScreen, type MenuShellElement } from './menu/shell.ts';
@@ -15,7 +16,6 @@ import {
   GAME_MODE_NAMES,
   MAX_PLAYERS,
   TEAM_NAMES,
-  canStartLobby,
 } from '../net/protocol.ts';
 import type {
   GameMode,
@@ -36,6 +36,9 @@ import {
   leaveMultiplayer,
   startMultiplayerMatch,
   stopMultiplayerMatch,
+  getVoiceChat,
+  startRoomVoice,
+  stopRoomVoice,
 } from '../systems/mp-game.ts';
 import { MAPS, DEFAULT_MAP } from '../maps/definitions.ts';
 import { getSelectedMapKey } from '../maps/selection.ts';
@@ -62,6 +65,7 @@ import {
   teamColor,
   type LobbyStatusElement,
 } from './mp/lobby-view.ts';
+import { showToast } from './toast.ts';
 
 // Multiplayer menus (hub, quick match, server browser, create / join, pre-game lobby, pause)
 // rendered on the menu shell, plus the in-match overlays. All remote strings (player / room
@@ -374,6 +378,7 @@ function renderHub(): void {
       tab: 'multiplayer',
       kicker: netLabel(net) + ' MULTIPLAYER',
       title: 'MULTIPLAYER',
+      dockPrimary: true,
       subtitle: 'Quick match into an open lobby, or host your own',
       content: [field('NETWORK', toggle), pickers],
       side: [who, loadout, hint],
@@ -733,9 +738,11 @@ function renderJoinCode(): void {
 function enterLobby(s: Session): void {
   detachSession();
   session = s;
+  startRoomVoice(s);
   if (s.mode !== netMode()) updatePrefs({ netMode: s.mode });
   unsubs = [
     s.on('lobby', (l) => onLobby(l)),
+    s.on('readyNotice', showToast),
     s.on('start', () => onStart()),
     s.on('closed', (reason) => onClosed(reason)),
   ];
@@ -752,7 +759,7 @@ function detachSession(): void {
 
 function onLobby(l: LobbyState): void {
   if (screen === 'lobby') updateLobby();
-  else if (screen === 'ended' && l.phase === 'lobby') backToLobby();
+  else if ((screen === 'playing' || screen === 'ended') && l.phase === 'lobby') backToLobby();
   else if (screen === 'playing' || screen === 'ended') {
     updateScoreBar(l.scores);
     if (scoreboardEl && !scoreboardEl.hidden) renderScoreboard();
@@ -786,14 +793,22 @@ function lobbyActions(): MenuAction[] {
   const me = myPlayer();
   const ready = me?.ready === true;
   const actions: MenuAction[] = [
-    {
-      id: 'ready',
-      label: ready ? 'UNREADY' : 'READY UP',
-      key: 'R',
-      primary: true,
-      disabled: !me,
-      onSelect: () => session?.setReady(!(myPlayer()?.ready === true)),
-    },
+    s.isHost
+      ? {
+          id: 'start',
+          label: 'START MATCH',
+          key: 'ENTER',
+          primary: true,
+          onSelect: () => session?.startMatch(),
+        }
+      : {
+          id: 'ready',
+          label: ready ? 'UNREADY' : 'READY UP',
+          key: 'R',
+          primary: true,
+          disabled: !me,
+          onSelect: () => session?.setReady(!(myPlayer()?.ready === true)),
+        },
     {
       id: 'loadout',
       label: 'LOADOUT',
@@ -801,6 +816,17 @@ function lobbyActions(): MenuAction[] {
       onSelect: () => openLoadoutDialog(() => session?.setLoadout({ ...getLoadout() })),
     },
   ];
+  const voice = getVoiceChat();
+  if (voice)
+    actions.push({
+      id: 'voice',
+      label: 'VOICE: ' + voice.mode.toUpperCase(),
+      key: 'K',
+      onSelect: () => {
+        voice.cycle();
+        refreshActions();
+      },
+    });
   if (modeOf(l.config) !== 'ffa') {
     const other: TeamId = me?.team === 0 ? 1 : 0;
     const full = l.players.filter((p) => p.team === other).length >= teamCapacity(l);
@@ -834,17 +860,6 @@ function lobbyActions(): MenuAction[] {
     }
   }
   actions.push({ id: 'copy', label: 'COPY INVITE CODE', key: 'C', onSelect: copyInvite });
-  if (s.isHost)
-    actions.push({
-      id: 'start',
-      label: 'START MATCH',
-      key: 'ENTER',
-      disabled: !canStartLobby(l),
-      onSelect: () => {
-        const cur = session;
-        if (cur && canStartLobby(cur.lobby)) cur.startMatch();
-      },
-    });
   actions.push({ id: 'leave', label: 'LEAVE', key: 'ESC', onSelect: leaveToMenu });
   return actions;
 }
@@ -894,7 +909,7 @@ function updateLobby(): void {
   const l = s.lobby;
   mountMenuStage().setMode(lobbyStage(s));
   lobbyStatus.update(l);
-  lobbySide.replaceChildren(buildRoster(l, s.myId, s.code));
+  lobbySide.replaceChildren(buildRoster(l, s.myId, s.code), buildVoicePanel(updateLobby));
   lobbyCard.replaceChildren(
     buildMatchCard({ lobby: l, code: s.code, net: s.mode, onCopy: copyInvite }),
   );
@@ -907,7 +922,7 @@ function backToLobby(): void {
   if (!s) return;
   stopMultiplayerMatch();
   removeOverlays();
-  if (document.pointerLockElement) document.exitPointerLock();
+  if (document.pointerLockElement || isTouchDevice()) exitGameControl();
   screen = 'lobby';
   s.setLoadout({ ...getLoadout() });
   s.setSkin(getProfile().skin);
@@ -929,13 +944,14 @@ function teardown(): void {
   const was = screen;
   screen = 'menu';
   detachSession();
+  stopRoomVoice();
   removeOverlays();
   clearLobbyWidgets();
   const s = session;
   session = null;
   if (was === 'playing' || was === 'ended') leaveMultiplayer();
   s?.leave();
-  if (document.pointerLockElement) document.exitPointerLock();
+  if (document.pointerLockElement || isTouchDevice()) exitGameControl();
 }
 
 function onClosed(reason: string): void {
@@ -957,7 +973,7 @@ function onStart(): void {
   startMultiplayerMatch(s);
   game.gameOver = false;
   try {
-    void Promise.resolve(document.body.requestPointerLock()).catch(() => showMenu());
+    void Promise.resolve(requestGameControl()).catch(() => showMenu());
   } catch {
     showMenu();
   }
@@ -971,6 +987,7 @@ function renderPause(): void {
   const s = session;
   const content: HTMLElement[] = [];
   if (s) content.push(standings(s.lobby, s.myId));
+  content.push(buildVoicePanel(renderPause));
   present(
     {
       tab: null,
@@ -986,12 +1003,66 @@ function renderPause(): void {
         label: 'RESUME',
         key: 'ESC',
         primary: true,
-        onSelect: () => void document.body.requestPointerLock(),
+        onSelect: () => void requestGameControl(),
       },
       { id: 'settings', label: 'SETTINGS', key: 'O', onSelect: () => openSettingsDialog() },
-      { id: 'quit', label: 'QUIT MATCH', key: 'Q', onSelect: leaveMatchToMenu },
+      { id: 'quit', label: 'BACK TO LOBBY', key: 'Q', onSelect: () => session?.returnToLobby?.() },
     ],
   );
+}
+
+function buildVoicePanel(refresh: () => void): HTMLElement {
+  const voice = getVoiceChat();
+  const panel = el('section', 'mm-card mm-voice');
+  if (voice) {
+    const header = el('div', 'mm-voiceHeader');
+    header.append(el('h3', 'mm-cardTitle', 'VOICE CHAT'));
+    header.append(el('span', 'mm-voiceShortcut', 'K · CYCLE'));
+    panel.append(header);
+    const modeRow = el('div', 'mm-voiceMode');
+    const modeInfo = el('div', 'mm-voiceModeInfo');
+    modeInfo.append(el('span', 'mm-label', 'CHANNEL'));
+    modeInfo.append(
+      el(
+        'span',
+        'mm-voiceModeValue',
+        voice.mode === 'team' ? 'TEAM ONLY' : voice.mode.toUpperCase(),
+      ),
+    );
+    const mode = button('CHANGE', 'mm-btn mm-voiceButton', () => {
+      voice.cycle();
+      refresh();
+    });
+    mode.setAttribute('aria-label', `Change voice channel, currently ${voice.mode}`);
+    modeRow.append(modeInfo, mode);
+    panel.append(modeRow);
+    const players = voice.players();
+    const playersHeader = el('div', 'mm-voicePlayersHeader');
+    playersHeader.append(el('span', 'mm-label', `PLAYERS · ${players.length}`));
+    panel.append(playersHeader);
+    if (!players.length) panel.append(el('p', 'mm-voiceEmpty', 'No other players in voice chat'));
+    else {
+      const all = button('MUTE ALL', 'mm-btn mm-voiceButton', () => {
+        voice.setAllMuted(!players.every((p) => voice.isMuted(p.id)));
+        refresh();
+      });
+      if (players.every((p) => voice.isMuted(p.id))) all.textContent = 'UNMUTE ALL';
+      playersHeader.append(all);
+      for (const player of players) {
+        const row = el('div', 'mm-voicePlayer');
+        row.append(el('span', 'mm-voicePlayerName', player.name));
+        const muted = voice.isMuted(player.id);
+        const toggle = button(muted ? 'UNMUTE' : 'MUTE', 'mm-btn mm-voiceButton', () => {
+          voice.setMuted(player.id, !voice.isMuted(player.id));
+          refresh();
+        });
+        toggle.setAttribute('aria-label', `${muted ? 'Unmute' : 'Mute'} ${player.name}`);
+        row.append(toggle);
+        panel.append(row);
+      }
+    }
+  }
+  return panel;
 }
 
 function leaveMatchToMenu(): void {
@@ -1186,6 +1257,13 @@ function setScoreboard(visible: boolean): void {
 }
 
 document.addEventListener('keydown', (e: KeyboardEvent) => {
+  if (screen === 'ended' && !e.repeat && e.code === 'KeyK') {
+    getVoiceChat()?.cycle();
+    const voiceButton = endEl?.querySelector<HTMLButtonElement>('.mm-aarVoice');
+    if (voiceButton)
+      voiceButton.textContent = `VOICE: ${getVoiceChat()?.mode.toUpperCase() ?? 'MUTE'} (K)`;
+    return;
+  }
   if (e.key !== 'Tab') return;
   if (screen === 'playing') {
     e.preventDefault();
@@ -1209,7 +1287,7 @@ window.addEventListener('mp:end', (e: Event) => {
   const d = (e as CustomEvent<EndMsg>).detail;
   screen = 'ended';
   setScoreboard(false);
-  if (document.pointerLockElement) document.exitPointerLock();
+  if (document.pointerLockElement || isTouchDevice()) exitGameControl();
   msgEl.classList.add('hidden');
   updateScoreBar(d.scores);
 
@@ -1280,6 +1358,18 @@ window.addEventListener('mp:end', (e: Event) => {
   const leave = button('LEAVE', 'mpBtn mm-aarLeave', leaveMatchToMenu);
   leave.title = 'Leave the match (Esc)';
   const actions = el('div', 'mm-aarActions');
+  const voice = getVoiceChat();
+  if (voice) {
+    const voiceButton = button(
+      `VOICE: ${voice.mode.toUpperCase()} (K)`,
+      'mpBtn mm-aarVoice',
+      () => {
+        voice.cycle();
+        voiceButton.textContent = `VOICE: ${voice.mode.toUpperCase()} (K)`;
+      },
+    );
+    actions.append(voiceButton);
+  }
   if (s.isHost && s.returnToLobby) {
     const again = button('BACK TO LOBBY', 'mpBtn primary mm-aarLobby', () => s.returnToLobby?.());
     again.title = 'Bring everyone back to the lobby for another match (Enter)';

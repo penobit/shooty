@@ -335,8 +335,14 @@
   align-items: center;
   gap: 8px 10px;
 }
+#msg menu-shell .msActions:has([data-action='again']) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
 #msg menu-shell .msAction {
   display: inline-flex;
+  width: auto;
+  flex-shrink: 0;
   align-items: center;
   gap: 10px;
   min-height: 40px;
@@ -622,7 +628,8 @@ body.menu-stage-on #msg menu-shell[data-layout='panel'] .msBody {
 
 /* ---- bottom dock over the stage: thin link bar left, mode card + big button right ---- */
 #msg menu-shell[data-layout='home'] .msBottom,
-#msg menu-shell[data-layout='lobby'] .msBottom {
+#msg menu-shell[data-layout='lobby'] .msBottom,
+#msg menu-shell[data-dock-primary] .msBottom {
   flex-direction: row;
   align-items: flex-end;
   justify-content: space-between;
@@ -645,6 +652,16 @@ body.menu-stage-on #msg menu-shell[data-layout='panel'] .msBody {
   align-items: stretch;
   gap: 8px;
   flex: 0 0 min(340px, 34vw);
+}
+#msg menu-shell[data-dock-primary] > .msCtaDock {
+  position: absolute;
+  z-index: 3;
+  right: 40px;
+  bottom: 18px;
+  width: min(340px, 34vw);
+}
+#msg menu-shell[data-dock-primary] .msBottom {
+  padding-right: calc(min(340px, 34vw) + 60px);
 }
 #msg menu-shell .msCtaInfo {
   padding: 10px 16px;
@@ -703,6 +720,9 @@ body.menu-stage-on #msg menu-shell[data-layout='panel'] .msBody {
 
 /* ---- responsive (down to ~1000px and a little below) ---- */
 @media (max-width: 1200px) {
+  #msg menu-shell[data-dock-primary] > .msCtaDock {
+    right: 24px;
+  }
   #msg menu-shell .msTop,
   #msg menu-shell .msBody,
   #msg menu-shell .msBottom {
@@ -721,6 +741,12 @@ body.menu-stage-on #msg menu-shell[data-layout='panel'] .msBody {
   }
 }
 @media (max-width: 900px) {
+  #msg menu-shell[data-dock-primary] > .msCtaDock {
+    width: 260px;
+  }
+  #msg menu-shell[data-dock-primary] .msBottom {
+    padding-right: 300px;
+  }
   #msg menu-shell[data-layout='lobby'] .msBody {
     grid-template-columns: minmax(0, 1fr) minmax(200px, 280px);
   }
@@ -742,4 +768,24 @@ body.menu-stage-on #msg menu-shell[data-layout='panel'] .msBody {
     font-size: 12px;
     padding-right: 12px;
   }
+}
+game-toast {
+  position: fixed;
+  z-index: 10000;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(90vw, 600px);
+  padding: 18px 26px;
+  border: 1px solid rgba(255, 197, 104, 0.7);
+  background: rgba(15, 20, 29, 0.96);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.5;
+  pointer-events: none;
 }

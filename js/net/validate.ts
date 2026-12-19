@@ -200,6 +200,8 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
     }
     case 'ready':
       return typeof raw.ready === 'boolean' ? { t: 'ready', ready: raw.ready } : null;
+    case 'returnToLobby':
+      return { t: 'returnToLobby' };
     case 'loadout': {
       const loadout = parseLoadout(raw.loadout);
       return loadout ? { t: 'loadout', loadout } : null;
@@ -433,6 +435,10 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
         t: 'reject',
         reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 100) : 'Rejected',
       };
+    case 'readyNotice':
+      return typeof raw.message === 'string'
+        ? { t: 'readyNotice', message: raw.message.slice(0, 200) }
+        : null;
     case 'start':
       return { t: 'start' };
     case 'poses': {

@@ -9,15 +9,13 @@ import type { MenuAction, MenuScreen, MenuTab } from './menu/types.ts';
 import type { LineupMember } from './lobby/lineup.ts';
 import type { MenuStageMode } from './lobby/menu-stage.ts';
 import type { RoundHudElement } from './round-hud.ts';
-import {
-  leaveMultiplayer,
-  startMultiplayerMatch,
-  stopMultiplayerMatch,
-} from '../systems/mp-game.ts';
+import { startMultiplayerMatch, stopMultiplayerMatch } from '../systems/mp-game.ts';
 import { openLoadoutDialog } from './menu/loadout-panel.ts';
 import { openSettingsDialog } from './menu/settings-panel.ts';
+import type { VoiceChat } from '../net/voice.ts';
 
 const hud = vi.hoisted(() => ({ showMenu: vi.fn() }));
+const voiceState = vi.hoisted(() => ({ current: null as VoiceChat | null }));
 const hooks = vi.hoisted(() => ({
   override: null as null | (() => boolean),
   extra: null as null | (() => MenuAction[]),
@@ -146,6 +144,9 @@ vi.mock('../net/session.ts', () => ({
 }));
 vi.mock('../net/matchmaking.ts', () => ({ findMatch: vi.fn() }));
 vi.mock('../systems/mp-game.ts', () => ({
+  getVoiceChat: () => voiceState.current,
+  startRoomVoice: vi.fn(),
+  stopRoomVoice: vi.fn(),
   startMultiplayerMatch: vi.fn(),
   stopMultiplayerMatch: vi.fn(),
   leaveMultiplayer: vi.fn(),
@@ -206,7 +207,10 @@ function makeSession(overrides: Partial<Session> & { lobby?: LobbyState } = {}):
     setReady: vi.fn(),
     setLoadout: vi.fn(),
     setSkin: vi.fn(),
-    startMatch: vi.fn(() => events.emit('start')),
+    startMatch: vi.fn(() => {
+      session.lobby.phase = 'playing';
+      events.emit('start');
+    }),
     sendPose: vi.fn(),
     sendWeaponAction: vi.fn(),
     sendShot: vi.fn(),
@@ -241,6 +245,32 @@ afterEach(() => {
   for (const id of ['leave', 'quit', 'cancel']) if (act(id)) press(id);
   store.prefs.netMode = 'internet';
   store.prefs.gameMode = 'tdm';
+  voiceState.current = null;
+});
+
+it('renders voice channel and player mute controls in the lobby', async () => {
+  const { session } = makeSession();
+  const muted = new Set<string>();
+  const voice = {
+    mode: 'mute',
+    players: () => session.lobby.players.slice(1),
+    isMuted: (id: string) => muted.has(id),
+    setMuted: (id: string, value: boolean) => (value ? muted.add(id) : muted.delete(id)),
+    setAllMuted: (value: boolean) => (value ? muted.add('blue-1') : muted.delete('blue-1')),
+    cycle: () => {
+      voice.mode = 'team';
+    },
+  };
+  voiceState.current = voice as unknown as VoiceChat;
+  await enterLobby(session);
+  expect(menu.querySelector('.mm-voiceModeValue')?.textContent).toBe('MUTE');
+  clickButton(menu, 'CHANGE');
+  expect(menu.querySelector('.mm-voiceModeValue')?.textContent).toBe('TEAM ONLY');
+  expect(menu.querySelector('.mm-voicePlayerName')?.textContent).toBe('Blue');
+  clickButton(menu, 'MUTE');
+  expect(menu.querySelector('[aria-label="Unmute Blue"]')).not.toBeNull();
+  clickButton(menu, 'UNMUTE ALL');
+  expect(menu.querySelector('[aria-label="Mute Blue"]')).not.toBeNull();
 });
 
 it('adds multiplayer entries to the main menu and opens the hub', () => {
@@ -252,6 +282,7 @@ it('adds multiplayer entries to the main menu and opens the hub', () => {
   expect(store.prefs.netMode).toBe('lan');
   expect(title()).toBe('MULTIPLAYER');
   expect(shellState.screen?.tab).toBe('multiplayer');
+  expect(shellState.screen?.dockPrimary).toBe(true);
   expect(shellState.screen?.kicker).toBe('LAN MULTIPLAYER');
   expect(menu.querySelector('.mm-whoName')?.textContent).toBe('Ace');
   expect(menu.querySelector('.loadoutSummary')).not.toBeNull();
@@ -614,19 +645,15 @@ it('runs a host team lobby: stage, roster, ready, team switch, copy and start ga
   expect(menu.querySelector('.mm-matchCard')?.textContent).toContain('ONLINE · PRIVATE');
   expect(menu.querySelector('.mm-code')?.textContent).toBe('WXYZ');
   expect(shellState.actions.map((a) => a.id)).toEqual([
-    'ready',
+    'start',
     'loadout',
     'team',
     'copy',
-    'start',
     'leave',
   ]);
-  expect(act('ready')).toMatchObject({ label: 'READY UP', key: 'R', primary: true });
-  expect(act('start')).toMatchObject({ key: 'ENTER', disabled: true });
+  expect(act('start')).toMatchObject({ label: 'START MATCH', key: 'ENTER', primary: true });
   expect(act('team')?.label).toBe('SWITCH TO BLUE');
 
-  press('ready');
-  expect(session.setReady).toHaveBeenCalledWith(true);
   press('team');
   expect(session.setTeam).toHaveBeenCalledWith(1);
   vi.mocked(session.setLoadout).mockClear();
@@ -660,14 +687,10 @@ it('runs a host team lobby: stage, roster, ready, team switch, copy and start ga
   expect(menu.querySelectorAll('.mm-rosterTeam')).toHaveLength(2);
   expect(menu.querySelector('.mm-roster b')).toBeNull();
   expect(menu.querySelectorAll('.mm-rosterRow.ready')).toHaveLength(2);
-  expect(act('ready')?.label).toBe('UNREADY');
   expect(act('team')?.disabled).toBe(false);
-  expect(act('start')?.disabled).toBe(false);
   expect(menu.querySelector('.mm-lobbyHeadline')?.textContent).toBe(
     'WAITING FOR PLAYERS TO READY UP · 2/3 READY',
   );
-  press('ready');
-  expect(session.setReady).toHaveBeenLastCalledWith(false);
 
   // full other team: no switching
   session.lobby.players.push({
@@ -736,6 +759,10 @@ it('runs a non-host free for all lobby and returns to the hub when the host clos
 
 it('starts the match, drives overlays and the pause screen, and handles pointer lock failures', async () => {
   const { session, events } = makeSession({ code: 'PLAY' });
+  session.returnToLobby = vi.fn(() => {
+    session.lobby.phase = 'lobby';
+    events.emit('lobby', session.lobby);
+  });
   session.lobby.players[0]!.id = 'tfps-PLAY';
   (session as { myId: string }).myId = 'tfps-PLAY';
   await enterLobby(session);
@@ -768,10 +795,17 @@ it('starts the match, drives overlays and the pause screen, and handles pointer 
   document.dispatchEvent(new Event('pointerlockerror'));
   expect(hud.showMenu).toHaveBeenCalledTimes(1);
   press('quit');
-  expect(leaveMultiplayer).toHaveBeenCalled();
-  expect(title()).toBe('MULTIPLAYER');
+  expect(session.returnToLobby).toHaveBeenCalled();
+  expect(stopMultiplayerMatch).toHaveBeenCalled();
+  expect(session.leave).not.toHaveBeenCalled();
+  expect(title()).toBe(session.lobby.config.name);
+  press('leave');
 
   const rejected = makeSession({ code: 'REJ1' });
+  rejected.session.returnToLobby = vi.fn(() => {
+    rejected.session.lobby.phase = 'lobby';
+    rejected.events.emit('lobby', rejected.session.lobby);
+  });
   await enterLobby(rejected.session);
   stubPointerLock(vi.fn(() => Promise.reject(new Error('Denied'))));
   hud.showMenu.mockClear();
@@ -779,8 +813,13 @@ it('starts the match, drives overlays and the pause screen, and handles pointer 
   await vi.waitFor(() => expect(hud.showMenu).toHaveBeenCalledTimes(1));
   expect(hooks.override?.()).toBe(true); // what the real showMenu does: pause screen
   press('quit');
+  press('leave');
 
   const throwing = makeSession({ code: 'THR1' });
+  throwing.session.returnToLobby = vi.fn(() => {
+    throwing.session.lobby.phase = 'lobby';
+    throwing.events.emit('lobby', throwing.session.lobby);
+  });
   await enterLobby(throwing.session);
   stubPointerLock(() => {
     throw new Error('Unavailable');
@@ -790,6 +829,7 @@ it('starts the match, drives overlays and the pause screen, and handles pointer 
   expect(hud.showMenu).toHaveBeenCalledTimes(1);
   expect(hooks.override?.()).toBe(true);
   press('quit');
+  press('leave');
 });
 
 it('drives the kill feed, scoreboard and the after-action report with back to lobby', async () => {

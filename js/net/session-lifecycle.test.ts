@@ -86,6 +86,7 @@ it('creates a host room and applies host actions only while playing', async () =
   expect(session.isHost).toBe(true);
   expect(session.code).toHaveLength(4);
   expect(session.myId).toBe('tfps-ABCD');
+  session.addBot?.(1);
   session.setTeam(0);
   session.sendPose(pose, weapons);
   session.startMatch();
@@ -127,6 +128,7 @@ it('joins a normalized room and sends actions only during a match', async () => 
 it('routes hold actions and plates through the host and client sessions', async () => {
   fake.peer = new FakePeer();
   const host = await createRoom('internet', 'Host', { ...config, mode: 'bomb', map: 'downtown' });
+  host.addBot?.(1);
   expect(host.lobby.config.mode).toBe('bomb');
   const vitals = vi.fn();
   host.on('vitals', vitals);

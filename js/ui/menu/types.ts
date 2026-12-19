@@ -44,6 +44,8 @@ export interface MenuScreen {
   actions: MenuAction[];
   /** Default 'panel'. */
   layout?: MenuLayout;
+  /** Place the primary action in the large bottom-right dock, including on panel screens. */
+  dockPrimary?: boolean;
   /** 3D backdrop. Default { kind: 'showcase' }. */
   stage?: MenuStageMode;
   /** home / lobby: card above the big button (e.g. the selected mode and map). */

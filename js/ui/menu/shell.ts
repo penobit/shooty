@@ -90,6 +90,7 @@ class MenuShell extends HTMLElement implements MenuShellElement {
 
     this.layout = screen.layout ?? 'panel';
     this.dataset['layout'] = this.layout;
+    this.toggleAttribute('data-dock-primary', screen.dockPrimary === true);
     const titleBlock = el('div', 'msTitleBlock');
     if (screen.kicker) titleBlock.append(el('div', 'msKicker', screen.kicker));
     titleBlock.append(el('h1', 'msTitle', screen.title));
@@ -122,7 +123,8 @@ class MenuShell extends HTMLElement implements MenuShellElement {
     this.statusEl.setAttribute('role', 'status');
     this.statusEl.hidden = true;
     this.actionBar = el('div', 'msActions');
-    if (overStage) {
+    let externalDock: HTMLElement | null = null;
+    if (overStage || screen.dockPrimary) {
       const left = el('div', 'msBottomLeft');
       if (screen.bottomLeft && screen.bottomLeft.length > 0) {
         const card = el('div', 'msCorner');
@@ -138,13 +140,16 @@ class MenuShell extends HTMLElement implements MenuShellElement {
       }
       this.ctaHost = el('div', 'msCtaHost');
       dock.append(this.ctaHost);
-      bottom.append(left, dock);
+      bottom.append(left);
+      if (screen.dockPrimary && !overStage) externalDock = dock;
+      else bottom.append(dock);
     } else {
       this.ctaHost = null;
       bottom.append(this.statusEl, this.actionBar);
     }
 
     this.replaceChildren(fx, top, body, bottom);
+    if (externalDock) this.append(externalDock);
     this.setActions(screen.actions);
   }
 

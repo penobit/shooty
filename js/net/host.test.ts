@@ -33,6 +33,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   for (const x of [a, b, c]) {
     h.addConn(x);
     h.handleMessage(x.id, { t: 'join', name: x.id, team: 0 });
+    h.setReady(x.id, true);
   }
   const l = h.lobby;
   ok(l.players.length === 3, 'full at 3');
@@ -79,6 +80,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   for (const peer of [victim, rival]) {
     weaponsHost.addConn(peer);
     weaponsHost.handleMessage(peer.id, { t: 'join', name: peer.id });
+    weaponsHost.setReady(peer.id, true);
   }
   const customized = {
     ...DEFAULT_CUSTOMIZATION,

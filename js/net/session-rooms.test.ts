@@ -122,10 +122,11 @@ it('lets the host return everyone to the lobby after a match', async () => {
   fake.peer = new FakePeer();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
   const session = await createRoom('lan', 'Host', config);
+  session.addBot?.(1);
   session.startMatch();
   expect(session.lobby.phase).toBe('playing');
-  session.returnToLobby?.(); // not ended yet: ignored
-  expect(session.lobby.phase).toBe('playing');
+  session.returnToLobby?.();
+  expect(session.lobby.phase).toBe('lobby');
   session.leave();
 });
 
@@ -142,7 +143,9 @@ it('sends ready and loadout from clients', async () => {
   const session = await pending;
   session.setReady(true);
   session.setLoadout({ kit: 'assault', primary: 'ar', secondary: 'pistol' });
+  peer.connection.emit('data', { t: 'start' });
   session.returnToLobby?.();
+  expect(peer.connection.send).toHaveBeenCalledWith({ t: 'returnToLobby' });
   expect(peer.connection.send).toHaveBeenCalledWith({ t: 'ready', ready: true });
   expect(peer.connection.send).toHaveBeenCalledWith({
     t: 'loadout',
