@@ -6,6 +6,7 @@ export const SKIN_KEYS = [
   'rick',
   'morty',
   'link',
+  'pouria-vali',
 ] as const;
 export type SkinKey = (typeof SKIN_KEYS)[number];
 export const DEFAULT_SKIN: SkinKey = 'soldier';
@@ -22,6 +23,11 @@ export const SKINS: Record<SkinKey, { name: string; description: string; color: 
   rick: { name: 'Rick', description: 'A scientist from another dimension.', color: 0x90d5db },
   morty: { name: 'Morty', description: 'An interdimensional adventurer.', color: 0xf3d34f },
   link: { name: 'Link', description: 'The hero of Hyrule.', color: 0x62a64a },
+  'pouria-vali': {
+    name: 'Pouria Vali',
+    description: 'A legendary Persian champion.',
+    color: 0x9b91bd,
+  },
 };
 
 export function isSkinKey(value: unknown): value is SkinKey {

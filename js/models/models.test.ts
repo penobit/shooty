@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../core/scene.ts', () => ({
@@ -33,6 +34,45 @@ beforeAll(() => {
 });
 
 describe('model construction and lifecycle', () => {
+  it('builds Pouria Vali with his distinctive robe and white facial hair', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const { isSkinKey } = await import('../skins/definitions.ts');
+    expect(isSkinKey('pouria-vali')).toBe(true);
+    expect(readFileSync('assets/menu/characters/pouria-vali.svg', 'utf8')).toContain('<svg');
+    const model = buildEnemyModel('pouria-vali');
+    for (const name of [
+      'pouriaHair',
+      'pouriaHairline',
+      'pouriaBeard',
+      'pouriaMoustache',
+      'pouriaEyebrow',
+      'pouriaRobe',
+      'pouriaUndershirt',
+      'pouriaLapel',
+    ]) {
+      expect(model.getObjectByName(name), name).toBeDefined();
+    }
+    expect(model.userData.head).toBeInstanceOf(THREE.Group);
+    const robe = model.getObjectByName('pouriaRobe') as THREE.Mesh<THREE.CylinderGeometry>;
+    const belt = model.getObjectByName('utilityBelt') as THREE.Mesh;
+    expect(robe.geometry.parameters.radiusTop).toBeGreaterThanOrEqual(0.3);
+    expect(robe.geometry.parameters.radiusBottom).toBeGreaterThan(
+      robe.geometry.parameters.radiusTop,
+    );
+    expect(belt.scale.x).toBeGreaterThanOrEqual(1.8);
+    for (const [leg, knee, foot] of [
+      [model.userData.legL, model.userData.kneeL, model.userData.footL],
+      [model.userData.legR, model.userData.kneeR, model.userData.footR],
+    ] as THREE.Group[][]) {
+      expect(
+        [...leg!.children, ...knee!.children]
+          .filter((part) => part instanceof THREE.Mesh)
+          .every((part) => !part.visible),
+      ).toBe(true);
+      expect(foot!.children.every((part) => part.visible)).toBe(true);
+    }
+    disposeEnemyModel(model);
+  });
   it('creates a centered ballistic plate and two articulated hands', async () => {
     const { plateShape, makePlateGeometry } = await import('./armor-plate.ts');
     const { buildWeaponPalm, addHands } = await import('./hands.ts');

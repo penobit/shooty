@@ -18,6 +18,7 @@ export function updateHandStyle(): void {
     rick: [0xe3b19c, 0xe9f0e9],
     morty: [0xe5b79e, 0xf3d34f],
     link: [0xe5b79e, 0x4c8f42],
+    'pouria-vali': [0xe4b49e, 0x9b91bd],
   };
   materials.skin.color.setHex(colors[currentSkin][0]);
   materials.sleeve.color.setHex(colors[currentSkin][1]);

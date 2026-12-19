@@ -16,8 +16,17 @@ it('selects and highlights an operator', () => {
   button?.click();
   expect(getProfile().skin).toBe('spider-man');
   expect(button?.getAttribute('aria-pressed')).toBe('true');
-  expect(panel.querySelectorAll('button')).toHaveLength(7);
-  for (const key of ['soldier', 'hello-kitty', 'spider-man', 'batman', 'rick', 'morty', 'link']) {
+  expect(panel.querySelectorAll('button')).toHaveLength(8);
+  for (const key of [
+    'soldier',
+    'hello-kitty',
+    'spider-man',
+    'batman',
+    'rick',
+    'morty',
+    'link',
+    'pouria-vali',
+  ]) {
     const tile = panel.querySelector<HTMLButtonElement>(`[data-skin="${key}"]`);
     expect(tile?.querySelector('img')?.getAttribute('src')).toBe(
       `/assets/menu/characters/${key}.svg`,
@@ -27,7 +36,7 @@ it('selects and highlights an operator', () => {
   }
 });
 
-it.each(['rick', 'morty', 'link'] as const)('selects %s as the operator', (skin) => {
+it.each(['rick', 'morty', 'link', 'pouria-vali'] as const)('selects %s as the operator', (skin) => {
   const panel = buildCharacterPanel();
   document.body.append(panel);
   const button = panel.querySelector<HTMLButtonElement>(`[data-skin="${skin}"]`);

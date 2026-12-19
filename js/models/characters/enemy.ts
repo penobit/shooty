@@ -101,6 +101,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
       rick: [0xe9f0e9, 0x98d9df, 0xb5e1e4],
       morty: [0xf3d34f, 0x633f2c, 0xf3d34f],
       link: [0x4c8f42, 0x477b3b, 0x4c8f42],
+      'pouria-vali': [0x9b91bd, 0xe4b49e, 0x713b70],
     }[skin];
     for (const material of [m.uniform, m.helmet, m.vest]) {
       material.map = null;
@@ -114,7 +115,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     m.gear.color.setHex(palette[2]!);
     m.boot.color.setHex(palette[1]!);
     m.eye.color.setHex(skin === 'hello-kitty' ? 0x171717 : 0xffffff);
-    if (skin === 'rick' || skin === 'morty' || skin === 'link') {
+    if (skin === 'rick' || skin === 'morty' || skin === 'link' || skin === 'pouria-vali') {
       m.skin.color.setHex(0xe4b49e);
       m.glove.color.copy(m.skin.color);
       m.boot.color.setHex(0x4a3830);
@@ -208,7 +209,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
         [0.001, 1.01],
       ],
       pants,
-      1.3,
+      skin === 'pouria-vali' ? 1.8 : 1.3,
       0.68,
     ),
     'torso',
@@ -217,11 +218,11 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
 
   const belt = add(hips, cyl(0.19, 0.075, beltMaterial, 32), 'torso');
   belt.name = 'utilityBelt';
-  belt.scale.set(1.32, 1, 0.74);
+  belt.scale.set(skin === 'pouria-vali' ? 1.8 : 1.32, 1, 0.74);
   belt.position.set(0, 0.9, 0);
 
   // belt pouches on each hip
-  for (const side of skin === 'spider-man' ? [] : [-1, 1]) {
+  for (const side of skin === 'spider-man' || skin === 'pouria-vali' ? [] : [-1, 1]) {
     add(hips, rbox(0.1, 0.13, 0.1, beltMaterial, 0.02), 'torso').position.set(
       side * 0.25,
       0.88,
@@ -246,7 +247,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
         [0.001, 1.55],
       ],
       m.uniform,
-      1.35,
+      skin === 'pouria-vali' ? 1.95 : 1.35,
       0.7,
     ),
     'torso',
@@ -254,9 +255,11 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   );
 
   // plate carrier front / back plates and side panels
-  add(upper, rbox(0.44, 0.4, 0.085, m.vest, 0.03), 'torso').position.set(0, 1.2, 0.15);
-  add(upper, rbox(0.44, 0.4, 0.085, m.vest, 0.03), 'torso').position.set(0, 1.2, -0.15);
-  for (const side of [-1, 1]) {
+  if (skin !== 'pouria-vali') {
+    add(upper, rbox(0.44, 0.4, 0.085, m.vest, 0.03), 'torso').position.set(0, 1.2, 0.15);
+    add(upper, rbox(0.44, 0.4, 0.085, m.vest, 0.03), 'torso').position.set(0, 1.2, -0.15);
+  }
+  for (const side of skin === 'pouria-vali' ? [] : [-1, 1]) {
     add(
       upper,
       rbox(0.1, 0.36, 0.22, skin === 'spider-man' ? m.uniform : m.vest, 0.03),
@@ -267,11 +270,11 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   }
 
   // front magazine pouches
-  for (const x of skin === 'spider-man' ? [] : [-0.13, 0, 0.13]) {
+  for (const x of skin === 'spider-man' || skin === 'pouria-vali' ? [] : [-0.13, 0, 0.13]) {
     add(upper, rbox(0.1, 0.14, 0.07, m.gear, 0.02), 'torso', true).position.set(x, 1.12, 0.225);
   }
   // radio on the chest rig with antenna
-  if (skin !== 'spider-man') {
+  if (skin !== 'spider-man' && skin !== 'pouria-vali') {
     add(upper, rbox(0.055, 0.12, 0.035, m.gear, 0.01), 'torso').position.set(0.2, 1.36, 0.19);
     add(upper, cyl(0.004, 0.3, m.gear, 6), 'torso').position.set(0.24, 1.52, 0.12);
   }
@@ -323,20 +326,24 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   const eyeR = hAdd(ball(0.018, m.eye, 12), 'head');
   eyeR.scale.set(1, 1, 0.5);
   eyeR.position.set(0.05, 0.165, 0.13);
+  if (skin === 'pouria-vali') {
+    eyeL.visible = false;
+    eyeR.visible = false;
+  }
   group.userData.eyes = [eyeL, eyeR];
 
   // ---- arms (shoulder pivots in upper group; IK sets the rotations) ----
   // side -1 is the enemy's right arm (-X), side +1 the left.
   const makeArm = (side: number): { pivot: THREE.Group; elbow: THREE.Group; hand: THREE.Mesh } => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.245, 1.44, 0);
-    add(pivot, ball(0.068, m.uniform, 16), 'arm', true); // shoulder
+    pivot.position.set(side * (skin === 'pouria-vali' ? 0.34 : 0.245), 1.44, 0);
+    add(pivot, ball(skin === 'pouria-vali' ? 0.105 : 0.068, m.uniform, 16), 'arm', true); // shoulder
     add(
       pivot,
       segment(
         new THREE.Vector3(0, 0, 0),
         new THREE.Vector3(0, -ARM.upper, 0),
-        0.058,
+        skin === 'pouria-vali' ? 0.095 : 0.058,
         m.uniform,
         12,
       ),
@@ -347,13 +354,13 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     const elbow = new THREE.Group();
     elbow.position.set(0, -ARM.upper, 0);
     pivot.add(elbow);
-    add(elbow, ball(0.05, m.uniform, 12), 'arm'); // elbow
+    add(elbow, ball(skin === 'pouria-vali' ? 0.085 : 0.05, m.uniform, 12), 'arm'); // elbow
     add(
       elbow,
       segment(
         new THREE.Vector3(0, 0, 0),
         new THREE.Vector3(0, -ARM.fore, 0),
-        0.05,
+        skin === 'pouria-vali' ? 0.082 : 0.05,
         skin === 'batman' || skin === 'spider-man' ? m.glove : m.uniform,
         12,
       ),
@@ -396,7 +403,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     const mask = detail(head, ball(skin === 'hello-kitty' ? 0.15 : 0.13, m.skin, 24));
     mask.scale.set(skin === 'hello-kitty' ? 1.15 : 0.85, 1, 0.9);
     mask.position.set(0, 0.18, 0.045);
-    for (const side of [-1, 1]) {
+    for (const side of skin === 'pouria-vali' ? [] : [-1, 1]) {
       const human = skin === 'rick' || skin === 'morty' || skin === 'link';
       const eye = detail(head, ball(skin === 'hello-kitty' ? 0.012 : 0.025, m.eye, 12));
       eye.scale.set(skin === 'hello-kitty' || human ? 1 : 1.5, 1, 0.35);
@@ -405,6 +412,60 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
         const pupil = detail(head, ball(0.007, m.metal, 10));
         pupil.position.set(side * 0.055, 0.19, 0.18);
       }
+    }
+    if (skin === 'pouria-vali') {
+      const white = new THREE.MeshStandardMaterial({ color: 0xe9eceb, roughness: 0.85 });
+      const undershirt = new THREE.MeshStandardMaterial({ color: 0x8dbbd0, roughness: 0.9 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x201c20, roughness: 0.8 });
+      materials.push(white, undershirt, dark);
+      hitMaterials.push(white, undershirt, dark);
+      const hair = detail(head, ball(0.14, white, 24));
+      hair.name = 'pouriaHair';
+      hair.scale.set(0.95, 1.12, 0.75);
+      hair.position.set(0, 0.2, -0.035);
+      const hairline = detail(head, ball(0.115, white, 24));
+      hairline.name = 'pouriaHairline';
+      hairline.scale.set(1, 0.35, 0.55);
+      hairline.position.set(0, 0.295, 0.065);
+      for (const side of [-1, 1]) {
+        const lock = detail(head, ball(0.07, white, 16));
+        lock.scale.set(0.7, 1.65, 0.8);
+        lock.position.set(side * 0.105, 0.12, -0.04);
+        const eye = detail(head, ball(0.009, dark, 12));
+        eye.position.set(side * 0.047, 0.205, 0.167);
+        const brow = detail(head, rbox(0.068, 0.022, 0.025, white, 0.01));
+        brow.name = 'pouriaEyebrow';
+        brow.position.set(side * 0.05, 0.24, 0.163);
+        const moustache = detail(head, ball(0.047, white, 16));
+        moustache.name = 'pouriaMoustache';
+        moustache.scale.set(1.15, 0.55, 0.55);
+        moustache.position.set(side * 0.042, 0.13, 0.17);
+      }
+      const beard = detail(head, ball(0.12, white, 24));
+      beard.name = 'pouriaBeard';
+      beard.scale.set(1.05, 0.65, 0.65);
+      beard.position.set(0, 0.075, 0.095);
+      const nose = detail(head, ball(0.024, m.skin, 16));
+      nose.scale.set(0.8, 1.3, 0.7);
+      nose.position.set(0, 0.17, 0.175);
+      const shirt = detail(
+        upper,
+        new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.18, 3), undershirt),
+      );
+      shirt.name = 'pouriaUndershirt';
+      shirt.rotation.z = Math.PI;
+      shirt.position.set(0, 1.39, 0.16);
+      const lapel = detail(upper, rbox(0.018, 0.4, 0.018, m.uniform, 0.006));
+      lapel.name = 'pouriaLapel';
+      lapel.rotation.z = -0.55;
+      lapel.position.set(-0.04, 1.2, 0.145);
+      const robe = detail(
+        hips,
+        new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.37, 0.72, 32, 1, true), m.uniform),
+      );
+      robe.name = 'pouriaRobe';
+      robe.scale.z = 0.7;
+      robe.position.y = 0.49;
     }
     if (skin === 'rick') {
       // A fan of broad spikes surrounds the crown and sides behind the face.
@@ -551,7 +612,13 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     calf.position.set(0, -0.13, -0.015);
     add(
       knee,
-      rbox(0.13, 0.12, 0.06, skin === 'morty' || skin === 'spider-man' ? pants : m.gear, 0.025),
+      rbox(
+        0.13,
+        0.12,
+        0.06,
+        skin === 'morty' || skin === 'spider-man' || skin === 'pouria-vali' ? pants : m.gear,
+        0.025,
+      ),
       'leg',
     ).position.set(0, 0, 0.085);
 
@@ -582,6 +649,14 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   };
   const legL = makeLeg(1); // enemy's left (+X)
   const legR = makeLeg(-1); // enemy's right (-X)
+  if (skin === 'pouria-vali') {
+    // Keep the animated hit rig and feet, but do not draw legs through the robe.
+    for (const leg of [legL, legR]) {
+      for (const part of [...leg.hip.children, ...leg.knee.children]) {
+        if (part instanceof THREE.Mesh) part.visible = false;
+      }
+    }
+  }
   group.userData.legL = legL.hip;
   group.userData.legR = legR.hip;
   group.userData.kneeL = legL.knee;
