@@ -14,6 +14,7 @@ import { displayHeldFirearm } from '../../models/weapons/firearms.ts';
 import { lookQuat, solveArm } from '../../systems/enemy-rig.ts';
 import type { TeamId } from '../../net/protocol.ts';
 import type { FirearmKey } from '../../weapons/types.ts';
+import { FIREARM_CATALOG } from '../../weapons/catalog.ts';
 import { teamColor } from './lineup-plate.ts';
 import { angleDelta, solveLeg } from './lineup-pose.ts';
 import { DEFAULT_SKIN, type SkinKey } from '../../skins/definitions.ts';
@@ -29,7 +30,7 @@ const POLE_R = new THREE.Vector3(-0.2, -1, -0.3);
 const POLE_L = new THREE.Vector3(0.15, -1, -0.2);
 const LOW_YAW = 0.5; // muzzle angled across the body
 const LOW_PITCH = -0.62;
-const HELD_MAX_LENGTH = 1.15; // metres: longest a held firearm gets on the avatar
+const HELD_MAX_LENGTH = 0.85; // metres, measured along the weapon's local barrel axis
 const HEAD_OFFSET = new THREE.Vector3(0, 0.36, 0); // nameplate anchor above the neck pivot
 
 // High port (showcase): rifle diagonal across the chest, muzzle up and to the left shoulder.
@@ -38,6 +39,16 @@ const PORT_DIR = new THREE.Vector3(0.42, 0.88, 0.2).normalize(); // muzzle direc
 const PORT_TOP = new THREE.Vector3(-1, 0.45, -0.15); // gun top toward the right shoulder: side faces the camera
 const POLE_PORT_R = new THREE.Vector3(-0.6, -0.8, -0.1);
 const POLE_PORT_L = new THREE.Vector3(0.7, -0.7, 0);
+// Keep the receiver in front of the chest and outside the right shoulder.
+const SMG_GRIP = new THREE.Vector3(-0.36, 1.24, 0.31);
+const SMG_DIR = new THREE.Vector3(-0.14, 0.98, 0.1).normalize();
+// Magazine points along local -Y, toward the camera (+Z in the body frame).
+const SMG_TOP = new THREE.Vector3(0, 0.1, -1);
+const ASSAULT_GRIP = new THREE.Vector3(-0.12, 1.2, 0.36);
+const ASSAULT_DIR = new THREE.Vector3(0.5, -0.8, 0.3).normalize();
+const ASSAULT_TOP = new THREE.Vector3(0.8, 0.5, 0);
+const SMG_REST_HAND = new THREE.Vector3(0.28, 0.87, 0.03);
+const SMG_REST_POLE = new THREE.Vector3(0.8, 0, -0.25);
 
 export type AvatarState = 'entering' | 'idle' | 'leaving';
 export type AvatarPose = 'ready' | 'port';
@@ -63,6 +74,7 @@ const _readyQ = new THREE.Quaternion();
 const _portOrigin = new THREE.Vector3();
 const _poleR = new THREE.Vector3();
 const _poleL = new THREE.Vector3();
+const _leftTarget = new THREE.Vector3();
 
 export class LineupAvatar {
   readonly root = new THREE.Group();
@@ -172,7 +184,7 @@ export class LineupAvatar {
       return; // keep the rig's own default rifle
     }
     const held = this.u.gun.getObjectByName('heldFirearm');
-    if (held) this.fitHeldSize(held);
+    if (held) this.fitHeldSize(held, key);
     // The held model shares materials with a cached template: clone them so fading stays local.
     held?.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
@@ -191,18 +203,23 @@ export class LineupAvatar {
    * the body is tall), so shrink them to a believable length. The scale pivots on the right
    * hand's grip so the hands keep holding the gun where they did.
    */
-  private fitHeldSize(held: THREE.Object3D): void {
-    this.u.gun.updateMatrixWorld(true);
-    const bounds = new THREE.Box3().setFromObject(held);
+  private fitHeldSize(held: THREE.Object3D, key: FirearmKey): void {
+    // Measure in the gun's frame, not world space: the avatar can already be rotated
+    // or holding the previous weapon upright when a new one is selected.
+    const measurement = held.clone();
+    measurement.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(measurement);
     const length = bounds.max.z - bounds.min.z;
-    if (!(length > HELD_MAX_LENGTH)) return;
-    const k = HELD_MAX_LENGTH / length;
+    if (!(length > 0)) return;
+    const category = FIREARM_CATALOG[key].category;
+    const categoryScale = category === 'Rifles' ? 1.2 : category === 'SMGs' ? 0.85 : 1;
+    const k = Math.min(1, HELD_MAX_LENGTH / length) * categoryScale;
     const grip = this.u.gripR.position;
     _grip.copy(held.position).sub(grip).multiplyScalar(k).add(grip);
     held.scale.multiplyScalar(k);
     held.position.copy(_grip);
     const muzzle = this.u.gun.getObjectByName('muzzle');
-    if (muzzle) muzzle.position.z *= k;
+    if (muzzle) muzzle.position.sub(grip).multiplyScalar(k).add(grip);
   }
 
   setPose(pose: AvatarPose, snap = false): void {
@@ -336,6 +353,9 @@ export class LineupAvatar {
     const wantPort = this.pose === 'port' ? 1 : 0;
     this.poseBlend += (wantPort - this.poseBlend) * Math.min(1, dt * 4);
     const b = this.poseBlend * idle;
+    const smg = this.weapon !== null && FIREARM_CATALOG[this.weapon].category === 'SMGs';
+    const assault = this.weapon !== null && FIREARM_CATALOG[this.weapon].category === 'Rifles';
+    const upright = smg ? b : 0;
     const yaw = LOW_YAW * idle + 0.1 * w;
     const pitch = LOW_PITCH + 0.01 * breathe + 0.35 * nod + 0.12 * w;
     _f.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
@@ -345,14 +365,15 @@ export class LineupAvatar {
     _origin.addScaledVector(_grip.copy(u.stockPoint.position).applyQuaternion(_readyQ), -1);
     if (b > 0.001) {
       // basis: z = muzzle, y = gun top (kept facing away from the chest), x = y cross z
-      _bz.copy(PORT_DIR);
+      _bz.copy(smg ? SMG_DIR : assault ? ASSAULT_DIR : PORT_DIR);
       _bz.x += 0.015 * shift;
       _bz.y += 0.02 * nod;
       _bz.normalize();
-      _by.copy(PORT_TOP).addScaledVector(_bz, -PORT_TOP.dot(_bz)).normalize();
+      _by.copy(smg ? SMG_TOP : assault ? ASSAULT_TOP : PORT_TOP);
+      _by.addScaledVector(_bz, -_by.dot(_bz)).normalize();
       _bx.crossVectors(_by, _bz);
       _portQ.setFromRotationMatrix(_basis.makeBasis(_bx, _by, _bz));
-      _portOrigin.copy(PORT_GRIP);
+      _portOrigin.copy(smg ? SMG_GRIP : assault ? ASSAULT_GRIP : PORT_GRIP);
       _portOrigin.y += 0.008 * breathe;
       _portOrigin.addScaledVector(_grip.copy(u.gripR.position).applyQuaternion(_portQ), -1);
       _gunQ.copy(_readyQ).slerp(_portQ, b);
@@ -364,6 +385,26 @@ export class LineupAvatar {
     u.gun.quaternion.copy(_gunQ);
     this.armIK(u.armR, u.elbowR, u.handR, u.gripR, _poleR.copy(POLE_R).lerp(POLE_PORT_R, b));
     this.armIK(u.armL, u.elbowL, u.handL, u.gripL, _poleL.copy(POLE_L).lerp(POLE_PORT_L, b));
+    if (upright > 0.001) {
+      _leftTarget
+        .copy(u.gripL.position)
+        .applyQuaternion(_gunQ)
+        .add(_origin)
+        .lerp(SMG_REST_HAND, upright);
+      solveArm(
+        u.armL.position,
+        _leftTarget,
+        _poleL.lerp(SMG_REST_POLE, upright),
+        ARM.upper,
+        ARM.fore,
+        _upperQ,
+        _foreQ,
+        _elbow,
+      );
+      u.armL.quaternion.copy(_upperQ);
+      u.elbowL.quaternion.copy(_upperQ).invert().multiply(_foreQ);
+      u.handL.quaternion.copy(_foreQ).invert().multiply(_gunQ);
+    }
   }
 
   private armIK(
