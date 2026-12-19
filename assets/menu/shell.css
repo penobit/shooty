@@ -1,6 +1,12 @@
 /* ===== <menu-shell>: frame for every menu screen (owned by the shell agent) =====
    Everything is scoped under #msg / menu-shell so it wins over the legacy #msg rules. */
 
+/* Allow horizontal pointer drags on the showcase while retaining vertical touch scrolling. */
+#msg menu-shell[data-layout='home'][data-tab='play'],
+#msg menu-shell[data-layout='home'][data-tab='character'] {
+  touch-action: pan-y;
+}
+
 #msg:has(> menu-shell) {
   --ms-accent: #ff7a1a;
   --ms-accent-dim: rgba(255, 122, 26, 0.35);

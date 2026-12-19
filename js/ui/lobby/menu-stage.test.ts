@@ -47,6 +47,7 @@ function fakeRenderer(): MenuStageRenderer {
     render: vi.fn(),
     memberAnchor: vi.fn(() => ({ x: 10, y: 20, alpha: 1 })),
     slotAnchor: vi.fn(() => ({ x: 0, y: 0, alpha: 1 })),
+    rotateShowcase: vi.fn(),
   };
 }
 
@@ -131,6 +132,84 @@ describe('<menu-stage> without WebGL', () => {
 });
 
 describe('<menu-stage> with a renderer', () => {
+  it('coasts after a fast drag and stops momentum for a paused or cancelled drag', () => {
+    let frame: FrameRequestCallback | undefined;
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((cb: FrameRequestCallback) => {
+        frame = cb;
+        return 1;
+      }),
+    );
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    const renderer = fakeRenderer();
+    setMenuStageFactory(() => renderer);
+    const stage = mountMenuStage();
+    stage.setMode({ kind: 'showcase' });
+    const shell = document.createElement('menu-shell');
+    shell.dataset.tab = 'play';
+    document.body.append(shell);
+    const pointer = (target: EventTarget, type: string, x: number, time: number): void => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x });
+      Object.defineProperties(event, { pointerId: { value: 1 }, timeStamp: { value: time } });
+      target.dispatchEvent(event);
+    };
+    pointer(shell, 'pointerdown', 0, 0);
+    pointer(document, 'pointermove', 20, 20);
+    pointer(document, 'pointerup', 20, 21);
+    frame?.(50);
+    const first = vi.mocked(renderer.rotateShowcase).mock.lastCall?.[0] ?? 0;
+    frame?.(100);
+    const second = vi.mocked(renderer.rotateShowcase).mock.lastCall?.[0] ?? 0;
+    expect(first).toBeGreaterThan(0);
+    expect(second).toBeGreaterThan(0);
+    expect(second).toBeLessThan(first);
+    pointer(shell, 'pointerdown', 0, 200);
+    pointer(document, 'pointermove', 20, 220);
+    pointer(document, 'pointerup', 20, 400);
+    const calls = vi.mocked(renderer.rotateShowcase).mock.calls.length;
+    frame?.(150);
+    expect(renderer.rotateShowcase).toHaveBeenCalledTimes(calls);
+    pointer(shell, 'pointerdown', 0, 500);
+    pointer(document, 'pointermove', 20, 520);
+    pointer(document, 'pointercancel', 20, 521);
+    const cancelledCalls = vi.mocked(renderer.rotateShowcase).mock.calls.length;
+    frame?.(200);
+    expect(renderer.rotateShowcase).toHaveBeenCalledTimes(cancelledCalls);
+  });
+
+  it.each(['play', 'character'])('rotates the showcase by dragging in the %s menu', (tab) => {
+    const renderer = fakeRenderer();
+    setMenuStageFactory(() => renderer);
+    const stage = mountMenuStage();
+    stage.setMode({ kind: 'showcase' });
+    const shell = document.createElement('menu-shell');
+    shell.dataset.tab = tab;
+    const button = document.createElement('button');
+    shell.append(button);
+    document.body.append(shell);
+    const pointer = (target: EventTarget, type: string, x: number, id = 1): void => {
+      const event = new MouseEvent(type, { bubbles: true, clientX: x, button: 0 });
+      Object.defineProperty(event, 'pointerId', { value: id });
+      target.dispatchEvent(event);
+    };
+    pointer(button, 'pointerdown', 10);
+    pointer(document, 'pointermove', 30);
+    expect(renderer.rotateShowcase).not.toHaveBeenCalled();
+    pointer(shell, 'pointerdown', 10);
+    pointer(document, 'pointermove', 30, 2);
+    expect(renderer.rotateShowcase).not.toHaveBeenCalled();
+    pointer(document, 'pointermove', 30);
+    expect(renderer.rotateShowcase).toHaveBeenCalledWith(0.2);
+    pointer(document, 'pointerup', 30);
+    pointer(document, 'pointermove', 50);
+    expect(renderer.rotateShowcase).toHaveBeenCalledTimes(1);
+    pointer(shell, 'pointerdown', 10);
+    stage.setMode({ kind: 'off' });
+    pointer(document, 'pointermove', 50);
+    expect(renderer.rotateShowcase).toHaveBeenCalledTimes(1);
+  });
+
   it('creates the renderer once and reuses it across modes, fading between them', () => {
     vi.useFakeTimers();
     const renderer = fakeRenderer();

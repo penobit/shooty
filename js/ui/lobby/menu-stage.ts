@@ -57,6 +57,7 @@ export type MenuStageRenderer = Pick<
   | 'render'
   | 'memberAnchor'
   | 'slotAnchor'
+  | 'rotateShowcase'
 >;
 
 export type MenuStageFactory = () => MenuStageRenderer;
@@ -65,6 +66,10 @@ export const BODY_CLASS = 'menu-stage-on';
 /** Duration of each half of the fade-through-black between showcase and lobby (ms). */
 export const FADE_MS = 220;
 const FRAME_DT_MAX = 0.05;
+const DRAG_SCALE = 0.01;
+const MOMENTUM_DECAY = 5;
+const MOMENTUM_MAX = 8;
+const MOMENTUM_STALE_MS = 100;
 const SHOWCASE_ID = '__menu-stage-local';
 
 let stageFactory: MenuStageFactory | null = null;
@@ -149,6 +154,43 @@ class MenuStage extends HTMLElement implements MenuStageElement {
   private unsubscribe: (() => void) | null = null;
   private readonly onVisibility = (): void => this.updateLoop();
   private readonly onResize = (): void => this.resize();
+  private drag: { id: number; x: number; time: number; velocity: number } | null = null;
+  private spinVelocity = 0;
+  private readonly onPointerDown = (event: PointerEvent): void => {
+    if (this.mode.kind !== 'showcase' || !this.stage || event.button !== 0 || this.drag) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const shell = target.closest("menu-shell[data-tab='play'], menu-shell[data-tab='character']");
+    if (
+      !shell ||
+      target.closest('button, input, select, textarea, a, [contenteditable], .characterPanel')
+    )
+      return;
+    this.spinVelocity = 0;
+    this.drag = { id: event.pointerId, x: event.clientX, time: event.timeStamp, velocity: 0 };
+  };
+  private readonly onPointerMove = (event: PointerEvent): void => {
+    if (!this.drag || event.pointerId !== this.drag.id) return;
+    if (this.mode.kind !== 'showcase') {
+      this.drag = null;
+      return;
+    }
+    const delta = (event.clientX - this.drag.x) * DRAG_SCALE;
+    const elapsed = event.timeStamp - this.drag.time;
+    this.stage?.rotateShowcase(delta);
+    this.drag.velocity =
+      elapsed > 0 ? Math.max(-MOMENTUM_MAX, Math.min(MOMENTUM_MAX, (delta * 1000) / elapsed)) : 0;
+    this.drag.x = event.clientX;
+    this.drag.time = event.timeStamp;
+  };
+  private readonly onPointerEnd = (event: PointerEvent): void => {
+    if (this.drag?.id !== event.pointerId) return;
+    this.spinVelocity =
+      event.type === 'pointerup' && event.timeStamp - this.drag.time < MOMENTUM_STALE_MS
+        ? this.drag.velocity
+        : 0;
+    this.drag = null;
+  };
 
   constructor() {
     super();
@@ -184,6 +226,10 @@ class MenuStage extends HTMLElement implements MenuStageElement {
     }
     document.addEventListener('visibilitychange', this.onVisibility);
     window.addEventListener('resize', this.onResize);
+    document.addEventListener('pointerdown', this.onPointerDown);
+    document.addEventListener('pointermove', this.onPointerMove);
+    document.addEventListener('pointerup', this.onPointerEnd);
+    document.addEventListener('pointercancel', this.onPointerEnd);
     this.unsubscribe ??= onStoreChange((section) => {
       if (
         (section === 'loadout' || section === 'profile') &&
@@ -201,6 +247,12 @@ class MenuStage extends HTMLElement implements MenuStageElement {
   disconnectedCallback(): void {
     document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('pointerdown', this.onPointerDown);
+    document.removeEventListener('pointermove', this.onPointerMove);
+    document.removeEventListener('pointerup', this.onPointerEnd);
+    document.removeEventListener('pointercancel', this.onPointerEnd);
+    this.drag = null;
+    this.spinVelocity = 0;
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.clearFade();
@@ -210,6 +262,10 @@ class MenuStage extends HTMLElement implements MenuStageElement {
   }
 
   setMode(mode: MenuStageMode): void {
+    if (mode.kind !== 'showcase') {
+      this.drag = null;
+      this.spinVelocity = 0;
+    }
     const prev = this.mode.kind;
     this.mode =
       mode.kind === 'lobby' ? { ...mode, members: mode.members.map((m) => ({ ...m })) } : mode;
@@ -428,6 +484,12 @@ class MenuStage extends HTMLElement implements MenuStageElement {
     if (!stage || !this.isConnected || this.mode.kind === 'off' || document.hidden) return;
     const dt = Math.min(FRAME_DT_MAX, Math.max(0, (now - this.lastFrame) / 1000));
     this.lastFrame = now;
+    if (this.mode.kind === 'showcase' && !this.drag && this.spinVelocity !== 0) {
+      const decay = Math.exp(-MOMENTUM_DECAY * dt);
+      stage.rotateShowcase((this.spinVelocity * (1 - decay)) / MOMENTUM_DECAY);
+      this.spinVelocity *= decay;
+      if (Math.abs(this.spinVelocity) < 0.01) this.spinVelocity = 0;
+    }
     stage.render(dt);
     for (const [id, plate] of this.plates) {
       const at = stage.memberAnchor(id);

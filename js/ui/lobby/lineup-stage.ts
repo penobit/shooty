@@ -83,6 +83,7 @@ export class LineupStage {
   private layout: SlotLayout = 'v';
   private lobbyDistance = 8;
   private time = 0;
+  private showcaseRotation = 0;
   private snapCamera = true;
   private readonly camPos = new THREE.Vector3(0, LOBBY_EYE_Y, 8);
   private readonly camLook = new THREE.Vector3(0, LOBBY_LOOK_Y, -0.5);
@@ -196,6 +197,16 @@ export class LineupStage {
     return this.variant;
   }
 
+  /** Rotate only the showcase operator, preserving the angle across loadout and skin changes. */
+  rotateShowcase(delta: number): void {
+    if (this.variant !== 'showcase') return;
+    this.showcaseRotation = (this.showcaseRotation + delta) % (Math.PI * 2);
+    for (const avatar of this.avatars.values()) {
+      const at = this.placement(avatar.slot);
+      avatar.setTarget(at.x, at.z, at.yaw, false);
+    }
+  }
+
   /** Lobby team: tints rims, rings and the set (the showcase keeps its own accent). */
   setTeam(team: TeamId | null): void {
     if (this.variant === 'showcase') return;
@@ -258,7 +269,7 @@ export class LineupStage {
       const halfWidth = halfHeight * this.camera.aspect;
       // centred between the menu's left tiles and right column (a touch right on wide screens)
       const x = this.camera.aspect > 1.4 ? Math.min(halfWidth * 0.06, 0.15) : 0;
-      return { x, z: 0, yaw: SHOWCASE_YAW };
+      return { x, z: 0, yaw: SHOWCASE_YAW + this.showcaseRotation };
     }
     const at = slotPosition(slot, this.layout);
     return { x: at.x, z: at.z, yaw: slotYaw(slot, this.layout) };
