@@ -3,7 +3,7 @@ import { camera } from '../core/scene.ts';
 import { rbox, at } from './shared/shapes.ts';
 import { makePlateGeometry } from './armor-plate.ts';
 import { getWeaponMaterials } from './weapons/weapon-materials.ts';
-import { addHandDetails } from './hands.ts';
+import { addBatmanGauntlet, addHandDetails } from './hands.ts';
 
 // First-person armor-plate viewmodel, in the style of Call of Duty / Battlefield.
 // Both forearms rise from the bottom of the screen, the right hand carrying a
@@ -135,6 +135,7 @@ function buildHand(thumbSide: number): HandRig {
   // forearm is oriented every frame (placeArm): skin near the wrist, sleeve above it
   const skinArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.1, 4, 10), skinMat);
   const sleeveArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.5, 4, 12), sleeveMat);
+  addBatmanGauntlet(sleeveArm, skinMat, thumbSide < 0 ? 1 : -1);
   root.add(skinArm, sleeveArm);
 
   return { group, fingers, thumb, skinArm, sleeveArm, side: -thumbSide }; // side: +1 right, -1 left

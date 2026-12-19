@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { camera } from '../core/scene.ts';
-import { buildWeaponPalm } from './hands.ts';
+import { addBatmanGauntlet, buildWeaponPalm } from './hands.ts';
 import { segment } from './shared/shapes.ts';
 import { getWeaponMaterials } from './weapons/weapon-materials.ts';
 import type { TraversalKind } from '../systems/traversal.ts';
@@ -55,21 +55,25 @@ function buildHand(): THREE.Group {
 }
 
 /** Forearm lying along local +Z (hand towards the shoulder), long enough to leave the view. */
-function buildArm(): THREE.Group {
-  const { sleeve } = getWeaponMaterials();
+function buildArm(side: 1 | -1): THREE.Group {
+  const { skin, sleeve } = getWeaponMaterials();
   const arm = new THREE.Group();
   // segment() bakes its own centre/orientation into the mesh, so keep it in a pivot group at the wrist.
   arm.add(
     segment(new THREE.Vector3(0, 0, 0.03), new THREE.Vector3(0, 0, ARM_LENGTH), 0.05, sleeve, 16),
   );
+  const gauntlet = new THREE.Group();
+  gauntlet.rotation.x = -Math.PI / 2;
+  arm.add(gauntlet);
+  addBatmanGauntlet(gauntlet, skin, side);
   arm.visible = false;
   return arm;
 }
 
 const leftHand = buildHand();
 const rightHand = buildHand();
-const leftArm = buildArm();
-const rightArm = buildArm();
+const leftArm = buildArm(-1);
+const rightArm = buildArm(1);
 const root = new THREE.Group();
 root.add(leftHand, rightHand, leftArm, rightArm);
 root.visible = false;

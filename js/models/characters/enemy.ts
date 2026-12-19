@@ -110,7 +110,7 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     m.vest.color.setHex(palette[2]!);
     m.skin.color.setHex(palette[1]!);
     m.glove.color.setHex(palette[1]!);
-    m.gear.color.setHex(skin === 'batman' ? 0xd5a62c : palette[2]!);
+    m.gear.color.setHex(palette[2]!);
     m.boot.color.setHex(palette[1]!);
     m.eye.color.setHex(skin === 'hello-kitty' ? 0x171717 : 0xffffff);
     if (skin === 'rick' || skin === 'morty' || skin === 'link') {
@@ -120,6 +120,11 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     }
   }
   const materials = Object.values(m);
+  const beltMaterial =
+    skin === 'batman'
+      ? new THREE.MeshStandardMaterial({ color: 0xd5a62c, roughness: 0.65, metalness: 0.2 })
+      : m.gear;
+  if (beltMaterial !== m.gear) materials.push(beltMaterial);
   const pants =
     skin === 'morty'
       ? new THREE.MeshStandardMaterial({ color: 0x315e9d, roughness: 0.9 })
@@ -192,13 +197,18 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     true,
   );
 
-  const belt = add(hips, cyl(0.19, 0.075, m.gear, 32), 'torso');
+  const belt = add(hips, cyl(0.19, 0.075, beltMaterial, 32), 'torso');
+  belt.name = 'utilityBelt';
   belt.scale.set(1.32, 1, 0.74);
   belt.position.set(0, 0.9, 0);
 
   // belt pouches on each hip
   for (const side of [-1, 1]) {
-    add(hips, rbox(0.1, 0.13, 0.1, m.gear, 0.02), 'torso').position.set(side * 0.25, 0.88, 0.0);
+    add(hips, rbox(0.1, 0.13, 0.1, beltMaterial, 0.02), 'torso').position.set(
+      side * 0.25,
+      0.88,
+      0.0,
+    );
   }
 
   // ---- torso & plate carrier (upper group) ----
@@ -268,9 +278,13 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   hAdd(rbox(0.22, 0.018, 0.1, m.gear, 0.008), 'head').position.set(0, 0.21, 0.12);
   // NVG mount on top
   hAdd(rbox(0.05, 0.03, 0.08, m.gear, 0.01), 'head').position.set(0, 0.31, -0.03);
-  // chin straps
-  for (const side of [-1, 1]) {
-    hAdd(rbox(0.016, 0.12, 0.22, m.gear, 0.005), 'head').position.set(side * 0.1, 0.12, 0.02);
+  // The soldier's helmet straps would cover the other operators' ears.
+  if (skin === DEFAULT_SKIN) {
+    for (const side of [-1, 1]) {
+      const strap = hAdd(rbox(0.016, 0.12, 0.22, m.gear, 0.005), 'head');
+      strap.name = 'helmetStrap';
+      strap.position.set(side * 0.1, 0.12, 0.02);
+    }
   }
 
   // goggles: frame plus two glowing red lenses (userData.eyes)
@@ -308,7 +322,13 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     add(elbow, ball(0.05, m.uniform, 12), 'arm'); // elbow
     add(
       elbow,
-      segment(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -ARM.fore, 0), 0.05, m.uniform, 12),
+      segment(
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, -ARM.fore, 0),
+        0.05,
+        skin === 'batman' ? m.glove : m.uniform,
+        12,
+      ),
       'arm',
       true,
     );
@@ -359,14 +379,21 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
       }
     }
     if (skin === 'rick') {
-      // Rick's blue spikes and open white lab coat, attached to the animated rig.
-      for (let i = 0; i < 7; i++) {
-        const spike = detail(
-          head,
-          new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.14, 5), m.helmet),
-        );
-        spike.position.set((i - 3) * 0.04, 0.32 - Math.abs(i - 3) * 0.015, 0);
-        spike.rotation.z = -(i - 3) * 0.22;
+      // A fan of broad spikes surrounds the crown and sides behind the face.
+      const hair = new THREE.MeshStandardMaterial({ color: 0x5bcbd5, roughness: 0.72 });
+      materials.push(hair);
+      hitMaterials.push(hair);
+      const cap = detail(head, ball(0.13, hair, 20));
+      cap.name = 'rickHair';
+      cap.scale.set(1.05, 1.12, 0.65);
+      cap.position.set(0, 0.19, -0.035);
+      for (let i = 0; i <= 8; i++) {
+        const angle = -Math.PI * 0.7 + (i * Math.PI * 1.4) / 8;
+        const dir = new THREE.Vector3(Math.sin(angle), Math.cos(angle), 0);
+        const spike = detail(head, new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.17, 8), hair));
+        spike.name = 'rickHairSpike';
+        spike.position.set(dir.x * 0.13, 0.19 + dir.y * 0.14, -0.035);
+        spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
       }
       for (const side of [-1, 1]) {
         const coat = detail(upper, rbox(0.14, 0.48, 0.04, m.uniform, 0.01));
@@ -413,6 +440,17 @@ export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
     if (skin === 'batman') {
       const cape = detail(upper, rbox(0.45, 0.8, 0.025, m.helmet, 0.02));
       cape.position.set(0, 0.99, -0.19);
+      for (const [arm, side] of [
+        [R.elbow, -1],
+        [L.elbow, 1],
+      ] as const) {
+        for (let i = 0; i < 3; i++) {
+          const fin = detail(arm, new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.11, 4), m.glove));
+          fin.name = 'batmanGauntletFin';
+          fin.position.set(side * 0.065, -0.07 - i * 0.075, 0);
+          fin.rotation.z = -side * 1.1;
+        }
+      }
     }
     if (skin === 'batman' || skin === 'spider-man') {
       const emblem = detail(upper, ball(0.04, skin === 'batman' ? m.gear : m.metal, 12));

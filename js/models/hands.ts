@@ -14,7 +14,7 @@ export function updateHandStyle(): void {
     soldier: [0xd9a77c, 0x2d3a2c],
     'hello-kitty': [0xfff8f6, 0xf3a9c8],
     'spider-man': [0xc92230, 0x2454a8],
-    batman: [0x171a20, 0x555963],
+    batman: [0x171a20, 0x171a20],
     rick: [0xe3b19c, 0xe9f0e9],
     morty: [0xe5b79e, 0xf3d34f],
     link: [0xe5b79e, 0x4c8f42],
@@ -49,8 +49,23 @@ export function addHandDetails(palm: THREE.Mesh, material: THREE.Material): void
   };
   add('hello-kitty', new THREE.SphereGeometry(0.065, 12, 8), 0, 0, 0);
   add('spider-man', new THREE.BoxGeometry(0.065, 0.02, 0.055), 0, -0.07, 0.03);
-  for (const z of [-0.03, 0, 0.03]) {
-    add('batman', new THREE.ConeGeometry(0.018, 0.07, 4), 0.065, 0, z);
+}
+
+/** Attach cosmetic fins to a forearm, so they follow the arm rather than the palm. */
+export function addBatmanGauntlet(
+  arm: THREE.Object3D,
+  material: THREE.Material,
+  side: 1 | -1,
+): void {
+  for (let i = 0; i < 3; i++) {
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.085, 4), material);
+    fin.name = 'batmanGauntletFin';
+    fin.userData.handSkin = 'batman';
+    fin.visible = currentSkin === 'batman';
+    fin.position.set(side * 0.06, -0.07 - i * 0.075, 0);
+    fin.rotation.z = -side * 1.1;
+    arm.add(fin);
+    handDetails.add(new WeakRef(fin));
   }
 }
 
@@ -83,16 +98,16 @@ export function addHands(
     const hand = new THREE.Group();
     hand.position.copy(position);
     hand.rotation.x = angle;
-    hand.add(
-      buildWeaponPalm(skinMat),
-      segment(
-        new THREE.Vector3(0, -0.018, 0.039),
-        new THREE.Vector3(elbowX, -0.42, 0.36),
-        0.048,
-        sleeveMat,
-        16,
-      ),
+    const forearm = segment(
+      new THREE.Vector3(0, -0.018, 0.039),
+      new THREE.Vector3(elbowX, -0.42, 0.36),
+      0.048,
+      sleeveMat,
+      16,
     );
+    // Segment meshes contain baked geometry; place the fins in the wrist-local frame.
+    addBatmanGauntlet(hand, skinMat, elbowX > 0 ? 1 : -1);
+    hand.add(buildWeaponPalm(skinMat), forearm);
     return hand;
   }
 }

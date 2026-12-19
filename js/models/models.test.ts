@@ -54,7 +54,12 @@ describe('model construction and lifecycle', () => {
     });
     expect(model.children).toEqual([hands.rightHand, hands.leftHand]);
     expect(hands.rightHand.position.toArray()).toEqual([1, 2, 3]);
-    expect(hands.leftHand.children).toHaveLength(2);
+    expect(
+      hands.leftHand.children.filter((child) => child.name === 'batmanGauntletFin'),
+    ).toHaveLength(3);
+    expect(
+      hands.leftHand.children.filter((child) => child.name !== 'batmanGauntletFin'),
+    ).toHaveLength(2);
   });
 
   it('builds weapon parts with independent magazine materials', async () => {
@@ -183,6 +188,72 @@ describe('model construction and lifecycle', () => {
       if (skin !== 'soldier') expect(model.userData.teamMarkers).toHaveLength(1);
       disposeEnemyModel(model);
     }
+  });
+
+  it('only gives the default soldier helmet straps over the ears', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const { SKIN_KEYS, DEFAULT_SKIN } = await import('../skins/definitions.ts');
+    for (const skin of SKIN_KEYS) {
+      const model = buildEnemyModel(skin);
+      const head = model.userData.head as THREE.Group;
+      const straps = head.children.filter((child) => child.name === 'helmetStrap');
+      expect(straps).toHaveLength(skin === DEFAULT_SKIN ? 2 : 0);
+      for (const strap of straps) expect(strap.userData.zone).toBe('head');
+      disposeEnemyModel(model);
+    }
+  });
+
+  it('builds Rick’s cyan hair as a fan around the crown and sides', async () => {
+    const { buildEnemyModel, disposeEnemyModel, getEnemyRenderResources } =
+      await import('./characters/enemy.ts');
+    const model = buildEnemyModel('rick');
+    const head = model.userData.head as THREE.Group;
+    const cap = head.getObjectByName('rickHair') as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.MeshStandardMaterial
+    >;
+    const spikes = head.children.filter((child) => child.name === 'rickHairSpike');
+    expect(cap.material.color.getHex()).toBe(0x5bcbd5);
+    expect(spikes).toHaveLength(9);
+    expect(spikes.some((spike) => spike.position.x < -0.1)).toBe(true);
+    expect(spikes.some((spike) => spike.position.x > 0.1)).toBe(true);
+    expect(spikes.some((spike) => spike.position.y > 0.3)).toBe(true);
+    expect(getEnemyRenderResources(model).materials).toContain(cap.material);
+    const hits: THREE.Intersection[] = [];
+    cap.raycast(new THREE.Raycaster(), hits);
+    expect(hits).toHaveLength(0);
+    const dispose = vi.spyOn(cap.material, 'dispose');
+    disposeEnemyModel(model);
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Batman’s gold on the belt and adds dark fins to both forearms', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const model = buildEnemyModel('batman');
+    const belt = model.getObjectByName('utilityBelt') as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.MeshStandardMaterial
+    >;
+    expect(belt.material.color.getHex()).toBe(0xd5a62c);
+    for (const part of [model.userData.upper as THREE.Group, model.userData.head as THREE.Group]) {
+      part.traverse((child) => {
+        if (
+          !(child instanceof THREE.Mesh) ||
+          !(child.material instanceof THREE.MeshStandardMaterial)
+        )
+          return;
+        expect(child.material.color.getHex()).not.toBe(0xd5a62c);
+      });
+    }
+    for (const key of ['elbowL', 'elbowR']) {
+      const arm = model.userData[key] as THREE.Group;
+      const fins = arm.children.filter((child) => child.name === 'batmanGauntletFin');
+      expect(fins).toHaveLength(3);
+      expect(
+        fins.every((fin) => (fin as THREE.Mesh).raycast !== THREE.Mesh.prototype.raycast),
+      ).toBe(true);
+    }
+    disposeEnemyModel(model);
   });
 
   it('gives Morty blue jeans while keeping his shirt yellow', async () => {

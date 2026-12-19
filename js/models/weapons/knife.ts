@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { addHandDetails, buildWeaponPalm } from '../hands.ts';
+import { addBatmanGauntlet, addHandDetails, buildWeaponPalm } from '../hands.ts';
 import { at, rbox } from '../shared/shapes.ts';
 import { getWeaponMaterials } from './weapon-materials.ts';
 
@@ -37,6 +37,8 @@ export function buildKnifeViewmodel() {
   const sleeveShape = new THREE.CylinderGeometry(0.049, 0.072, 1, 16);
   const rightSleeve = new THREE.Mesh(sleeveShape, sleeve);
   const leftSleeve = new THREE.Mesh(sleeveShape, sleeve);
+  addBatmanGauntlet(rightSleeve, skin, 1);
+  addBatmanGauntlet(leftSleeve, skin, -1);
   model.add(rightPalm, leftPalm, rightSleeve, leftSleeve);
 
   const inverse = new THREE.Quaternion();
