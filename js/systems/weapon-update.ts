@@ -52,6 +52,11 @@ const SPRINT_FIRE_HOLD = 0.16;
 const wallRay = new THREE.Raycaster();
 const muzzlePosition = new THREE.Vector3();
 const muzzleDirection = new THREE.Vector3();
+let lastKnifeSwing = 0;
+
+export function getViewmodelKnifeSwing(): number {
+  return lastKnifeSwing;
+}
 
 const EYE_RIM_BACK = 0.005; // eyepiece bell rim sits this far behind the lens (sniper.ts)
 const EYE_LENS_R = 0.021; // keep in sync with the eye lens in models/weapons/snipe/awp.ts
@@ -313,6 +318,7 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
     gunGroup.rotation.z -= knifeSwing * (stab ? 0.07 : 0.28);
     if (t >= 1) game.weapon.knifeAttack = null;
   }
+  lastKnifeSwing = knifeSwing;
 
   // armor use: the gun drops out of view (0..1 blend from armor.js)
   const armorLow = getArmorLower();

@@ -96,6 +96,14 @@ function forceScopeOff(): void {
   gunGroup.visible = true;
 }
 
+/** Displays the relayed scope state without consulting the spectator's input or weapon. */
+export function updateSpectatorScope(scoped: boolean, ads: number): void {
+  const opacity = scoped ? smoothstep(SCOPE_FADE_START, GUN_HIDE_AT, ads) : 0;
+  setOverlay(opacity);
+  setViewmodelOpacity(1 - opacity);
+  breathHintEl.style.opacity = '0';
+}
+
 // Per-frame: called from playerUpdate after updateCrosshair(adsT).
 export function updateScope(adsT: number, dt: number): void {
   adsNow = adsT;

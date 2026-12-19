@@ -11,6 +11,14 @@ vi.mock('./grenades.ts', () => ({
   refillGrenades: vi.fn(),
   resetGrenades: vi.fn(),
   spawnRemoteGrenade: vi.fn(),
+  getGrenadeView: vi.fn(),
+}));
+vi.mock('./ads.ts', () => ({ getAds: () => 0 }));
+vi.mock('./weapon-update.ts', () => ({ getViewmodelKnifeSwing: () => 0 }));
+vi.mock('../weapons/equipped.ts', () => ({ getWeaponDefinition: () => ({ reloadTime: 2 }) }));
+vi.mock('../models/weapons/viewmodel.ts', () => ({
+  gunGroup: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, visible: true },
+  getWeaponHandScale: () => 1,
 }));
 
 // ------------------------------------------------------------------ module mocks
@@ -129,8 +137,9 @@ const f = vi.hoisted(() => {
 vi.mock('../core/scene.ts', () => ({
   scene: { remove: f.sceneRemove },
   camera: {
-    position: { copy: f.cameraCopy },
-    rotation: { set: f.cameraRotate, z: 0 },
+    position: { copy: f.cameraCopy, x: 0, y: 0, z: 0 },
+    rotation: { set: f.cameraRotate, x: 0, y: 0, z: 0 },
+    fov: 75,
     getWorldDirection: f.worldDirection,
   },
 }));
@@ -255,6 +264,7 @@ vi.mock('./player-vitals.ts', () => ({
 vi.mock('../maps/bomb-sites.ts', () => ({ getBombSites: f.getBombSites }));
 vi.mock('./bomb.ts', () => f.bomb);
 vi.mock('./spectate.ts', () => ({
+  notifySpectateShot: vi.fn(),
   isSpectating: () => f.spectating.on,
   startSpectating: vi.fn((...args: unknown[]) => {
     f.spectating.on = true;

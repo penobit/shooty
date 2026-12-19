@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PlayerInfo } from '../net/protocol.ts';
+import type { FirstPersonView, PlayerInfo } from '../net/protocol.ts';
 
 interface AvatarFixture {
   id: string;
@@ -9,6 +9,11 @@ interface AvatarFixture {
   team: 0 | 1;
   alive: boolean;
   downed: boolean;
+  body: THREE.Group;
+  tag: THREE.Sprite;
+  pitch: number;
+  eyeHeight: number;
+  view?: FirstPersonView;
 }
 
 const f = vi.hoisted(() => ({ avatars: [] as AvatarFixture[] }));
@@ -17,15 +22,26 @@ vi.mock('../core/scene.ts', async () => {
   const three = await import('three');
   return { camera: new three.PerspectiveCamera() };
 });
-vi.mock('../net/remote-players.ts', () => ({ getAvatarList: () => f.avatars }));
+vi.mock('../net/remote-players.ts', () => ({
+  getAvatarList: () => f.avatars,
+  getAvatar: (id: string) => f.avatars.find((a) => a.id === id),
+  getAvatarPose: (id: string) => f.avatars.find((a) => a.id === id),
+}));
 vi.mock('../world/map.ts', () => ({ mapColliders: [], getMapHalf: () => 30 }));
+vi.mock('./spectate-viewmodel.ts', () => ({
+  resetSpectatorViewmodel: vi.fn(),
+  spectateShot: vi.fn(),
+  updateSpectatorViewmodel: vi.fn(),
+}));
 
 import { camera } from '../core/scene.ts';
+import { spectateShot, updateSpectatorViewmodel } from './spectate-viewmodel.ts';
 import {
   cycleSpectateTarget,
   getSpectateTargetId,
   isSpectating,
   nextSpectateTarget,
+  notifySpectateShot,
   spectateCandidates,
   startSpectating,
   stopSpectating,
@@ -45,7 +61,17 @@ function avatar(id: string, team: 0 | 1, x: number, z: number, yaw = 0): AvatarF
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   group.rotation.y = yaw + Math.PI;
-  return { id, group, team, alive: true, downed: false };
+  return {
+    id,
+    group,
+    team,
+    alive: true,
+    downed: false,
+    body: new THREE.Group(),
+    tag: new THREE.Sprite(),
+    pitch: 0,
+    eyeHeight: 1.6,
+  };
 }
 
 let players: PlayerInfo[] = [];
@@ -113,16 +139,53 @@ describe('spectating', () => {
     expect(getSpectateTargetId()).toBe('m2');
   });
 
-  it('places the camera behind the target and looks at it', () => {
+  it('follows the target eye position and look direction, hiding its body', () => {
+    f.avatars[0]!.pitch = 0.4;
+    f.avatars[0]!.eyeHeight = 1.05;
     start();
     updateSpectate(0.016);
-    // m1 at (5,0,0) facing yaw 0 (forward -z): camera sits behind on +z
     expect(camera.position.x).toBeCloseTo(5);
-    expect(camera.position.z).toBeGreaterThan(3);
-    expect(camera.position.y).toBeGreaterThan(1.5);
+    expect(camera.position.z).toBeCloseTo(0);
+    expect(camera.position.y).toBeCloseTo(1.05);
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
     expect(dir.z).toBeLessThan(0);
+    expect(dir.y).toBeCloseTo(Math.sin(0.4));
+    expect(f.avatars[0]!.body.visible).toBe(false);
+    cycleSpectateTarget();
+    updateSpectate(0.016);
+    expect(f.avatars[0]!.body.visible).toBe(true);
+    expect(f.avatars[1]!.body.visible).toBe(false);
+    stopSpectating();
+    expect(f.avatars[1]!.body.visible).toBe(true);
+  });
+
+  it('uses the relayed camera effects and forwards only the watched player shots', () => {
+    f.avatars[0]!.view = {
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      cameraOffset: [0.1, 0.2, 0.3],
+      cameraRotation: [0.3, 0.7, 0.1],
+      fov: 40,
+      visible: true,
+      ads: 1,
+      reload: 0,
+      bolt: 0,
+      reloadBolt: false,
+      knifeSwing: 0,
+      hand: 1,
+    };
+    start();
+    updateSpectate(0.016);
+    expect(camera.position.toArray()).toEqual([5.1, 1.8, 0.3]);
+    expect(camera.rotation.x).toBeCloseTo(0.3);
+    expect(camera.rotation.y).toBeCloseTo(0.7);
+    expect(updateSpectatorViewmodel).toHaveBeenLastCalledWith(f.avatars[0], 0.016);
+    vi.mocked(spectateShot).mockClear();
+    notifySpectateShot('m2', 'left');
+    expect(spectateShot).not.toHaveBeenCalled();
+    notifySpectateShot('m1', 'left');
+    expect(spectateShot).toHaveBeenCalledWith('left');
   });
 
   it('moves on when the target dies and uses an overview when nobody is left', () => {

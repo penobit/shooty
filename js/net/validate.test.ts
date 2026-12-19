@@ -2,6 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { cleanName, num, parseClientMsg, parseHostMsg, parseLobby, parsePose } from './validate.ts';
 
 describe('network validation', () => {
+  it('validates spectator presentation snapshots without trusting malformed values', () => {
+    const view = {
+      position: [0.2, -0.3, -0.5],
+      rotation: [0, 0.1, 0],
+      cameraOffset: [0, 0.1, 0],
+      cameraRotation: [0.2, 1, 0],
+      fov: 50,
+      visible: true,
+      ads: 0.7,
+      reload: 0.4,
+      bolt: 0,
+      reloadBolt: true,
+      knifeSwing: 0,
+      hand: -1,
+      grenade: { kind: 'smoke', t: 0.5 },
+      grip: { obstacleTopY: 2, gripX: 1, gripZ: 2, dirX: 0, dirZ: -1 },
+    };
+    const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, weapon: 'ar', view };
+    expect(parsePose(pose)?.view).toEqual(view);
+    expect(parsePose({ ...pose, view: { ...view, fov: Infinity } })?.view).toBeUndefined();
+    expect(parsePose({ ...pose, view: { ...view, position: [0, 1] } })?.view).toBeUndefined();
+  });
   it('validates grenade drop, inventory, and pickup messages', () => {
     const drop = { id: 1, kind: 'smoke', count: 2, x: 0, y: 1, z: 2 };
     expect(parseHostMsg({ t: 'grenadeDrops', drops: [drop] })).toEqual({

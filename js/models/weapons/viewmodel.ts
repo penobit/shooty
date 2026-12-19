@@ -7,6 +7,7 @@ import { WEAPONS } from '../../weapons/definitions.ts';
 import { getWeaponHandSide, toggleWeaponHandSide } from './weapon-hand.ts';
 import { game } from '../../state.ts';
 import { decorateWeapon } from './customization.ts';
+import type { WeaponCustomization } from '../../weapons/customization.ts';
 
 export const gunGroup = new THREE.Group();
 // Mirror the entire pose in camera space, including its position and both arms.
@@ -59,6 +60,16 @@ export function finishWeaponHandSwitch(): void {
   weaponHand.rotation.set(0, 0, 0);
 }
 
+export function getWeaponHandScale(): number {
+  return weaponHand.scale.x;
+}
+
+export function setSpectatorWeaponHand(side: number): void {
+  weaponHand.scale.x = side < 0 ? -1 : 1;
+  weaponHand.position.set(0, 0, 0);
+  weaponHand.rotation.set(0, 0, 0);
+}
+
 const knifeViewmodel = buildKnifeViewmodel();
 
 const models = new Map<string, THREE.Group>([['knife', knifeViewmodel.model]]);
@@ -75,9 +86,17 @@ export function getWeaponRestPosition(key: WeaponKey): THREE.Vector3 {
 // Each model is built in gun-group space: the group's own position/rotation
 // (set below and in weaponUpdate) places it in front of the camera.
 // userData on the group: flash, muzzle, adsOffset, scope (AR only), scopeEyepiece.
-export function setActiveWeaponModel(key: WeaponKey): void {
+export function setActiveWeaponModel(
+  key: WeaponKey,
+  customization?: WeaponCustomization | null,
+): void {
   while (gunGroup.children.length) gunGroup.remove(gunGroup.children[0]!);
-  const build = key === 'knife' ? undefined : game.weaponCustomizations?.[key];
+  const build =
+    key === 'knife'
+      ? undefined
+      : customization === undefined
+        ? game.weaponCustomizations?.[key]
+        : (customization ?? undefined);
   const cacheKey = build ? `${key}:${JSON.stringify(build)}` : key;
   let model = models.get(cacheKey);
   if (!model) {

@@ -125,6 +125,31 @@ export function getGrenadeLower(): number {
   return lowerBlend;
 }
 
+export function getGrenadeView(): { kind: GrenadeKind; t: number } | undefined {
+  return throwing && !throwing.released
+    ? { kind: throwing.kind, t: throwing.t / RELEASE_AT }
+    : undefined;
+}
+
+export function showSpectatorGrenade(view?: { kind: GrenadeKind; t: number }): void {
+  handRoot.visible = !!view;
+  if (!view) return;
+  let mesh = handGrenades.get(view.kind);
+  if (!mesh) {
+    mesh = createGrenadeMesh(view.kind);
+    handGrenades.set(view.kind, mesh);
+    handRoot.add(mesh);
+  }
+  for (const [kind, item] of handGrenades) item.visible = kind === view.kind;
+  const u = Math.max(0, Math.min(1, view.t));
+  handRoot.position.set(
+    0.18 - u * 0.06,
+    -0.32 + Math.sin(u * Math.PI * 0.6) * 0.2,
+    -0.45 + u * 0.12,
+  );
+  handRoot.rotation.set(-u * 0.9, 0, 0.2);
+}
+
 // ---------------------------------------------------------------- lifecycle
 
 /** New run / match: no grenades in flight, no smoke, full pouch. */

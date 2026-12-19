@@ -162,10 +162,29 @@ export interface PoseState {
   traversal?: { kind: TraversalKind; t: number };
   weapon: string; // WeaponKey
   customization?: WeaponCustomization;
+  /** Cosmetic first-person state; never used to authorize gameplay. */
+  view?: FirstPersonView;
   /** Knocked down (bomb mode). Host-authoritative; the client echoes it for animation. */
   downed?: boolean;
   /** Hold action being performed (revive animation / planting / defusing). */
   action?: HoldActionKind;
+}
+
+export interface FirstPersonView {
+  position: [number, number, number];
+  rotation: [number, number, number];
+  cameraOffset: [number, number, number];
+  cameraRotation: [number, number, number];
+  fov: number;
+  visible: boolean;
+  ads: number;
+  reload: number;
+  bolt: number;
+  reloadBolt: boolean;
+  knifeSwing: number;
+  hand: number;
+  grenade?: { kind: 'explosive' | 'flash' | 'smoke'; t: number };
+  grip?: { obstacleTopY: number; gripX: number; gripZ: number; dirX: number; dirZ: number };
 }
 
 export interface WeaponPose {

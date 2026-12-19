@@ -169,6 +169,83 @@ function parseTraversal(v: unknown): PoseState['traversal'] | null {
   return t === null ? null : { kind, t: Math.max(0, Math.min(1, t)) };
 }
 
+function parseView(v: unknown): PoseState['view'] | null {
+  if (!isRecord(v)) return null;
+  const vec = (value: unknown, limit: number): [number, number, number] | null => {
+    if (!Array.isArray(value) || value.length !== 3) return null;
+    const values = value.map((n: unknown) => num(n, limit));
+    return values[0] === null || values[1] === null || values[2] === null
+      ? null
+      : [values[0]!, values[1]!, values[2]!];
+  };
+  const position = vec(v.position, 5),
+    rotation = vec(v.rotation, 10);
+  const cameraOffset = vec(v.cameraOffset, 5),
+    cameraRotation = vec(v.cameraRotation, 1000000);
+  const fov = num(v.fov, 120),
+    ads = num(v.ads, 1),
+    reload = num(v.reload, 1);
+  const bolt = num(v.bolt, 1),
+    knifeSwing = num(v.knifeSwing, 1),
+    hand = num(v.hand, 1);
+  const grenade: NonNullable<PoseState['view']>['grenade'] =
+    isRecord(v.grenade) &&
+    (v.grenade.kind === 'explosive' || v.grenade.kind === 'flash' || v.grenade.kind === 'smoke') &&
+    num(v.grenade.t, 1) !== null
+      ? { kind: v.grenade.kind, t: Math.max(0, num(v.grenade.t, 1)!) }
+      : undefined;
+  const gripValues = isRecord(v.grip)
+    ? [
+        num(v.grip.obstacleTopY),
+        num(v.grip.gripX),
+        num(v.grip.gripZ),
+        num(v.grip.dirX, 1),
+        num(v.grip.dirZ, 1),
+      ]
+    : [];
+  const grip =
+    gripValues.length === 5 && gripValues.every((n) => n !== null)
+      ? {
+          obstacleTopY: gripValues[0]!,
+          gripX: gripValues[1]!,
+          gripZ: gripValues[2]!,
+          dirX: gripValues[3]!,
+          dirZ: gripValues[4]!,
+        }
+      : undefined;
+  if (
+    !position ||
+    !rotation ||
+    !cameraOffset ||
+    !cameraRotation ||
+    fov === null ||
+    ads === null ||
+    reload === null ||
+    bolt === null ||
+    knifeSwing === null ||
+    hand === null ||
+    typeof v.visible !== 'boolean' ||
+    typeof v.reloadBolt !== 'boolean'
+  )
+    return null;
+  return {
+    position,
+    rotation,
+    cameraOffset,
+    cameraRotation,
+    fov: Math.max(5, fov),
+    visible: v.visible,
+    ads: Math.max(0, ads),
+    reload: Math.max(0, reload),
+    bolt: Math.max(0, bolt),
+    reloadBolt: v.reloadBolt,
+    knifeSwing: Math.max(0, knifeSwing),
+    hand: hand < 0 ? -1 : 1,
+    ...(grenade ? { grenade } : {}),
+    ...(grip ? { grip } : {}),
+  };
+}
+
 export function parsePose(v: unknown): PoseState | null {
   if (!isRecord(v)) return null;
   const x = num(v.x),
@@ -179,6 +256,7 @@ export function parsePose(v: unknown): PoseState | null {
   const eyeHeight = num(v.eyeHeight, 1.65);
   const weapon = str(v.weapon, 32);
   const traversal = parseTraversal(v.traversal);
+  const view = parseView(v.view);
   if (x === null || y === null || z === null || yaw === null || pitch === null || weapon === null)
     return null;
   return {
@@ -196,6 +274,7 @@ export function parsePose(v: unknown): PoseState | null {
     weapon,
     ...(isWeaponCustomization(v.customization) ? { customization: { ...v.customization } } : {}),
     ...(traversal ? { traversal } : {}),
+    ...(view ? { view } : {}),
     ...(v.downed === true ? { downed: true } : {}),
     ...(isHoldActionKind(v.action) ? { action: v.action } : {}),
   };

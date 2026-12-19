@@ -86,7 +86,13 @@ import {
   syncBombRound,
   updateBombVisuals,
 } from './bomb.ts';
-import { isSpectating, startSpectating, stopSpectating, updateSpectate } from './spectate.ts';
+import {
+  isSpectating,
+  startSpectating,
+  stopSpectating,
+  updateSpectate,
+  notifySpectateShot,
+} from './spectate.ts';
 import { VoiceChat } from '../net/voice.ts';
 import { showToast } from '../ui/toast.ts';
 import {
@@ -94,8 +100,13 @@ import {
   refillGrenades,
   resetGrenades,
   spawnRemoteGrenade,
+  getGrenadeView,
 } from './grenades.ts';
 import type { GrenadeKind } from '../weapons/grenades.ts';
+import { getAds } from './ads.ts';
+import { gunGroup, getWeaponHandScale } from '../models/weapons/viewmodel.ts';
+import { getViewmodelKnifeSwing } from './weapon-update.ts';
+import { getWeaponDefinition } from '../weapons/equipped.ts';
 
 const EYE = 1.6;
 const SEND_INTERVAL = 1 / STATE_HZ;
@@ -408,6 +419,38 @@ function sendLocalPose(s: Session, alignToCrosshair = false): void {
       prone: player.stance === 'prone',
       sliding: player.sliding,
       weapon: equipped ?? 'unarmed',
+      view: {
+        position: [gunGroup.position.x, gunGroup.position.y, gunGroup.position.z],
+        rotation: [gunGroup.rotation.x, gunGroup.rotation.y, gunGroup.rotation.z],
+        cameraOffset: [
+          camera.position.x - player.pos.x,
+          camera.position.y - player.pos.y,
+          camera.position.z - player.pos.z,
+        ],
+        cameraRotation: [camera.rotation.x, camera.rotation.y, camera.rotation.z],
+        fov: camera.fov,
+        visible: gunGroup.visible,
+        ads: getAds(),
+        reload: game.weapon.reloading
+          ? 1 - game.weapon.reloadTimer / getWeaponDefinition(game.currentWeaponKey).reloadTime
+          : 0,
+        bolt: game.weapon.boltCycleTimer > 0 ? 1 - game.weapon.boltCycleTimer / 0.7 : 0,
+        reloadBolt: game.weapon.reloadBolt,
+        knifeSwing: getViewmodelKnifeSwing(),
+        hand: getWeaponHandScale(),
+        ...(getGrenadeView() ? { grenade: getGrenadeView() } : {}),
+        ...(player.traversal
+          ? {
+              grip: {
+                obstacleTopY: player.traversal.obstacleTopY,
+                gripX: player.traversal.gripX,
+                gripZ: player.traversal.gripZ,
+                dirX: player.traversal.dirX,
+                dirZ: player.traversal.dirZ,
+              },
+            }
+          : {}),
+      },
       ...(player.traversal
         ? { traversal: { kind: player.traversal.kind, t: traversalProgress(player.traversal) } }
         : {}),
@@ -564,7 +607,10 @@ function bind(s: Session): void {
       if (m.victim === s.myId) stopLoadoutWindow(true);
     }),
     s.on('shot', (m) => {
-      if (m.id !== s.myId) avatarShot(m.id, m.weapon, m.hand);
+      if (m.id !== s.myId) {
+        avatarShot(m.id, m.weapon, m.hand);
+        notifySpectateShot(m.id, m.hand);
+      }
     }),
     s.on('grenade', (m) => spawnRemoteGrenade(m)),
     s.on('damage', (m) => {

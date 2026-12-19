@@ -1,19 +1,20 @@
 // Bomb mode spectating: after the local player is eliminated (and the death camera finished),
-// the camera follows living teammates in third person. Click / right-click / Space cycles the
+// the camera follows living teammates in first person. Click / right-click / Space cycles the
 // target. With no teammate alive it follows any living player, or falls back to a slow overview
 // orbit of the arena. Stops when the next round respawns the local player.
 import * as THREE from 'three';
 import { camera } from '../core/scene.ts';
-import { getAvatarList } from '../net/remote-players.ts';
-import { mapColliders, getMapHalf } from '../world/map.ts';
+import { getAvatar, getAvatarList, getAvatarPose } from '../net/remote-players.ts';
+import { getMapHalf } from '../world/map.ts';
 import type { PlayerInfo, TeamId } from '../net/protocol.ts';
+import {
+  resetSpectatorViewmodel,
+  spectateShot,
+  updateSpectatorViewmodel,
+} from './spectate-viewmodel.ts';
 
-const FOLLOW_DISTANCE = 3.4;
-const FOLLOW_HEIGHT = 1.9;
-const LOOK_HEIGHT = 1.4;
 const FOLLOW_RATE = 8; // 1/s exponential smoothing
 const OVERVIEW_RATE = 0.08; // rad/s orbit speed
-const WALL_PADDING = 0.25;
 
 export interface SpectateCandidate {
   id: string;
@@ -65,11 +66,17 @@ let overviewAngle = 0;
 let snap = true;
 const desired = new THREE.Vector3();
 const lookAt = new THREE.Vector3();
-const pivot = new THREE.Vector3();
-const dir = new THREE.Vector3();
-const ray = new THREE.Raycaster();
 const lookMatrix = new THREE.Matrix4();
 const targetQuat = new THREE.Quaternion();
+let hiddenBody: THREE.Group | null = null;
+let hiddenTag: THREE.Sprite | null = null;
+
+function showHiddenBody(): void {
+  if (hiddenBody) hiddenBody.visible = true;
+  if (hiddenTag) hiddenTag.visible = true;
+  hiddenBody = null;
+  hiddenTag = null;
+}
 
 function visibleIds(): Set<string> {
   const ids = new Set<string>();
@@ -122,6 +129,10 @@ export function getSpectateTargetId(): string | null {
   return targetId;
 }
 
+export function notifySpectateShot(id: string, hand?: 'left' | 'right'): void {
+  if (binding && id === targetId) spectateShot(hand);
+}
+
 /** Starts following teammates (no-op while already spectating). */
 export function startSpectating(b: SpectateBinding): void {
   if (binding) return;
@@ -139,6 +150,8 @@ export function startSpectating(b: SpectateBinding): void {
 export function stopSpectating(): void {
   const b = binding;
   if (!b) return;
+  showHiddenBody();
+  resetSpectatorViewmodel();
   document.removeEventListener('mousedown', onMouseDown);
   document.removeEventListener('keydown', onKeyDown);
   binding = null;
@@ -147,19 +160,7 @@ export function stopSpectating(): void {
   b.onTargetChange?.(null);
 }
 
-function wallFraction(from: THREE.Vector3, to: THREE.Vector3): number {
-  dir.subVectors(to, from);
-  const len = dir.length();
-  if (len < 1e-4 || mapColliders.length === 0) return 1;
-  dir.multiplyScalar(1 / len);
-  ray.set(from, dir);
-  ray.far = len;
-  const hit = ray.intersectObjects(mapColliders, false)[0];
-  if (!hit) return 1;
-  return Math.max(0, (hit.distance - WALL_PADDING) / len);
-}
-
-/** Per frame while spectating: keeps a valid target and moves the camera behind it. */
+/** Per frame while spectating: keeps a valid target and follows its viewpoint. */
 export function updateSpectate(dt: number): void {
   if (!binding) return;
   const list = candidates();
@@ -170,7 +171,17 @@ export function updateSpectate(dt: number): void {
   }
   notify();
   const avatar = targetId ? getAvatarList().find((a) => a.id === targetId) : undefined;
+  const remote = avatar ? getAvatar(avatar.id) : undefined;
+  const body = remote?.body ?? null;
+  if (body !== hiddenBody) {
+    showHiddenBody();
+    hiddenBody = body;
+    hiddenTag = remote?.tag ?? null;
+    if (hiddenBody) hiddenBody.visible = false;
+  }
+  if (hiddenTag) hiddenTag.visible = false;
   if (!avatar) {
+    updateSpectatorViewmodel(null, dt);
     // free overview: slow orbit high above the arena centre
     overviewAngle += OVERVIEW_RATE * dt;
     const r = Math.max(10, getMapHalf() * 0.9);
@@ -178,17 +189,18 @@ export function updateSpectate(dt: number): void {
     lookAt.set(0, 0, 0);
   } else {
     const g = avatar.group;
-    // avatars face rotation.y - PI (see remote-players teleportAvatar)
+    const pose = getAvatarPose(avatar.id);
     const yaw = g.rotation.y - Math.PI;
-    pivot.set(g.position.x, g.position.y + LOOK_HEIGHT, g.position.z);
-    desired.set(
-      g.position.x + Math.sin(yaw) * FOLLOW_DISTANCE,
-      g.position.y + FOLLOW_HEIGHT,
-      g.position.z + Math.cos(yaw) * FOLLOW_DISTANCE,
-    );
-    const k = wallFraction(pivot, desired);
-    if (k < 1) desired.lerpVectors(pivot, desired, k);
-    lookAt.copy(pivot);
+    const eyeHeight = pose?.eyeHeight ?? (pose?.prone ? 0.52 : pose?.crouched ? 1.05 : 1.6);
+    const view = pose?.view;
+    camera.position.set(g.position.x, g.position.y + eyeHeight, g.position.z);
+    if (view) {
+      camera.position.add(new THREE.Vector3().fromArray(view.cameraOffset));
+      camera.rotation.set(...view.cameraRotation, 'YXZ');
+    } else camera.rotation.set(pose?.pitch ?? 0, yaw, 0, 'YXZ');
+    updateSpectatorViewmodel(pose, dt);
+    snap = false;
+    return;
   }
   const t = snap ? 1 : 1 - Math.exp(-FOLLOW_RATE * Math.max(0, dt));
   snap = false;

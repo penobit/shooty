@@ -46,9 +46,12 @@ function ensureModel(): EnemyUserData {
   return model.userData as EnemyUserData;
 }
 
-export function updateSlideLegs(dt: number): number {
+export function updateSlideLegs(
+  dt: number,
+  view?: { sliding: boolean; eyeHeight: number; speed: number },
+): number {
   const rig = ensureModel();
-  const target = player.sliding ? 1 : 0;
+  const target = (view?.sliding ?? player.sliding) ? 1 : 0;
   slideBlend += (target - slideBlend) * (1 - Math.exp(-dt * (target ? 18 : 20)));
   const eased = slideBlend * slideBlend * (3 - 2 * slideBlend);
   legs.visible = true;
@@ -57,12 +60,14 @@ export function updateSlideLegs(dt: number): number {
   // Cancel camera pitch so the body remains upright as the player looks down.
   legs.rotation.set(-camera.rotation.x, 0, 0);
   // Place the eye farther forward so the torso doesn't block the downward view.
-  bodyOffset.set(0, -player.stanceHeight, 0.3).applyAxisAngle(pitchAxis, -camera.rotation.x);
+  bodyOffset
+    .set(0, -(view?.eyeHeight ?? player.stanceHeight), 0.3)
+    .applyAxisAngle(pitchAxis, -camera.rotation.x);
   legs.position.copy(bodyOffset);
   model!.rotation.y = Math.PI;
   rig.hips.position.y = -0.48 * eased;
   rig.upper.position.y = rig.hips.position.y;
-  const speed = Math.hypot(player.velX, player.velZ);
+  const speed = view?.speed ?? Math.hypot(player.velX, player.velZ);
   walkPhase += dt * Math.min(speed, 8) * 2;
   const stride = Math.sin(walkPhase) * Math.min(speed / 5, 1) * (1 - eased);
   rig.legL.rotation.x = stride * 0.45 - 1.28 * eased;

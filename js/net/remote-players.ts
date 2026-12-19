@@ -525,6 +525,11 @@ function sample(av: Avatar, rt: number): PoseState | null {
     z: pa.z + (pb.z - pa.z) * k,
     yaw: lerpAngle(pa.yaw, pb.yaw, k),
     pitch: pa.pitch + (pb.pitch - pa.pitch) * k,
+    ...(pa.eyeHeight !== undefined && pb.eyeHeight !== undefined
+      ? { eyeHeight: pa.eyeHeight + (pb.eyeHeight - pa.eyeHeight) * k }
+      : near.eyeHeight !== undefined
+        ? { eyeHeight: near.eyeHeight }
+        : {}),
     moving: near.moving,
     sprinting: near.sprinting,
     crouched: near.crouched,
@@ -532,10 +537,17 @@ function sample(av: Avatar, rt: number): PoseState | null {
     sliding: near.sliding,
     weapon: near.weapon,
     ...(near.customization ? { customization: near.customization } : {}),
+    ...(near.view ? { view: near.view } : {}),
     ...(traversal ? { traversal } : {}),
     ...(near.downed ? { downed: true } : {}),
     ...(near.action ? { action: near.action } : {}),
   };
+}
+
+/** The same interpolated pose used to render a remote avatar. */
+export function getAvatarPose(id: string): PoseState | null {
+  const avatar = avatars.get(id);
+  return avatar ? sample(avatar, now() - INTERP_DELAY) : null;
 }
 
 // Progress rate (1/s) of the traversal between the two newest snapshots that bracket `rt`.
