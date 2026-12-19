@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PerspectiveCamera } from 'three';
+vi.mock('./grenades.ts', () => ({
+  prepareGrenade: vi.fn(),
+  throwGrenade: vi.fn(),
+  cancelGrenadeThrow: vi.fn(),
+}));
 
 const f = vi.hoisted(() => ({
   switchWeapon: vi.fn(),
@@ -285,7 +290,7 @@ describe('input handlers', () => {
       ['3', 'Digit3'],
       ['4', 'Digit4'],
       ['r', 'KeyR'],
-      ['e', 'KeyE'],
+      ['i', 'KeyI'],
       ['h', 'KeyH'],
       ['f', 'KeyF'],
       ['g', 'KeyG'],

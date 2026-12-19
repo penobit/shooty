@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('./grenades.ts', () => ({ isThrowingGrenade: () => false }));
 import * as THREE from 'three';
 
 const f = vi.hoisted(() => {

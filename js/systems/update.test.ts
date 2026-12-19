@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('./grenades.ts', () => ({ updateGrenades: vi.fn() }));
 
 const f = vi.hoisted(() => ({
   player: vi.fn(() => ({ moving: true, sprinting: true })),

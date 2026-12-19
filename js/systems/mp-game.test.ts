@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameMode, PlayerInfo, PoseState, RoundState, Session } from '../net/protocol.ts';
+vi.mock('./grenades.ts', () => ({
+  cancelGrenadeThrow: vi.fn(),
+  refillGrenades: vi.fn(),
+  resetGrenades: vi.fn(),
+  spawnRemoteGrenade: vi.fn(),
+}));
 
 // ------------------------------------------------------------------ module mocks
 

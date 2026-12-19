@@ -85,6 +85,21 @@ function at<T>(list: ArrayLike<T>, index: number): T {
 }
 
 describe('loadout panel', () => {
+  it('shows grenade thumbnails and previews the selected secondary', () => {
+    const panel = buildLoadoutPanel();
+    document.body.append(panel);
+    const flash = panel.querySelector<HTMLButtonElement>('[data-grenade="flash"]');
+    const smoke = panel.querySelector<HTMLButtonElement>('[data-grenade="smoke"]');
+    expect(flash?.querySelector('svg')).not.toBeNull();
+    expect(smoke?.querySelector('svg')).not.toBeNull();
+    smoke?.click();
+    expect(storeState.loadout.grenade).toBe('smoke');
+    expect(panel.querySelector('.loadoutGrenadePreview')?.getAttribute('aria-label')).toBe(
+      'SMOKE GRENADE preview',
+    );
+    expect(smoke?.getAttribute('aria-pressed')).toBe('true');
+    panel.remove();
+  });
   it('reserves space under the gunsmith picker for the menu action dock', () => {
     const loadoutCss = readFileSync('assets/menu/loadout.css', 'utf8');
     const shellCss = readFileSync('assets/menu/shell.css', 'utf8');

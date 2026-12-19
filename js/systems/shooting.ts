@@ -37,8 +37,40 @@ import {
 } from './third-person-aim.ts';
 import { isLocalDowned } from './downed-state.ts';
 import { isHoldActionActive } from './hold-action.ts';
+import { isThrowingGrenade } from './grenades.ts';
 
 export { computeThirdPersonShot };
+
+/** Applies an explosion to a solo enemy using the same armor and kill rules as gunfire. */
+export function damageSoloEnemy(
+  enemy: THREE.Group,
+  damage: number,
+  headshot: boolean,
+  hit: { dir: THREE.Vector3; damage: number },
+): void {
+  const u = enemy.userData as EnemyUserData;
+  if (u.dead || damage <= 0) return;
+  const result = applyDamage({ hp: u.hp, armor: u.armor ?? 0 }, damage);
+  u.hp = result.hp;
+  u.armor = result.armor;
+  u.hitFlash = 0.1;
+  alertEnemy(enemy);
+  const killed = u.hp <= 0;
+  showHitMarker(killed, headshot);
+  if (result.armorBroke && !killed) showArmorBreak();
+  if (!killed) {
+    sounds.hit();
+    return;
+  }
+  registerKill(enemy.position.clone());
+  sounds.kill();
+  const index = enemies.indexOf(enemy);
+  if (index !== -1) enemies.splice(index, 1);
+  killEnemy(enemy, hit);
+  game.score += 25;
+  updateHUD();
+  if (enemies.length === 0) setTimeout(spawnEnemies, 600);
+}
 
 const tppDirection = new THREE.Vector3();
 const tppView = new THREE.Vector3();
@@ -138,6 +170,7 @@ export function shoot(sprintingOrSliding = false, heavy = false): void {
     game.weapon.boltCycleTimer > 0 ||
     game.weapon.shootCooldown > 0 ||
     isUsingArmor() ||
+    isThrowingGrenade() ||
     isLocalDowned() || // knocked down / reviving (systems/downed.ts)
     isHoldActionActive()
   )

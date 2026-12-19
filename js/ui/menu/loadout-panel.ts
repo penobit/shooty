@@ -1,4 +1,5 @@
 import { FIREARM_CATALOG, type FirearmKey } from '../../weapons/catalog.ts';
+import { GRENADES, GRENADE_KINDS, type GrenadeKind } from '../../weapons/grenades.ts';
 import { KITS, KIT_KEYS, type KitKey } from '../../weapons/kits.ts';
 import {
   isValidLoadout,
@@ -27,6 +28,37 @@ import {
 export type LoadoutSlot = 'primary' | 'secondary';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Distinct canister silhouettes for grenade tiles and the detail preview. */
+export function buildGrenadeIcon(kind: Exclude<GrenadeKind, 'he'>): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 64 96');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('loadoutGrenadeIcon');
+  const body = document.createElementNS(SVG_NS, 'path');
+  body.setAttribute(
+    'd',
+    kind === 'flash'
+      ? 'M20 26 H44 L47 33 V82 Q47 89 40 89 H24 Q17 89 17 82 V33 Z'
+      : 'M19 30 H45 L48 37 V79 Q48 87 41 87 H23 Q16 87 16 79 V37 Z',
+  );
+  body.setAttribute('fill', kind === 'flash' ? '#9eaab3' : '#718680');
+  body.setAttribute('stroke', 'currentColor');
+  body.setAttribute('stroke-width', '2');
+  const detail = document.createElementNS(SVG_NS, 'path');
+  detail.setAttribute(
+    'd',
+    kind === 'flash'
+      ? 'M20 44 H44 M20 69 H44 M26 34 V80 M38 34 V80 M23 24 V16 H41 V24 M40 17 L51 12 L54 15 L45 31 M24 16 Q15 7 11 15 Q9 22 17 24'
+      : 'M19 48 H45 M19 60 H45 M23 29 V20 H41 V29 M39 21 L51 16 L53 19 L45 34 M24 20 Q15 11 11 19 Q9 26 17 28',
+  );
+  detail.setAttribute('fill', 'none');
+  detail.setAttribute('stroke', 'currentColor');
+  detail.setAttribute('stroke-width', '3');
+  detail.setAttribute('stroke-linecap', 'round');
+  svg.append(body, detail);
+  return svg;
+}
 
 const KIT_ICON_PATHS: Record<KitKey, string> = {
   // twin chevrons: frontline assault
@@ -191,16 +223,21 @@ export class LoadoutPanelElement extends HTMLElement {
   private loadout: Loadout = currentLoadout();
   private activeSlot: LoadoutSlot = 'primary';
   private inspect: Inspect | null = null;
+  private grenadeInspect: Exclude<GrenadeKind, 'he'> | null = null;
+  private grenadeActive = false;
   private unsubscribe: (() => void) | null = null;
 
   private readonly kitButtons = new Map<KitKey, HTMLButtonElement>();
   private readonly primaryGrid = el('div', 'loadoutTiles');
   private readonly secondaryGrid = el('div', 'loadoutTiles');
+  private readonly grenadeGrid = el('div', 'loadoutTiles');
   private primaryKit: KitKey | null = null;
   private readonly detailSlot = el('div', 'loadoutDetailSlot');
   private readonly detailName = el('h3', 'loadoutDetailName');
   private readonly detailCategory = el('div', 'loadoutDetailCategory');
   private readonly preview = new LoadoutWeaponPreviewElement();
+  private readonly grenadePreview = el('div', 'loadoutPreview loadoutGrenadePreview');
+  private readonly customizeButton = el('button', 'loadoutCustomize', 'CUSTOMIZE WEAPON  →');
   private readonly stats = el('div', 'loadoutStats');
   private readonly gunsmith = el('section', 'gunsmith');
   private readonly gunsmithPreview = new LoadoutWeaponPreviewElement();
@@ -252,6 +289,8 @@ export class LoadoutPanelElement extends HTMLElement {
     const allowed = slot === 'primary' ? kitPrimaries(this.loadout.kit) : secondaryOptions();
     if (!allowed.includes(key)) return;
     this.activeSlot = slot;
+    this.grenadeActive = false;
+    this.grenadeInspect = null;
     this.inspect = null;
     const customization = { ...this.loadout.customization };
     if (this.loadout[slot] !== key) delete customization[slot];
@@ -259,6 +298,12 @@ export class LoadoutPanelElement extends HTMLElement {
     if (Object.keys(customization).length) next.customization = customization;
     else delete next.customization;
     this.commit(next);
+  }
+
+  selectGrenade(grenade: Exclude<GrenadeKind, 'he'>): void {
+    this.grenadeActive = true;
+    this.grenadeInspect = null;
+    this.commit({ ...this.loadout, grenade });
   }
 
   private commit(next: Loadout): void {
@@ -306,6 +351,41 @@ export class LoadoutPanelElement extends HTMLElement {
       slots.append(el('h2', 'loadoutHeading', slot === 'primary' ? 'PRIMARY' : 'SECONDARY'), grid);
     }
     this.fillTiles(this.secondaryGrid, 'secondary', secondaryOptions());
+    this.grenadeGrid.setAttribute('role', 'group');
+    this.grenadeGrid.setAttribute('aria-label', 'Grenade');
+    for (const kind of GRENADE_KINDS) {
+      if (kind === 'he') continue;
+      const button = el('button', 'loadoutTile');
+      button.type = 'button';
+      button.dataset.grenade = kind;
+      const icon = el('span', 'loadoutTileIcon');
+      icon.append(buildGrenadeIcon(kind));
+      button.append(
+        icon,
+        el('span', 'loadoutTileName', GRENADES[kind].name),
+        el('span', 'loadoutTileCategory', 'SECONDARY GRENADE'),
+      );
+      button.addEventListener('click', () => this.selectGrenade(kind));
+      const inspect = (): void => {
+        this.grenadeInspect = kind;
+        this.renderDetail();
+      };
+      button.addEventListener('mouseenter', inspect);
+      button.addEventListener('focus', inspect);
+      this.grenadeGrid.append(button);
+    }
+    this.grenadeGrid.addEventListener('mouseleave', () => {
+      this.grenadeInspect = null;
+      this.renderDetail();
+    });
+    this.grenadeGrid.addEventListener('focusout', (event) => {
+      if (!this.grenadeGrid.contains(event.relatedTarget as Node | null)) {
+        this.grenadeInspect = null;
+        this.renderDetail();
+      }
+    });
+    bindArrowNavigation(this.grenadeGrid);
+    slots.append(el('h2', 'loadoutHeading', 'SECONDARY GRENADE · 2 PER SPAWN'), this.grenadeGrid);
 
     const detail = el('section', 'loadoutColumn loadoutDetail');
     detail.setAttribute('aria-label', 'Weapon details');
@@ -327,7 +407,7 @@ export class LoadoutPanelElement extends HTMLElement {
     }
     const info = el('div', 'loadoutDetailInfo');
     info.append(this.detailSlot, this.detailName, this.detailCategory);
-    const customize = el('button', 'loadoutCustomize', 'CUSTOMIZE WEAPON  →');
+    const customize = this.customizeButton;
     customize.type = 'button';
     customize.addEventListener('click', () => {
       this.inspect = null;
@@ -335,7 +415,7 @@ export class LoadoutPanelElement extends HTMLElement {
       this.classList.add('is-customizing');
       this.renderDetail();
     });
-    detail.append(info, this.preview, this.stats, customize);
+    detail.append(info, this.preview, this.grenadePreview, this.stats, customize);
 
     this.buildGunsmith();
     this.append(classes, slots, detail, this.gunsmith);
@@ -362,6 +442,10 @@ export class LoadoutPanelElement extends HTMLElement {
   }
 
   private setInspect(inspect: Inspect | null): void {
+    if (inspect) {
+      this.grenadeActive = false;
+      this.grenadeInspect = null;
+    }
     if (inspect?.key === this.inspect?.key && inspect?.slot === this.inspect?.slot) return;
     this.inspect = inspect;
     this.renderDetail();
@@ -369,6 +453,11 @@ export class LoadoutPanelElement extends HTMLElement {
 
   private update(): void {
     const { kit, primary, secondary } = this.loadout;
+    for (const button of this.grenadeGrid.querySelectorAll<HTMLButtonElement>('button')) {
+      const selected = button.dataset.grenade === (this.loadout.grenade ?? 'flash');
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    }
     for (const [key, button] of this.kitButtons) {
       const selected = key === kit;
       button.classList.toggle('selected', selected);
@@ -395,6 +484,25 @@ export class LoadoutPanelElement extends HTMLElement {
   }
 
   private renderDetail(): void {
+    const grenade =
+      this.grenadeInspect ?? (this.grenadeActive ? (this.loadout.grenade ?? 'flash') : null);
+    this.preview.hidden = grenade !== null;
+    this.grenadePreview.hidden = grenade === null;
+    this.stats.hidden = grenade !== null;
+    this.customizeButton.hidden = grenade !== null;
+    if (grenade) {
+      this.detailSlot.textContent =
+        grenade === (this.loadout.grenade ?? 'flash')
+          ? 'SECONDARY GRENADE · EQUIPPED'
+          : 'SECONDARY GRENADE · PREVIEW';
+      this.detailName.textContent = GRENADES[grenade].name;
+      this.detailCategory.textContent =
+        grenade === 'flash' ? 'BLINDS PLAYERS · 2 PER SPAWN' : 'BLOCKS VISION · 2 PER SPAWN';
+      this.grenadePreview.setAttribute('role', 'img');
+      this.grenadePreview.setAttribute('aria-label', `${GRENADES[grenade].name} preview`);
+      this.grenadePreview.replaceChildren(buildGrenadeIcon(grenade));
+      return;
+    }
     const slot = this.inspect?.slot ?? this.activeSlot;
     const equipped = this.loadout[slot];
     const shown = this.inspect?.key ?? equipped;
@@ -625,7 +733,7 @@ export function openLoadoutDialog(onClose?: () => void, inMatch = false): HTMLDi
   if (inMatch) bindMatchNavigation(dialog);
 
   dialog.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' && !(inMatch && event.code === 'KeyE')) return;
+    if (event.key !== 'Escape' && !(inMatch && event.code === 'KeyL')) return;
     event.preventDefault();
     event.stopPropagation();
     closeDialog(dialog);

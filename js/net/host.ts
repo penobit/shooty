@@ -17,6 +17,8 @@ import { isSkinKey, type SkinKey } from '../skins/definitions.ts';
 import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types.ts';
 import { type WeaponCustomization } from '../weapons/customization.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
+import { GRENADE_MAX_SPEED, HE_MAX_DAMAGE } from '../weapons/grenades.ts';
+import type { GrenadeThrow } from './protocol.ts';
 import {
   getWeaponSlot,
   WEAPON_INTERACT_RANGE,
@@ -131,6 +133,9 @@ interface Player {
   conn: HostConn | null; // null = host's own local player
   hitTimes: number[];
   lastHitHeadshot: boolean;
+  grenadeCount: { he: number; secondary: number };
+  grenadeKind: 'flash' | 'smoke';
+  lastHeAt: number;
   respawnTimer: ReturnType<typeof setTimeout> | null;
   loadoutWindowEndsAt: number;
   weaponRevision: number;
@@ -435,7 +440,10 @@ export class Host {
         this.shot(id, msg);
         break;
       case 'hit':
-        this.hit(id, msg.target, msg.damage, msg.headshot === true);
+        this.hit(id, msg.target, msg.damage, msg.headshot === true, msg.grenade === true);
+        break;
+      case 'grenade':
+        this.grenade(id, msg);
         break;
       case 'ping':
         this.ping(id, msg.target);
@@ -522,7 +530,9 @@ export class Host {
       !p.info.downed &&
       this.now() < p.loadoutWindowEndsAt
     ) {
+      const counts = p.grenadeCount;
       this.resetInventory(p);
+      p.grenadeCount = counts;
       p.weaponRevision++;
       this.sendTo(p, { t: 'loadoutChange', revision: p.weaponRevision, loadout: clean });
     }
@@ -782,16 +792,54 @@ export class Host {
     for (const o of this.players.values()) if (o !== p) this.sendTo(o, out);
   }
 
-  hit(shooterId: string, targetId: string, damage: number, headshot = false): void {
+  grenade(id: string, g: GrenadeThrow): void {
+    const p = this.players.get(id);
+    if (
+      !p ||
+      this.phase !== 'playing' ||
+      !p.info.alive ||
+      p.info.downed ||
+      this.round?.phase === 'pre'
+    )
+      return;
+    const slot = g.kind === 'he' ? 'he' : 'secondary';
+    if (p.grenadeCount[slot] <= 0 || (g.kind !== 'he' && g.kind !== p.grenadeKind)) return;
+    if (Math.hypot(g.vx, g.vy, g.vz) > GRENADE_MAX_SPEED) return;
+    if (p.pose && Math.hypot(g.ox - p.pose.x, g.oy - getPoseEyeY(p.pose), g.oz - p.pose.z) > 3)
+      return;
+    p.grenadeCount[slot]--;
+    if (g.kind === 'he') p.lastHeAt = this.now();
+    const out: HostMsg = {
+      t: 'grenade',
+      id,
+      kind: g.kind,
+      ox: g.ox,
+      oy: g.oy,
+      oz: g.oz,
+      vx: g.vx,
+      vy: g.vy,
+      vz: g.vz,
+    };
+    for (const other of this.players.values()) if (other !== p) this.sendTo(other, out);
+  }
+
+  hit(
+    shooterId: string,
+    targetId: string,
+    damage: number,
+    headshot = false,
+    grenade = false,
+  ): void {
     if (this.phase !== 'playing') return;
     const shooter = this.players.get(shooterId);
     const target = this.players.get(targetId);
-    if (!shooter || !target || shooter === target) return; // no self damage
-    if (!shooter.info.alive || shooter.info.downed || !target.info.alive) return;
-    if (this.config.mode !== 'ffa' && shooter.info.team === target.info.team) return; // no FF
+    if (!shooter || !target || (!grenade && shooter === target)) return;
+    if ((!grenade && (!shooter.info.alive || shooter.info.downed)) || !target.info.alive) return;
+    if (!grenade && this.config.mode !== 'ffa' && shooter.info.team === target.info.team) return;
     if (this.round?.phase === 'pre') return;
     if (!Number.isFinite(damage) || damage < 1) return;
-    if (shooter.inventory?.equipped === 'knife') {
+    if (grenade && (damage > HE_MAX_DAMAGE || this.now() - shooter.lastHeAt > 5000)) return;
+    if (!grenade && shooter.inventory?.equipped === 'knife') {
       const from = shooter.pose;
       const to = target.pose;
       const range = damage === KNIFE_SLASH.damage ? KNIFE_SLASH.range : KNIFE_STAB.range;
@@ -810,7 +858,7 @@ export class Host {
     if (shooter.hitTimes.length >= MAX_HITS_PER_SEC) return;
     shooter.hitTimes.push(t);
     target.lastHitHeadshot = headshot;
-    const amount = Math.min(MAX_DAMAGE, damage);
+    const amount = Math.min(grenade ? HE_MAX_DAMAGE : MAX_DAMAGE, damage);
 
     if (target.info.downed) {
       target.bleedHp = applyDownedDamage(target.bleedHp, amount);
@@ -1211,7 +1259,10 @@ export class Host {
     target.info.deaths++;
     const mode = this.config.mode;
     const killer = killerId === null ? undefined : this.players.get(killerId);
-    const credited = killer && killer !== target ? killer : undefined;
+    const credited =
+      killer && killer !== target && (mode === 'ffa' || killer.info.team !== target.info.team)
+        ? killer
+        : undefined;
     if (credited) {
       credited.info.kills++;
       if (mode === 'tdm') this.scores[credited.info.team]++;
@@ -1279,6 +1330,9 @@ export class Host {
 
   /** New life: (re)applies the player's chosen loadout, then refills the inventory. */
   private resetInventory(p: Player): void {
+    p.grenadeCount = { he: 2, secondary: 2 };
+    p.grenadeKind = p.info.loadout?.grenade ?? 'flash';
+    p.lastHeAt = -Infinity;
     if (p.info.loadout) p.loadout = loadoutWeapons(p.info.loadout);
     const loadout = p.loadout;
     const builds = p.info.loadout?.customization;
@@ -1468,6 +1522,9 @@ export class Host {
       conn,
       hitTimes: [],
       lastHitHeadshot: false,
+      grenadeCount: { he: 2, secondary: 2 },
+      grenadeKind: 'flash',
+      lastHeAt: -Infinity,
       respawnTimer: null,
       loadoutWindowEndsAt: 0,
       weaponRevision: 0,
@@ -1654,6 +1711,9 @@ export class Host {
         break;
       case 'kill':
         e.emit('kill', m);
+        break;
+      case 'grenade':
+        e.emit('grenade', m);
         break;
       case 'ping':
         e.emit('ping', m);

@@ -22,6 +22,7 @@ import { resetThirdPersonCamera, resetThirdPersonShoulder } from './third-person
 import { resetLocalVitals } from './player-vitals.ts';
 import { resetVitalsEffects, setLocalDownedVisual } from '../ui/vitals-overlay.ts';
 import { START_PLATES } from '../net/protocol.ts';
+import { cancelGrenadeThrow, resetGrenades } from './grenades.ts';
 
 const DEATH_MENU_DELAY = 5; // safety stop if the death camera never completes
 let deathTimer = -1; // < 0 when not dying
@@ -29,6 +30,7 @@ let deathTimer = -1; // < 0 when not dying
 export function endGame(killerPosition?: THREE.Vector3, killerName?: string): void {
   if (game.gameOver) return;
   cancelArmorUse();
+  cancelGrenadeThrow();
   hideSlideLegs();
   input.mouseDown = false;
   input.secondaryDown = false;
@@ -101,6 +103,7 @@ export function resetGame(): void {
 
   // A new run spawns with the loadout currently saved in the menus.
   applyStoredLoadout();
+  resetGrenades();
   resetWeaponLoadout();
 
   clearImpacts();

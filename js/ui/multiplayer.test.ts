@@ -215,6 +215,8 @@ function makeSession(overrides: Partial<Session> & { lobby?: LobbyState } = {}):
     sendWeaponAction: vi.fn(),
     sendShot: vi.fn(),
     sendHit: vi.fn(),
+    sendGrenade: vi.fn(),
+    sendGrenadeHit: vi.fn(),
     sendPing: vi.fn(),
     sendActionStart: vi.fn(),
     sendActionCancel: vi.fn(),

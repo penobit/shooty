@@ -54,6 +54,26 @@ afterEach(() => {
   clock = 1000;
 });
 
+it('allows grenade self-damage and friendly fire but not friendly bullets', () => {
+  const host = makeHost();
+  const teammate = conn('teammate');
+  const enemy = conn('enemy');
+  join(host, teammate, 0);
+  join(host, enemy, 1);
+  host.setReady('teammate', true);
+  host.setReady('enemy', true);
+  host.startMatch();
+  host.pose('host', pose);
+  host.hit('host', 'teammate', 30);
+  expect(host.hpOf('teammate')).toBe(100);
+  host.grenade('host', { kind: 'he', ox: 0, oy: 1.6, oz: 0, vx: 0, vy: 2, vz: -10 });
+  host.hit('host', 'teammate', 30, false, true);
+  host.hit('host', 'host', 30, false, true);
+  expect(host.armorOf('teammate')).toBeLessThan(100);
+  expect(host.armorOf('host')).toBeLessThan(100);
+  host.stop();
+});
+
 describe('canStartLobby', () => {
   const base = (mode: RoomConfig['mode'], teams: (0 | 1)[]): LobbyState => ({
     config: { name: 'R', mode, maxScore: 5, maxPlayers: 8, map: 'foundry', camera: 'free' },

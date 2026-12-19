@@ -5,11 +5,13 @@ import { KITS, isKitKey, type KitKey } from './kits.ts';
 import { FIREARM_CATALOG, FIREARM_KEYS, type FirearmKey } from './catalog.ts';
 import type { FirearmLoadout } from './inventory.ts';
 import { isWeaponCustomization, type WeaponCustomization } from './customization.ts';
+import { isGrenadeKind, type GrenadeKind } from './grenades.ts';
 
 export interface Loadout {
   kit: KitKey; // class (ASSAULT / RECON / ENGINEER / MEDIC)
   primary: FirearmKey; // must be allowed for the kit (see kitPrimaries)
   secondary: FirearmKey; // a pistol
+  grenade?: Exclude<GrenadeKind, 'he'>; // secondary grenade; absent on older loadouts means flash
   customization?: Partial<Record<'primary' | 'secondary', WeaponCustomization>>;
 }
 
@@ -73,6 +75,7 @@ export function isValidLoadout(value: unknown): value is Loadout {
     isFirearmKey(v.secondary) &&
     isKitPrimary(v.kit, v.primary) &&
     isSecondaryOption(v.secondary) &&
+    (v.grenade === undefined || (isGrenadeKind(v.grenade) && v.grenade !== 'he')) &&
     (v.customization === undefined ||
       (typeof v.customization === 'object' &&
         v.customization !== null &&
@@ -107,6 +110,7 @@ export function normalizeLoadout(value: unknown): Loadout {
         ? v.secondary
         : fallback.secondary,
   };
+  if (isGrenadeKind(v.grenade) && v.grenade !== 'he') result.grenade = v.grenade;
   if (typeof v.customization === 'object' && v.customization !== null) {
     const builds = v.customization as Record<string, unknown>;
     const customization: NonNullable<Loadout['customization']> = {};
@@ -129,6 +133,7 @@ export function sameLoadout(a: Loadout, b: Loadout): boolean {
     a.kit === b.kit &&
     a.primary === b.primary &&
     a.secondary === b.secondary &&
+    (a.grenade ?? 'flash') === (b.grenade ?? 'flash') &&
     (['primary', 'secondary'] as const).every(
       (slot) =>
         JSON.stringify(a.customization?.[slot] ?? null) ===

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+vi.mock('./grenade-effects.ts', () => ({ isSmokeBetween: () => false }));
 
 const h = vi.hoisted(() => ({
   raySet: vi.fn(),

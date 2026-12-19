@@ -1,4 +1,19 @@
 // Shape-checking of everything that arrives from the network. Never trust remote data.
+import { isGrenadeKind } from '../weapons/grenades.ts';
+import type { GrenadeThrow } from './protocol.ts';
+
+function parseGrenadeThrow(raw: Record<string, unknown>): GrenadeThrow | null {
+  if (!isGrenadeKind(raw.kind)) return null;
+  const ox = num(raw.ox),
+    oy = num(raw.oy),
+    oz = num(raw.oz);
+  const vx = num(raw.vx, 100),
+    vy = num(raw.vy, 100),
+    vz = num(raw.vz, 100);
+  if (ox === null || oy === null || oz === null || vx === null || vy === null || vz === null)
+    return null;
+  return { kind: raw.kind, ox, oy, oz, vx, vy, vz };
+}
 import type {
   BombSite,
   ClientMsg,
@@ -248,7 +263,17 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const target = str(raw.target, 64);
       const damage = num(raw.damage, 1e6);
       if (target === null || damage === null) return null;
-      return { t: 'hit', target, damage, ...(raw.headshot === true ? { headshot: true } : {}) };
+      return {
+        t: 'hit',
+        target,
+        damage,
+        ...(raw.headshot === true ? { headshot: true } : {}),
+        ...(raw.grenade === true ? { grenade: true as const } : {}),
+      };
+    }
+    case 'grenade': {
+      const grenade = parseGrenadeThrow(raw);
+      return grenade ? { t: 'grenade', ...grenade } : null;
     }
     case 'ping': {
       const target = parsePingTarget(raw.target);
@@ -542,6 +567,11 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
     case 'round': {
       const round = parseRoundState(raw.round);
       return round ? { t: 'round', round } : null;
+    }
+    case 'grenade': {
+      const id = str(raw.id, 64);
+      const grenade = parseGrenadeThrow(raw);
+      return id !== null && grenade ? { t: 'grenade', id, ...grenade } : null;
     }
     case 'kill': {
       const victim = str(raw.victim, 64),

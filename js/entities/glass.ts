@@ -313,6 +313,40 @@ export function damageGlass(
   return true;
 }
 
+/** Shatter each pane intersecting a spherical blast, leaving distant panes untouched. */
+export function blastGlass(
+  center: THREE.Vector3,
+  radius: number,
+  visible: (from: THREE.Vector3, to: THREE.Vector3) => boolean = () => true,
+): void {
+  if (!(radius > 0)) return;
+  for (const glass of panes) {
+    if (glass.broken) continue;
+    glass.group.updateWorldMatrix(true, false);
+    const local = glass.group.worldToLocal(center.clone());
+    const closestX = THREE.MathUtils.clamp(local.x, -glass.def.length / 2, glass.def.length / 2);
+    const closestY = THREE.MathUtils.clamp(local.y, -glass.def.height / 2, glass.def.height / 2);
+    const distance = Math.hypot(local.x - closestX, local.y - closestY, local.z);
+    if (distance > radius) continue;
+    const planarRadius = Math.sqrt(Math.max(0, radius * radius - local.z * local.z));
+    const candidates = [
+      new THREE.Vector3(closestX, closestY, 0),
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(-glass.def.length * 0.3, 0, 0),
+      new THREE.Vector3(glass.def.length * 0.3, 0, 0),
+      new THREE.Vector3(0, -glass.def.height * 0.3, 0),
+      new THREE.Vector3(0, glass.def.height * 0.3, 0),
+    ];
+    const hit = candidates.find((candidate) => {
+      const worldPoint = glass.group.localToWorld(candidate.clone());
+      return center.distanceTo(worldPoint) <= radius && visible(center, worldPoint);
+    });
+    if (!hit) continue;
+    const worldHit = glass.group.localToWorld(hit.clone());
+    shatter(glass, hit, worldHit.sub(center).normalize(), planarRadius);
+  }
+}
+
 function stepShard(shard: Shard, dt: number): void {
   if (shard.delay > 0) {
     shard.delay -= dt;

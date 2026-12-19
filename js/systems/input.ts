@@ -28,6 +28,7 @@ import { isLocalDowned } from './downed-state.ts';
 import { beginHoldAction, endHoldAction, isHoldActionActive } from './hold-action.ts';
 import { consumeLoadoutUnlock, isLoadoutPickerOpen, openRespawnLoadout } from './loadout-window.ts';
 import { consumeTouchSniperShot } from './touch-shot.ts';
+import { cancelGrenadeThrow, prepareGrenade, throwGrenade } from './grenades.ts';
 
 export interface InputState {
   keys: Record<string, boolean>;
@@ -72,6 +73,10 @@ document.addEventListener('keyup', (e: KeyboardEvent): void => {
   if (e.key === ' ') input.jumpBlockedUntilRelease = false;
   // Releasing F cancels a revive / plant / defuse hold (systems/hold-action.ts).
   if (e.code === 'KeyF') endHoldAction();
+  if (input.pointerLocked && game.started && !game.gameOver) {
+    if (e.code === 'KeyE') throwGrenade('he');
+    if (e.code === 'KeyT') throwGrenade(game.loadout.grenade ?? 'flash');
+  }
 });
 
 // The held state of both buttons is derived from the event's `buttons` bitmask on every
@@ -161,6 +166,10 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
   }
   // Downed or busy with a hold action: no pickups, drops, switching, reloads, plates or inspect.
   if (isLocalDowned() || isHoldActionActive()) return;
+  if (!e.repeat && (e.code === 'KeyE' || e.code === 'KeyT')) {
+    prepareGrenade(e.code === 'KeyE' ? 'he' : (game.loadout.grenade ?? 'flash'));
+    return;
+  }
   if (e.code === 'KeyG') {
     if (!e.repeat) {
       if (game.mode === 'mp') mpInteractWithDroppedWeapon(null);
@@ -169,7 +178,7 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
     return;
   }
   if (isMultiplayerWeaponActionPending()) return;
-  if (!e.repeat && e.code === 'KeyE') {
+  if (!e.repeat && e.code === 'KeyL') {
     if (game.mode === 'mp' && openRespawnLoadout()) {
       input.keys = {};
       input.mouseDown = false;
@@ -177,8 +186,8 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
       input.adsHeld = false;
       return;
     }
-    startWeaponInspect();
   }
+  if (!e.repeat && e.code === 'KeyI') startWeaponInspect();
   const k = e.key.toLowerCase();
   if (k === 'q') switchWeapon();
   if (k === '1') switchWeaponSlot(1);
@@ -209,6 +218,7 @@ function updateControl(locked: boolean): void {
     input.adsHeld = false;
     input.secondaryDown = false;
     cancelWeaponInspect();
+    cancelGrenadeThrow();
     updateWeaponPickupPrompt(false);
     endHoldAction();
     hideSlideLegs();

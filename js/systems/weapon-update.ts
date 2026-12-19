@@ -1,4 +1,5 @@
 import { getWeaponDefinition } from '../weapons/equipped.ts';
+import { isThrowingGrenade } from './grenades.ts';
 import * as THREE from 'three';
 import { game, getEquippedWeapon } from '../state.ts';
 import type { WeaponKey } from '../weapons/definitions.ts';
@@ -350,7 +351,7 @@ export function updateWeapon(dt: number, moving: boolean, sprinting: boolean): v
   gunGroup.position.y -= wallTuck * 1.6;
   gunGroup.rotation.x -= wallTuck * 0.25;
   // Past the available pullback, the barrel would still cross the surface.
-  gunGroup.visible = wallRetreat < 0.85;
+  gunGroup.visible = wallRetreat < 0.85 && !isThrowingGrenade();
 
   // reload: mags, left hand and slide/bolt (animations.js); rest pose when not reloading
   if (holdingKnife) poseKnifeHands(Math.max(0, baseGunY - gunGroup.position.y), knifeSwing);

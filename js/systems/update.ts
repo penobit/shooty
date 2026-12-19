@@ -22,6 +22,7 @@ import {
 import { cancelWeaponInspect } from './weapon-inspect.ts';
 import { updatePings } from './pings.ts';
 import { hideThirdPersonAvatar, updateThirdPersonAvatar } from './third-person-avatar.ts';
+import { updateGrenades } from './grenades.ts';
 
 // Bomb pre-round countdown: the player may look around and switch weapons, but movement,
 // jumping, stance changes and firing are held back until the round goes live.
@@ -53,6 +54,7 @@ function updateMp(dt: number): void {
   }
   updateImpacts(dt);
   updateGlass(dt);
+  updateGrenades(dt);
   updateMultiplayer(dt, localSprinting);
   const isPlaying = input.pointerLocked && !isLocalDead() && !game.gameOver;
   updateWeaponPickupPrompt(isPlaying);
@@ -80,6 +82,7 @@ export function update(dt: number): void {
     // reveal is over and the menu is up.
     if (!isDeathCamComplete()) {
       updateEnemies(dt);
+      updateGrenades(dt);
       updateHitReactions(dt);
       updateSoloWeaponDrops(dt);
       updateHUD();
@@ -96,6 +99,7 @@ export function update(dt: number): void {
   updateThirdPersonAvatar(dt, moving, sprinting);
   updateImpacts(dt);
   updateGlass(dt);
+  updateGrenades(dt);
   updateEnemies(dt);
   updateHitReactions(dt);
   updateCorpses(dt);

@@ -9,6 +9,7 @@ vi.mock('../core/scene.ts', () => ({ scene: { add: vi.fn(), remove: vi.fn() } })
 vi.resetModules();
 const {
   buildFragments,
+  blastGlass,
   clearGlass,
   createGlassPane,
   damageGlass,
@@ -19,6 +20,33 @@ const {
 import type { WindowDef } from '../maps/types.ts';
 
 const windowDef: WindowDef = { x: 2, z: -4, length: 2, height: 1.2, y: 1.5, axis: 'x' };
+
+it('explosions break nearby panes but not panes beyond their radius', () => {
+  const near = createGlassPane(windowDef);
+  const far = createGlassPane({ ...windowDef, x: 30 });
+  const nearPane = near.children[0] as THREE.Mesh;
+  const farPane = far.children[0] as THREE.Mesh;
+  blastGlass(new THREE.Vector3(2, 1.5, -4), 8);
+  expect(glassTargets).not.toContain(nearPane);
+  expect(glassTargets).toContain(farPane);
+});
+
+it('does not break panes shielded from the blast by a floor or wall', () => {
+  const visible = createGlassPane(windowDef);
+  const blocked = createGlassPane({ ...windowDef, y: 5 });
+  const visiblePane = visible.children[0] as THREE.Mesh;
+  const blockedPane = blocked.children[0] as THREE.Mesh;
+  blastGlass(new THREE.Vector3(2, 1.5, -4), 12, (_from, to) => to.y < 3);
+  expect(glassTargets).not.toContain(visiblePane);
+  expect(glassTargets).toContain(blockedPane);
+});
+
+it('breaks a window when its nearest edge is blocked but its center is visible', () => {
+  const group = createGlassPane(windowDef);
+  const pane = group.children[0] as THREE.Mesh;
+  blastGlass(new THREE.Vector3(2, 0, -4), 12, (_from, to) => to.y > 1.4);
+  expect(glassTargets).not.toContain(pane);
+});
 
 afterEach(() => {
   clearGlass();

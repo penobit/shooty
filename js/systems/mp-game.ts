@@ -88,6 +88,13 @@ import {
 import { isSpectating, startSpectating, stopSpectating, updateSpectate } from './spectate.ts';
 import { VoiceChat } from '../net/voice.ts';
 import { showToast } from '../ui/toast.ts';
+import {
+  cancelGrenadeThrow,
+  refillGrenades,
+  resetGrenades,
+  spawnRemoteGrenade,
+} from './grenades.ts';
+import type { GrenadeKind } from '../weapons/grenades.ts';
 
 const EYE = 1.6;
 const SEND_INTERVAL = 1 / STATE_HZ;
@@ -171,6 +178,38 @@ export function isFriendly(id: string): boolean {
 
 export function sendMultiplayerPing(target: PingTarget): void {
   if (session && !dead && !game.gameOver) session.sendPing(target);
+}
+
+export function getMultiplayerEnemyTargets(): { id: string; pos: THREE.Vector3 }[] {
+  if (!session) return [];
+  return session.lobby.players.flatMap((p) => {
+    if (!p.alive || p.id === session?.myId) return [];
+    const pos = getAvatarPosition(p.id);
+    return pos ? [{ id: p.id, pos }] : [];
+  });
+}
+export function mpThrowGrenade(
+  kind: GrenadeKind,
+  origin: THREE.Vector3,
+  velocity: THREE.Vector3,
+): void {
+  if (!session || dead || isRoundFrozen()) return;
+  sendLocalPose(session);
+  session.sendGrenade({
+    kind,
+    ox: origin.x,
+    oy: origin.y,
+    oz: origin.z,
+    vx: velocity.x,
+    vy: velocity.y,
+    vz: velocity.z,
+  });
+}
+export function mpRegisterGrenadeHit(id: string, damage: number): void {
+  if (session) session.sendGrenadeHit(id, damage);
+}
+export function mpRegisterGrenadeSelfHit(damage: number): void {
+  if (session) session.sendGrenadeHit(session.myId, damage);
 }
 
 export function getMultiplayerOpponents(): {
@@ -381,6 +420,7 @@ function sendLocalPose(s: Session, alignToCrosshair = false): void {
 }
 
 function setDead(killerId?: string): void {
+  cancelGrenadeThrow();
   stopLoadoutWindow(false);
   hideSlideLegs();
   dead = true;
@@ -421,6 +461,7 @@ function emit(name: string, detail: unknown): void {
 }
 
 function freezeWorld(): void {
+  cancelGrenadeThrow();
   hideSlideLegs();
   game.gameOver = true; // update.ts stops the local simulation; suppresses the pause menu
   input.mouseDown = false;
@@ -498,6 +539,9 @@ function bind(s: Session): void {
       weaponRequestAt = -Infinity;
       game.loadout = m.loadout;
       game.kit = m.loadout.kit;
+      const secondaryCount = game.grenades.flash + game.grenades.smoke;
+      game.grenades.flash = m.loadout.grenade !== 'smoke' ? secondaryCount : 0;
+      game.grenades.smoke = m.loadout.grenade === 'smoke' ? secondaryCount : 0;
       resetWeaponLoadout(loadoutWeapons(m.loadout));
       sendLocalPose(s);
       updateHUD();
@@ -508,6 +552,7 @@ function bind(s: Session): void {
     s.on('shot', (m) => {
       if (m.id !== s.myId) avatarShot(m.id, m.weapon, m.hand);
     }),
+    s.on('grenade', (m) => spawnRemoteGrenade(m)),
     s.on('damage', (m) => {
       if (m.target === s.myId) {
         // While downed `hp` is the bleed-out pool: systems/downed.ts owns that state.
@@ -564,6 +609,7 @@ function bind(s: Session): void {
         weaponRequestAt = -Infinity;
         // Loadout edits made while dead apply now; the host's slots win if it sent them.
         applyStoredLoadout();
+        refillGrenades();
         resetWeaponLoadout(m.loadout);
         startLoadoutWindow(m.loadoutWindowMs ?? 0);
         sendLocalPose(s);
@@ -613,6 +659,7 @@ export function startMultiplayerMatch(s: Session): void {
   game.score = 0; // my kills
   game.mpScores = [0, 0];
   applyStoredLoadout();
+  resetGrenades();
   resetWeaponLoadout();
   clearImpacts();
   resetArmor();
@@ -682,6 +729,7 @@ export function startMultiplayerMatch(s: Session): void {
 // Detach from the session and tear down the match world. Mode stays 'mp' (frozen) until
 // leaveMultiplayer(); calling this twice is harmless.
 export function stopMultiplayerMatch(): void {
+  resetGrenades();
   stopLoadoutWindow(false);
   for (const off of unsubs) off();
   unsubs = [];

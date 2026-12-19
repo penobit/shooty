@@ -32,7 +32,7 @@ export function tickLoadoutWindow(): void {
     return;
   }
   if (hint) {
-    hint.textContent = `[E] CHANGE LOADOUT · ${Math.ceil(remaining / 1000)}s`;
+    hint.textContent = `[L] CHANGE LOADOUT · ${Math.ceil(remaining / 1000)}s`;
     hint.style.setProperty('--loadout-remaining', `${(remaining / LOADOUT_WINDOW_MS) * 100}%`);
   }
   const countdown = dialog?.querySelector<HTMLElement>('.loadoutDialogCountdown');

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isSmokeBetween } from './grenade-effects.ts';
 import { raycaster } from '../core/raycaster.ts';
 import { player } from '../entities/player.ts';
 import { enemies, spawnEnemies } from '../entities/enemies.ts';
@@ -29,6 +30,7 @@ export type EnemyEye = THREE.Mesh<
 
 // Shape of enemy.userData: the rig parts built in models/characters/enemy.js plus the AI state.
 export interface EnemyUserData {
+  blindT?: number;
   hp: number;
   maxHp: number;
   /** Armor points soaked before hp (see systems/vitals.ts applyDamage); absent = none. */
@@ -418,7 +420,7 @@ export function poseUpper(
   armIK(u.armL, u.elbowL, u.handL, gL, POLE_LOW_L.clone().lerp(POLE_AIM_L, b), gunQ);
 }
 
-function damagePlayer(amount: number, from: THREE.Vector3, killerName?: string): void {
+export function damagePlayer(amount: number, from: THREE.Vector3, killerName?: string): void {
   if (game.gameOver) return; // already dying: the kill cam is showing, not another hit
   showDamageDirection(from);
   damageLocalPlayer(amount);
@@ -542,6 +544,8 @@ function canSeePlayer(
     const facing = toPlayer.x * Math.sin(e.rotation.y) + toPlayer.z * Math.cos(e.rotation.y);
     if (facing < FOV_COS) return false;
   }
+  if (isSmokeBetween(new THREE.Vector3(e.position.x, e.position.y + 1.5, e.position.z), player.pos))
+    return false;
   return hasClearShot(e);
 }
 
@@ -606,7 +610,11 @@ export function updateEnemies(dt: number): void {
 
     // ---- perception (line of sight is re-checked a few times a second) ----
     u.losT -= dt;
-    if (u.losT <= 0) {
+    if ((u.blindT ?? 0) > 0) {
+      u.blindT = Math.max(0, (u.blindT ?? 0) - dt);
+      u.canSee = false;
+      u.losT = 0;
+    } else if (u.losT <= 0) {
       u.losT = 0.15;
       u.canSee = canSeePlayer(e, u, dist, toPlayer);
     }

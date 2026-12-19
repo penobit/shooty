@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Vector3 } from 'three';
+vi.mock('./grenades.ts', () => ({ cancelGrenadeThrow: vi.fn(), resetGrenades: vi.fn() }));
 
 const f = vi.hoisted(() => ({
   clearCorpses: vi.fn(),

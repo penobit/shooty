@@ -10,6 +10,17 @@ import type { FiringHand, WeaponKey } from '../weapons/types.ts';
 import type { WeaponCustomization } from '../weapons/customization.ts';
 import type { TraversalKind } from '../systems/traversal.ts';
 import type { SkinKey } from '../skins/definitions.ts';
+import type { GrenadeKind } from '../weapons/grenades.ts';
+
+export interface GrenadeThrow {
+  kind: GrenadeKind;
+  ox: number;
+  oy: number;
+  oz: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
 
 export type TeamId = 0 | 1; // 0 = RED, 1 = BLUE
 export const TEAM_NAMES = ['RED', 'BLUE'] as const;
@@ -219,7 +230,8 @@ export type ClientMsg =
       dy: number;
       dz: number;
     } // cosmetic fire event
-  | { t: 'hit'; target: string; damage: number; headshot?: boolean } // shooter-reported damage, host validates (alive, different team, sane damage, rate)
+  | { t: 'hit'; target: string; damage: number; headshot?: boolean; grenade?: true }
+  | ({ t: 'grenade' } & GrenadeThrow)
   | { t: 'ping'; target: PingTarget }
   | { t: 'actionStart'; kind: HoldActionKind; target?: string } // revive needs target (downed teammate id)
   | { t: 'actionCancel' }
@@ -273,6 +285,7 @@ export type HostMsg =
       headshot: boolean;
     }
   | { t: 'ping'; player: string; target: PingTarget }
+  | ({ t: 'grenade'; id: string } & GrenadeThrow)
   | {
       t: 'respawn';
       loadout?: FirearmLoadout;
@@ -332,6 +345,7 @@ export interface SessionEvents {
   shot: (m: Extract<HostMsg, { t: 'shot' }>) => void;
   damage: (m: Extract<HostMsg, { t: 'damage' }>) => void;
   kill: (m: Extract<HostMsg, { t: 'kill' }>) => void;
+  grenade: (m: Extract<HostMsg, { t: 'grenade' }>) => void;
   ping: (m: Extract<HostMsg, { t: 'ping' }>) => void;
   respawn: (m: Extract<HostMsg, { t: 'respawn' }>) => void;
   vitals: (m: Extract<HostMsg, { t: 'vitals' }>) => void;
@@ -365,6 +379,8 @@ export interface Session {
   sendWeaponAction(revision: number, action: WeaponAction): void;
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;
   sendHit(target: string, damage: number, headshot?: boolean): void; // damage already includes headshot multiplier
+  sendGrenade(g: GrenadeThrow): void;
+  sendGrenadeHit(target: string, damage: number): void;
   sendPing(target: PingTarget): void;
   sendActionStart(kind: HoldActionKind, target?: string): void; // hold F: revive / plant / defuse
   sendActionCancel(): void;

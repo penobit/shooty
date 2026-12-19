@@ -12,6 +12,7 @@ import { buildCharacterPanel } from './menu/character-panel.ts';
 import type { MenuAction } from './menu/types.ts';
 import { getMpGameMode, getMultiplayerOpponents } from '../systems/mp-game.ts';
 import type { EnemyUserData } from '../systems/enemy-ai.ts';
+import { GRENADES } from '../weapons/grenades.ts';
 import { sounds } from '../audio/sounds.ts';
 import { setArmorMeter } from './armor-meter.ts';
 import { isLocalDownedVisual, resetVitalsEffects, updateVitalsEffects } from './vitals-overlay.ts';
@@ -90,6 +91,11 @@ function updateDamageDirections(): void {
 }
 
 export function updateHUD(): void {
+  const grenadePill = document.getElementById('grenadePill');
+  if (grenadePill) {
+    const secondary = game.loadout?.grenade ?? 'flash';
+    grenadePill.textContent = `[E] PRIMARY ${game.grenades?.he ?? 0}  ·  [T] SECONDARY (${GRENADES[secondary].short}) ${game.grenades?.[secondary] ?? 0}`;
+  }
   updateDamageDirections();
   updateVitalsHud();
   if (game.mode === 'mp') {

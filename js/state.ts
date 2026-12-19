@@ -5,6 +5,7 @@ import { getLoadout, setLoadout } from './storage/store.ts';
 import type { WeaponSlots } from './weapons/inventory.ts';
 import { type WeaponCustomization } from './weapons/customization.ts';
 import type { FirearmKey } from './weapons/catalog.ts';
+import { createGrenadeCounts, type GrenadeCounts } from './weapons/grenades.ts';
 
 export interface WeaponState {
   ammo: number;
@@ -38,6 +39,7 @@ export interface GameState {
   magAmmo: Record<WeaponKey, number>;
   started: boolean;
   armor: number;
+  grenades: GrenadeCounts;
   mode: 'solo' | 'mp';
   mpScores: [number, number]; // team kills (red, blue), mp only
 }
@@ -104,6 +106,7 @@ export const game: GameState = {
   magAmmo: createMagAmmo(),
   started: false,
   armor: 2,
+  grenades: createGrenadeCounts(),
   mode: 'solo',
   mpScores: [0, 0],
 };
