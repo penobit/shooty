@@ -149,7 +149,7 @@ it('enforces match, ping, weapon drop, and buy rules', () => {
   }
   const customized = {
     ...DEFAULT_CUSTOMIZATION,
-    camo: 'rick',
+    camo: 'glacier',
     barrel: 'long',
     magazine: 'extended',
   } as const;

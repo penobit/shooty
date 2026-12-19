@@ -22,6 +22,7 @@ import {
 } from '../weapons/loadout.ts';
 import { KITS, type KitKey } from '../weapons/kits.ts';
 import { DEFAULT_SKIN, isSkinKey, type SkinKey } from '../skins/definitions.ts';
+import { migrateLegacyCamos } from './legacy-camos.ts';
 
 export interface PlayerProfile {
   name: string; // 1..16 chars
@@ -139,7 +140,8 @@ function parsePrefs(raw: unknown, base: MatchPrefs): MatchPrefs {
 }
 
 function parseLoadout(raw: unknown): Loadout | null {
-  return isValidLoadout(raw) ? normalizeLoadout(raw) : null;
+  const migrated = migrateLegacyCamos(raw);
+  return isValidLoadout(migrated) ? normalizeLoadout(migrated) : null;
 }
 
 // ---------------------------------------------------------------------------------------

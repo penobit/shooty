@@ -25,7 +25,7 @@ const base = {
 
 describe('weapon customization', () => {
   it('keeps operator colors cosmetic and validates choices', () => {
-    const build = { ...DEFAULT_CUSTOMIZATION, camo: 'rick' } as const;
+    const build = { ...DEFAULT_CUSTOMIZATION, camo: 'glacier' } as const;
     expect(isWeaponCustomization(build)).toBe(true);
     expect(effectiveWeapon(base, build)).toEqual(
       effectiveWeapon(base, { ...DEFAULT_CUSTOMIZATION }),

@@ -60,7 +60,11 @@ describe('store with IndexedDB', () => {
   });
   it('persists weapon customization across reloads', async () => {
     await initStore();
-    const customization = { ...DEFAULT_CUSTOMIZATION, camo: 'rick', magazine: 'extended' } as const;
+    const customization = {
+      ...DEFAULT_CUSTOMIZATION,
+      camo: 'glacier',
+      magazine: 'extended',
+    } as const;
     setLoadout({ ...DEFAULT_LOADOUT, customization: { primary: customization } });
     await reload();
     expect(getLoadout().customization?.primary).toEqual(customization);

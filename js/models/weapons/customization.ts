@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { WeaponCustomization } from '../../weapons/customization.ts';
 import type { FirearmKey } from '../../weapons/catalog.ts';
 import { getWeaponMaterials } from './weapon-materials.ts';
-import { SKINS, isSkinKey } from '../../skins/definitions.ts';
+import { CAMOS } from '../../weapons/camos.ts';
 import { at, rbox } from '../shared/shapes.ts';
 import { buildRoundSight } from './parts.ts';
 
@@ -57,9 +57,8 @@ export function decorateWeapon(
 ): void {
   if (!build) return;
   const materials = getWeaponMaterials();
-  const colors = { desert: 0xb69b67, woodland: 0x58683f, urban: 0x737e83 } as const;
   if (build.camo !== 'default') {
-    const color = isSkinKey(build.camo) ? SKINS[build.camo].color : colors[build.camo];
+    const { color, finish } = CAMOS[build.camo];
     model.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       const tint = (material: THREE.Material): THREE.Material => {
@@ -70,7 +69,7 @@ export function decorateWeapon(
         )
           return material;
         const copy = material.clone();
-        if (isSkinKey(build.camo)) copy.color.setHex(color);
+        if (finish === 'solid') copy.color.setHex(color);
         else copy.color.lerp(new THREE.Color(color), 0.65);
         return copy;
       };

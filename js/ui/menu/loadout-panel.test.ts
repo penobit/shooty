@@ -135,10 +135,32 @@ describe('loadout panel', () => {
     panel.querySelector<HTMLButtonElement>('[data-choice="long"]')!.click();
     expect(storeState.loadout.customization?.primary?.barrel).toBe('long');
     panel.querySelector<HTMLButtonElement>('[data-part="camo"]')!.click();
-    panel.querySelector<HTMLButtonElement>('[data-choice="rick"]')!.click();
-    expect(storeState.loadout.customization?.primary?.camo).toBe('rick');
+    panel.querySelector<HTMLButtonElement>('[data-choice="glacier"]')!.click();
+    expect(storeState.loadout.customization?.primary?.camo).toBe('glacier');
     panel.querySelector<HTMLButtonElement>('.gunsmithBack')!.click();
     expect(panel.classList.contains('is-customizing')).toBe(false);
+  });
+
+  it('resets the gunsmith menu when opening another weapon', () => {
+    const panel = buildLoadoutPanel();
+    document.body.append(panel);
+    panel.querySelector<HTMLButtonElement>('.loadoutCustomize')!.click();
+    panel.querySelector<HTMLButtonElement>('[data-part="magazine"]')!.click();
+    expect(panel.querySelector('.gunsmithPickerTitle')?.textContent).toContain('MAGAZINE');
+    panel.querySelector<HTMLButtonElement>('.gunsmithBack')!.click();
+    at(tiles(panel, 'primary'), 1).click();
+    panel.querySelector<HTMLButtonElement>('.loadoutCustomize')!.click();
+    expect(panel.querySelector('.gunsmithPickerTitle')?.textContent).toContain('BARREL');
+    expect(panel.querySelector('[data-part="barrel"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('offers Kitty camo without the duplicate Kitty Bangs camo', () => {
+    const panel = buildLoadoutPanel();
+    document.body.append(panel);
+    panel.querySelector<HTMLButtonElement>('.loadoutCustomize')!.click();
+    panel.querySelector<HTMLButtonElement>('[data-part="camo"]')!.click();
+    expect(panel.querySelector('[data-choice="bubblegum"]')).not.toBeNull();
+    expect(panel.querySelector('[data-choice="bubblegum"]')?.textContent).toContain('BUBBLEGUM');
   });
 
   it('frames the stationary profile within both wide and narrow stages', () => {

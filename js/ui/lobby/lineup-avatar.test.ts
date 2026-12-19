@@ -46,7 +46,7 @@ describe('LineupAvatar held weapon', () => {
     const avatar = new LineupAvatar('a', 0, { x: 0, z: 0, yaw: 0 });
     avatar.setWeapon('mp5');
     const original = avatar.root.getObjectByName('heldFirearm');
-    avatar.setWeapon('mp5', { ...DEFAULT_CUSTOMIZATION, scope: 'reflex', camo: 'hello-kitty' });
+    avatar.setWeapon('mp5', { ...DEFAULT_CUSTOMIZATION, scope: 'reflex', camo: 'bubblegum' });
     const customized = avatar.root.getObjectByName('heldFirearm');
     expect(customized).not.toBe(original);
     expect(customized?.getObjectByName('custom-scope')).toBeDefined();

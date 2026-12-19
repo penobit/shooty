@@ -1,9 +1,9 @@
 import type { WeaponDefinition } from './types.ts';
-import { SKIN_KEYS } from '../skins/definitions.ts';
+import { CAMO_KEYS } from './camos.ts';
 
 /** Stable identifiers shared by saved loadouts and the multiplayer protocol. */
 export const CUSTOMIZATION_OPTIONS = {
-  camo: ['default', 'desert', 'woodland', 'urban', ...SKIN_KEYS],
+  camo: CAMO_KEYS,
   barrel: ['default', 'long', 'short'],
   scope: ['default', 'reflex', 'magnified'],
   stock: ['default', 'heavy', 'light', 'none'],

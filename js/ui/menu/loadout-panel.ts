@@ -10,7 +10,7 @@ import {
 import { getLoadout, onStoreChange, setLoadout } from '../../storage/store.ts';
 import { buildWeaponIcon } from '../weapon-icon.ts';
 import { LoadoutWeaponPreviewElement } from './loadout-preview.ts';
-import { SKINS, isSkinKey } from '../../skins/definitions.ts';
+import { CAMOS, isCamoKey } from '../../weapons/camos.ts';
 import {
   CUSTOMIZATION_OPTIONS,
   DEFAULT_CUSTOMIZATION,
@@ -188,7 +188,7 @@ interface Inspect {
 }
 
 function choiceName(choice: string): string {
-  if (isSkinKey(choice)) return SKINS[choice].name.toUpperCase();
+  if (isCamoKey(choice)) return CAMOS[choice].name.toUpperCase();
   return choice === 'default' ? 'STANDARD' : choice.toUpperCase();
 }
 
@@ -196,8 +196,8 @@ function optionDescription(slot: CustomizationSlot, choice: string): string {
   if (slot === 'camo')
     return choice === 'default'
       ? 'ORIGINAL FINISH'
-      : isSkinKey(choice)
-        ? 'OPERATOR SOLID COLOR'
+      : isCamoKey(choice) && CAMOS[choice].finish === 'solid'
+        ? 'SOLID COLOR FINISH'
         : 'TACTICAL FINISH';
   const descriptions: Record<string, string> = {
     'barrel:long': '+ DAMAGE  /  − RECOIL CONTROL & AIM SPEED',
@@ -411,6 +411,7 @@ export class LoadoutPanelElement extends HTMLElement {
     customize.type = 'button';
     customize.addEventListener('click', () => {
       this.inspect = null;
+      this.activePart = 'barrel';
       this.editing = true;
       this.classList.add('is-customizing');
       this.renderDetail();
@@ -651,15 +652,9 @@ export class LoadoutPanelElement extends HTMLElement {
       option.setAttribute('aria-pressed', String(selected));
       if (this.activePart === 'camo') {
         const swatch = el('span', 'gunsmithSwatch');
-        const colors: Record<string, string> = {
-          default: '#323a3e',
-          desert: '#b69b67',
-          woodland: '#58683f',
-          urban: '#737e83',
-        };
-        swatch.style.backgroundColor = isSkinKey(choice)
-          ? `#${SKINS[choice].color.toString(16).padStart(6, '0')}`
-          : (colors[choice] ?? '#323a3e');
+        if (isCamoKey(choice)) {
+          swatch.style.backgroundColor = `#${CAMOS[choice].color.toString(16).padStart(6, '0')}`;
+        }
         option.append(swatch);
       } else option.append(el('span', 'gunsmithOptionIndex', choice === 'default' ? '—' : '+'));
       option.append(
