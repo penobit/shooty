@@ -3,6 +3,7 @@ import { camera } from '../core/scene.ts';
 import { rbox, at } from './shared/shapes.ts';
 import { makePlateGeometry } from './armor-plate.ts';
 import { getWeaponMaterials } from './weapons/weapon-materials.ts';
+import { addHandDetails } from './hands.ts';
 
 // First-person armor-plate viewmodel, in the style of Call of Duty / Battlefield.
 // Both forearms rise from the bottom of the screen, the right hand carrying a
@@ -91,7 +92,9 @@ function bone(parent: THREE.Object3D, len: number, radius: number, mat: THREE.Ma
 
 function buildHand(thumbSide: number): HandRig {
   const group = new THREE.Group();
-  group.add(at(rbox(0.082, 0.03, 0.09, skinMat, 0.012, 3), 0, 0, -0.045)); // palm
+  const palm = at(rbox(0.082, 0.03, 0.09, skinMat, 0.012, 3), 0, 0, -0.045);
+  addHandDetails(palm, skinMat);
+  group.add(palm);
   group.add(at(rbox(0.06, 0.034, 0.03, skinMat, 0.012, 3), 0, 0, 0.0)); // wrist
 
   const fingers: THREE.Group[][] = [];

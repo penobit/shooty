@@ -10,7 +10,7 @@
 // One WebGL renderer / context (LineupStage) is created on first use and reused for every
 // mode; switching between showcase and lobby fades through black. Without WebGL (jsdom,
 // blocked GPU) a CSS gradient backdrop with soldier silhouettes is shown instead.
-import { getLoadout, onStoreChange } from '../../storage/store.ts';
+import { getLoadout, getProfile, onStoreChange } from '../../storage/store.ts';
 import type { LineupMember } from './lineup.ts';
 import { createSilhouette, teamCss } from './lineup-plate.ts';
 import {
@@ -186,7 +186,7 @@ class MenuStage extends HTMLElement implements MenuStageElement {
     window.addEventListener('resize', this.onResize);
     this.unsubscribe ??= onStoreChange((section) => {
       if (
-        section === 'loadout' &&
+        (section === 'loadout' || section === 'profile') &&
         this.mode.kind === 'showcase' &&
         this.appliedKind === 'showcase'
       ) {
@@ -317,6 +317,7 @@ class MenuStage extends HTMLElement implements MenuStageElement {
         isMe: true,
         ready: false,
         loadout: { ...getLoadout() },
+        skin: getProfile().skin,
       };
       if (stage) {
         stage.setVariant('showcase');

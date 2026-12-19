@@ -15,10 +15,12 @@ import {
 import { DEFAULT_MAP, isMapKey, type MapKey } from '../maps/definitions.ts';
 import { DEFAULT_LOADOUT, isValidLoadout, kitPrimaries, type Loadout } from '../weapons/loadout.ts';
 import { KITS, type KitKey } from '../weapons/kits.ts';
+import { DEFAULT_SKIN, isSkinKey, type SkinKey } from '../skins/definitions.ts';
 
 export interface PlayerProfile {
   name: string; // 1..16 chars
   emblem: string; // emblem id chosen on the player card
+  skin: SkinKey;
 }
 
 export interface MatchPrefs {
@@ -104,7 +106,7 @@ function randomName(): string {
 }
 
 function defaultProfile(): PlayerProfile {
-  return { name: randomName(), emblem: DEFAULT_EMBLEM };
+  return { name: randomName(), emblem: DEFAULT_EMBLEM, skin: DEFAULT_SKIN };
 }
 
 function defaultPrefs(): MatchPrefs {
@@ -116,6 +118,7 @@ function parseProfile(raw: unknown, base: PlayerProfile): PlayerProfile {
   return {
     name: isValidName(raw.name) ? raw.name : base.name,
     emblem: isValidEmblem(raw.emblem) ? raw.emblem : base.emblem,
+    skin: isSkinKey(raw.skin) ? raw.skin : DEFAULT_SKIN,
   };
 }
 
@@ -355,6 +358,7 @@ export function updateProfile(patch: Partial<PlayerProfile>): void {
     if (name) next.name = name;
   }
   if (patch.emblem !== undefined && isValidEmblem(patch.emblem)) next.emblem = patch.emblem;
+  if (isSkinKey(patch.skin)) next.skin = patch.skin;
   profile = next;
   putSection('profile', { ...profile });
   emit('profile');

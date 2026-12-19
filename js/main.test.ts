@@ -12,6 +12,7 @@ vi.mock('./ui/components/index.ts', () => ({}));
 vi.mock('./core/lighting.ts', () => ({}));
 vi.mock('./world/map.ts', () => ({ applyMap: () => calls.order.push('map') }));
 vi.mock('./models/weapons/viewmodel.ts', () => ({}));
+vi.mock('./models/hands.ts', () => ({ updateHandStyle: vi.fn() }));
 vi.mock('./systems/input.ts', () => ({}));
 vi.mock('./ui/hud.ts', () => ({
   showMenu: () => {

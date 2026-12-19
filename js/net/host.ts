@@ -13,6 +13,7 @@ import { DEFAULT_MAP, MAPS, isMapKey } from '../maps/definitions.ts';
 import { getBombSites } from '../maps/bomb-sites.ts';
 import { applyDamage, applyDownedDamage, applyPlate, regenerate } from '../systems/vitals.ts';
 import { loadoutWeapons, sameLoadout, type Loadout } from '../weapons/loadout.ts';
+import { isSkinKey, type SkinKey } from '../skins/definitions.ts';
 import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types.ts';
 import { KNIFE_SLASH, KNIFE_STAB } from '../weapons/melee.ts';
 import {
@@ -42,6 +43,7 @@ import {
   MAX_PLAYERS,
   PLANT_TIME_MS,
   RESPAWN_SECONDS,
+  LOADOUT_WINDOW_MS,
   REVIVE_HP,
   REVIVE_RANGE,
   REVIVE_TIME_MS,
@@ -128,6 +130,7 @@ interface Player {
   hitTimes: number[];
   lastHitHeadshot: boolean;
   respawnTimer: ReturnType<typeof setTimeout> | null;
+  loadoutWindowEndsAt: number;
   weaponRevision: number;
   inventory: { slots: WeaponSlots; ammo: [number, number]; equipped: WeaponKey | null } | null;
   loadout?: FirearmLoadout;
@@ -403,6 +406,9 @@ export class Host {
       case 'loadout':
         this.setLoadout(id, msg.loadout);
         break;
+      case 'skin':
+        this.setSkin(id, msg.skin);
+        break;
       case 'pose':
         this.pose(id, msg.s, msg.weapons);
         break;
@@ -462,6 +468,23 @@ export class Host {
     if (!p || !clean) return;
     if (p.info.loadout && sameLoadout(p.info.loadout, clean)) return;
     p.info.loadout = clean;
+    if (
+      this.phase === 'playing' &&
+      p.info.alive &&
+      !p.info.downed &&
+      this.now() < p.loadoutWindowEndsAt
+    ) {
+      this.resetInventory(p);
+      p.weaponRevision++;
+      this.sendTo(p, { t: 'loadoutChange', revision: p.weaponRevision, loadout: clean });
+    }
+    this.broadcastLobby();
+  }
+
+  setSkin(id: string, skin: SkinKey): void {
+    const p = this.players.get(id);
+    if (!p || this.phase !== 'lobby' || !isSkinKey(skin) || p.info.skin === skin) return;
+    p.info.skin = skin;
     this.broadcastLobby();
   }
 
@@ -989,6 +1012,7 @@ export class Host {
 
   /** Kills `target`; `killerId` is credited (may have left the room). Handles mode scoring/end. */
   private die(target: Player, killerId: string | null, now: number): void {
+    target.loadoutWindowEndsAt = 0;
     this.cancelActionsInvolving(target, now);
     target.info.alive = false;
     delete target.info.downed;
@@ -1040,12 +1064,14 @@ export class Host {
     this.resetVitals(p);
     this.resetInventory(p);
     p.weaponRevision++;
+    p.loadoutWindowEndsAt = this.now() + LOADOUT_WINDOW_MS;
     this.broadcast({
       t: 'respawn',
       id: p.info.id,
       ...this.spawnFor(p, Math.floor(this.rand() * 4) || 0),
       weaponRevision: p.weaponRevision,
       loadout: p.loadout,
+      loadoutWindowMs: LOADOUT_WINDOW_MS,
     });
     this.sendVitals(p, this.now());
     this.broadcastLobby();
@@ -1104,6 +1130,7 @@ export class Host {
         this.resetVitals(p);
         this.resetInventory(p);
         p.weaponRevision++;
+        p.loadoutWindowEndsAt = now + LOADOUT_WINDOW_MS;
         p.pose = null;
         p.poseDirty = false;
       }
@@ -1248,6 +1275,7 @@ export class Host {
       hitTimes: [],
       lastHitHeadshot: false,
       respawnTimer: null,
+      loadoutWindowEndsAt: 0,
       weaponRevision: 0,
       inventory: null,
       bleedHp: 0,
@@ -1271,6 +1299,7 @@ export class Host {
     for (const p of this.players.values()) {
       if (p.respawnTimer) clearTimeout(p.respawnTimer);
       p.respawnTimer = null;
+      p.loadoutWindowEndsAt = 0;
     }
   }
 
@@ -1301,6 +1330,9 @@ export class Host {
         ...s,
         weaponRevision: p.weaponRevision,
         loadout: p.loadout,
+        ...(p.loadoutWindowEndsAt > this.now()
+          ? { loadoutWindowMs: Math.max(0, p.loadoutWindowEndsAt - this.now()) }
+          : {}),
       });
       this.sendVitals(p, this.now());
     }
@@ -1402,6 +1434,9 @@ export class Host {
         break;
       case 'weaponAction':
         e.emit('weaponAction', m);
+        break;
+      case 'loadoutChange':
+        e.emit('loadoutChange', m);
         break;
       case 'shot':
         e.emit('shot', m);

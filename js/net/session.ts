@@ -1,5 +1,6 @@
 // Session implementations + entry points (createRoom / joinRoom / listRooms).
 import type { Loadout } from '../weapons/loadout.ts';
+import type { SkinKey } from '../skins/definitions.ts';
 import type Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { Client } from './client.ts';
@@ -102,6 +103,9 @@ class HostSession implements Session {
   }
   setLoadout(loadout: Loadout): void {
     this.host.setLoadout(this.myId, loadout);
+  }
+  setSkin(skin: SkinKey): void {
+    this.host.setSkin(this.myId, skin);
   }
   /** Force start (UI gates the button on canStartLobby; also used for solo testing). */
   startMatch(): void {
@@ -253,6 +257,9 @@ class ClientSession implements Session {
   }
   setLoadout(loadout: Loadout): void {
     this.client.send({ t: 'loadout', loadout });
+  }
+  setSkin(skin: SkinKey): void {
+    this.client.send({ t: 'skin', skin });
   }
   startMatch(): void {
     /* host only */

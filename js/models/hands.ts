@@ -1,5 +1,58 @@
 import * as THREE from 'three';
 import { rbox, segment } from './shared/shapes.ts';
+import { getProfile, onStoreChange } from '../storage/store.ts';
+import { DEFAULT_SKIN, type SkinKey } from '../skins/definitions.ts';
+import { getWeaponMaterials } from './weapons/weapon-materials.ts';
+
+const handDetails = new Set<WeakRef<THREE.Object3D>>();
+let currentSkin: SkinKey = DEFAULT_SKIN;
+
+export function updateHandStyle(): void {
+  currentSkin = getProfile().skin ?? DEFAULT_SKIN;
+  const materials = getWeaponMaterials();
+  const colors: Record<SkinKey, [number, number]> = {
+    soldier: [0xd9a77c, 0x2d3a2c],
+    'hello-kitty': [0xfff8f6, 0xf3a9c8],
+    'spider-man': [0xc92230, 0x2454a8],
+    batman: [0x171a20, 0x555963],
+    rick: [0xe3b19c, 0xe9f0e9],
+    morty: [0xe5b79e, 0xf3d34f],
+    link: [0xe5b79e, 0x4c8f42],
+  };
+  materials.skin.color.setHex(colors[currentSkin][0]);
+  materials.sleeve.color.setHex(colors[currentSkin][1]);
+  for (const ref of handDetails) {
+    const detail = ref.deref();
+    if (detail) detail.visible = detail.userData.handSkin === currentSkin;
+    else handDetails.delete(ref);
+  }
+}
+
+onStoreChange((section) => {
+  if (section === 'profile') updateHandStyle();
+});
+
+export function addHandDetails(palm: THREE.Mesh, material: THREE.Material): void {
+  const add = (
+    skin: SkinKey,
+    geometry: THREE.BufferGeometry,
+    x: number,
+    y: number,
+    z: number,
+  ): void => {
+    const detail = new THREE.Mesh(geometry, material);
+    detail.position.set(x, y, z);
+    detail.userData.handSkin = skin;
+    detail.visible = currentSkin === skin;
+    palm.add(detail);
+    handDetails.add(new WeakRef(detail));
+  };
+  add('hello-kitty', new THREE.SphereGeometry(0.065, 12, 8), 0, 0, 0);
+  add('spider-man', new THREE.BoxGeometry(0.065, 0.02, 0.055), 0, -0.07, 0.03);
+  for (const z of [-0.03, 0, 0.03]) {
+    add('batman', new THREE.ConeGeometry(0.018, 0.07, 4), 0.065, 0, z);
+  }
+}
 
 export interface AddHandsOptions {
   skinMat: THREE.Material;
@@ -11,7 +64,9 @@ export interface AddHandsOptions {
 }
 
 export function buildWeaponPalm(material: THREE.Material): THREE.Mesh {
-  return rbox(0.105, 0.112, 0.125, material, 0.045);
+  const palm = rbox(0.105, 0.112, 0.125, material, 0.045);
+  addHandDetails(palm, material);
+  return palm;
 }
 
 // Keep the palm and forearm together when the reload rig moves the hand.

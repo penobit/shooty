@@ -85,6 +85,63 @@ function bindArrowNavigation(group: HTMLElement): void {
   });
 }
 
+/** Navigate all picker choices by their on-screen position. */
+function bindMatchNavigation(dialog: HTMLDialogElement): void {
+  dialog.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === ' ' || event.key === 'Enter') {
+        event.stopPropagation();
+        return;
+      }
+      const directions: Record<string, [number, number]> = {
+        ArrowLeft: [-1, 0],
+        a: [-1, 0],
+        ArrowRight: [1, 0],
+        d: [1, 0],
+        ArrowUp: [0, -1],
+        w: [0, -1],
+        ArrowDown: [0, 1],
+        s: [0, 1],
+      };
+      const direction = directions[event.key] ?? directions[event.key.toLowerCase()];
+      if (!direction) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      const buttons = Array.from(
+        dialog.querySelectorAll<HTMLButtonElement>('.loadoutKit, .loadoutTile'),
+      );
+      const current = document.activeElement;
+      if (!(current instanceof HTMLButtonElement) || !buttons.includes(current)) {
+        buttons[0]?.focus();
+        return;
+      }
+      const rect = current.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      let best: HTMLButtonElement | undefined;
+      let bestScore = Infinity;
+      for (const button of buttons) {
+        if (button === current) continue;
+        const r = button.getBoundingClientRect();
+        const dx = r.left + r.width / 2 - x;
+        const dy = r.top + r.height / 2 - y;
+        const forward = dx * direction[0] + dy * direction[1];
+        if (forward <= 0) continue;
+        const sideways = Math.abs(dx * direction[1] - dy * direction[0]);
+        const score = forward + sideways * 2;
+        if (score < bestScore) {
+          best = button;
+          bestScore = score;
+        }
+      }
+      best?.focus();
+    },
+    true,
+  );
+}
+
 interface Inspect {
   slot: LoadoutSlot;
   key: FirearmKey;
@@ -347,7 +404,7 @@ function closeDialog(dialog: HTMLDialogElement): void {
 let openDialog: HTMLDialogElement | null = null;
 
 /** Same editor in a modal dialog (used from the lobby). onClose fires after it closes. */
-export function openLoadoutDialog(onClose?: () => void): HTMLDialogElement {
+export function openLoadoutDialog(onClose?: () => void, inMatch = false): HTMLDialogElement {
   if (openDialog?.isConnected) return openDialog;
   const dialog = el('dialog', 'loadoutDialog');
   dialog.setAttribute('aria-label', 'Loadout');
@@ -356,6 +413,7 @@ export function openLoadoutDialog(onClose?: () => void): HTMLDialogElement {
     el('span', 'loadoutDialogKicker', 'CUSTOMIZE'),
     el('h2', 'loadoutDialogTitle', 'LOADOUT'),
   );
+  if (inMatch) header.append(el('span', 'loadoutDialogCountdown', '15s remaining'));
   const footer = el('footer', 'loadoutDialogFooter');
   const done = el('button', 'loadoutDialogDone');
   done.type = 'button';
@@ -363,9 +421,10 @@ export function openLoadoutDialog(onClose?: () => void): HTMLDialogElement {
   done.addEventListener('click', () => closeDialog(dialog));
   footer.append(done);
   dialog.append(header, buildLoadoutPanel(), footer);
+  if (inMatch) bindMatchNavigation(dialog);
 
   dialog.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' && !(inMatch && event.code === 'KeyE')) return;
     event.preventDefault();
     event.stopPropagation();
     closeDialog(dialog);
@@ -379,8 +438,13 @@ export function openLoadoutDialog(onClose?: () => void): HTMLDialogElement {
   document.body.append(dialog);
   openDialog = dialog;
   showDialog(dialog);
-  done.focus();
+  if (inMatch) dialog.querySelector<HTMLButtonElement>('.loadoutKit.selected')?.focus();
+  else done.focus();
   return dialog;
+}
+
+export function closeLoadoutDialog(dialog: HTMLDialogElement): void {
+  closeDialog(dialog);
 }
 
 /** Compact clickable "LOADOUT · ASSAULT — M4A1 / DESERT EAGLE" card that opens the editor. */

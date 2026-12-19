@@ -86,12 +86,12 @@ describe('store with IndexedDB', () => {
 
   it('persists every section across a re-init', async () => {
     await initStore();
-    updateProfile({ name: '  Ghost  ', emblem: 'wolf' });
+    updateProfile({ name: '  Ghost  ', emblem: 'wolf', skin: 'batman' });
     setLoadout({ kit: 'recon', primary: 'sniper', secondary: 'pistol' });
     updatePrefs({ netMode: 'lan', gameMode: 'bomb', camera: 'fpp', map: 'bunker' });
     setSetting('sensitivity', 1.5);
     await reload();
-    expect(getProfile()).toEqual({ name: 'Ghost', emblem: 'wolf' });
+    expect(getProfile()).toEqual({ name: 'Ghost', emblem: 'wolf', skin: 'batman' });
     expect(getLoadout()).toEqual({ kit: 'recon', primary: 'sniper', secondary: 'pistol' });
     expect(getPrefs()).toEqual({ netMode: 'lan', gameMode: 'bomb', camera: 'fpp', map: 'bunker' });
     expect(getSetting('sensitivity', (v): v is number => typeof v === 'number', 1)).toBe(1.5);

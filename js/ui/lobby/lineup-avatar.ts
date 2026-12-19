@@ -16,6 +16,7 @@ import type { TeamId } from '../../net/protocol.ts';
 import type { FirearmKey } from '../../weapons/types.ts';
 import { teamColor } from './lineup-plate.ts';
 import { angleDelta, solveLeg } from './lineup-pose.ts';
+import { DEFAULT_SKIN, type SkinKey } from '../../skins/definitions.ts';
 
 const WALK_SPEED = 1.45; // m/s
 const STRIDE = 0.34;
@@ -102,9 +103,10 @@ export class LineupAvatar {
     slot: number,
     start: { x: number; z: number; yaw: number },
     random: () => number = Math.random,
+    readonly skin: SkinKey = DEFAULT_SKIN,
   ) {
     this.slot = slot;
-    this.body = buildEnemyModel();
+    this.body = buildEnemyModel(skin);
     this.u = this.body.userData as EnemyUserData;
     this.u.muzzleFlash.visible = false;
     this.root.add(this.body);
@@ -146,12 +148,17 @@ export class LineupAvatar {
     const color = new THREE.Color(teamColor(team));
     const tint =
       team === null ? new THREE.Color(0xe6e6e6) : new THREE.Color(0xffffff).lerp(color, 0.6);
-    for (const material of getEnemyRenderResources(this.body).hitMaterials) {
-      if (material.map) material.color.copy(tint);
-    }
-    for (const eye of this.u.eyes) {
-      const material = eye.material;
-      if (material instanceof THREE.MeshBasicMaterial) material.color.copy(color);
+    if (this.skin === DEFAULT_SKIN) {
+      for (const material of getEnemyRenderResources(this.body).hitMaterials) {
+        if (material.map) material.color.copy(tint);
+      }
+      for (const eye of this.u.eyes) {
+        const material = eye.material;
+        if (material instanceof THREE.MeshBasicMaterial) material.color.copy(color);
+      }
+    } else {
+      const markers = this.body.userData.teamMarkers as THREE.MeshStandardMaterial[] | undefined;
+      for (const marker of markers ?? []) marker.color.copy(color);
     }
   }
 

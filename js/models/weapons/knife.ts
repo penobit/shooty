@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildWeaponPalm } from '../hands.ts';
+import { addHandDetails, buildWeaponPalm } from '../hands.ts';
 import { at, rbox } from '../shared/shapes.ts';
 import { getWeaponMaterials } from './weapon-materials.ts';
 
@@ -33,6 +33,7 @@ export function buildKnifeViewmodel() {
   const { skin, sleeve } = getWeaponMaterials();
   const leftPalm = buildWeaponPalm(skin);
   const rightPalm = at(new THREE.Mesh(leftPalm.geometry, skin), 0, -0.008, -0.007);
+  addHandDetails(rightPalm, skin);
   const sleeveShape = new THREE.CylinderGeometry(0.049, 0.072, 1, 16);
   const rightSleeve = new THREE.Mesh(sleeveShape, sleeve);
   const leftSleeve = new THREE.Mesh(sleeveShape, sleeve);

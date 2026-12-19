@@ -154,6 +154,9 @@ export class Client {
       case 'weaponAction':
         this.events.emit('weaponAction', m);
         break;
+      case 'loadoutChange':
+        this.events.emit('loadoutChange', m);
+        break;
       case 'shot':
         this.events.emit('shot', m);
         break;

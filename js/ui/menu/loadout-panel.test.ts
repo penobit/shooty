@@ -89,6 +89,30 @@ describe('loadout panel', () => {
     document.body.replaceChildren();
   });
 
+  it('navigates between classes and weapons with WASD in the match picker', () => {
+    const dialog = openLoadoutDialog(undefined, true);
+    const kit = dialog.querySelector<HTMLButtonElement>('.loadoutKit.selected')!;
+    const weapon = tiles(dialog, 'primary')[0]!;
+    vi.spyOn(kit, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 40,
+      height: 40,
+    } as DOMRect);
+    vi.spyOn(weapon, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      top: 0,
+      width: 40,
+      height: 40,
+    } as DOMRect);
+    kit.focus();
+    kit.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }));
+    expect(document.activeElement).toBe(weapon);
+    weapon.click();
+    expect(setLoadout).toHaveBeenCalled();
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+
   it('renders the four kits and the allowed weapons from data', () => {
     const panel = buildLoadoutPanel();
     document.body.append(panel);

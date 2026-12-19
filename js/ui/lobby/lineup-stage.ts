@@ -281,6 +281,11 @@ export class LineupStage {
       if (slot === undefined) continue;
       const at = this.placement(slot);
       let avatar = this.avatars.get(member.id);
+      if (avatar && avatar.skin !== (member.skin ?? 'soldier')) {
+        this.avatars.delete(member.id);
+        this.removeAvatar(avatar);
+        avatar = undefined;
+      }
       if (!avatar) {
         avatar = [...this.leaving].find((a) => a.id === member.id);
         if (avatar) {
@@ -294,7 +299,7 @@ export class LineupStage {
           const start = walk
             ? { x: at.x + side * 0.9, z: at.z - 5.5, yaw: 0 }
             : { x: at.x, z: at.z, yaw: at.yaw };
-          avatar = new LineupAvatar(member.id, slot, start);
+          avatar = new LineupAvatar(member.id, slot, start, Math.random, member.skin);
           avatar.state = walk ? 'entering' : 'idle';
           avatar.setTarget(at.x, at.z, at.yaw, walk);
           avatar.setPose(pose, true);

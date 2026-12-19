@@ -8,6 +8,7 @@ import type { DroppedWeapon, FirearmLoadout, WeaponSlots } from '../weapons/inve
 import type { Loadout } from '../weapons/loadout.ts';
 import type { FiringHand, WeaponKey } from '../weapons/types.ts';
 import type { TraversalKind } from '../systems/traversal.ts';
+import type { SkinKey } from '../skins/definitions.ts';
 
 export type TeamId = 0 | 1; // 0 = RED, 1 = BLUE
 export const TEAM_NAMES = ['RED', 'BLUE'] as const;
@@ -18,6 +19,7 @@ export const MAX_PLAYERS = 8;
 export const ROOM_PREFIX = 'tfps-'; // PeerJS id of a host = ROOM_PREFIX + roomCode
 export const STATE_HZ = 20; // client -> host pose send rate
 export const RESPAWN_SECONDS = 3;
+export const LOADOUT_WINDOW_MS = 15_000;
 
 export type NetMode = 'internet' | 'lan';
 
@@ -130,6 +132,7 @@ export interface PlayerInfo {
   downed?: boolean; // bomb mode: knocked down (alive but crawling, can be revived)
   ready?: boolean; // lobby ready-up state
   loadout?: Loadout; // pre-match loadout, shown on lobby avatars
+  skin?: SkinKey;
 }
 
 // Pose of one player, sent client->host at STATE_HZ and relayed host->others.
@@ -198,6 +201,7 @@ export type ClientMsg =
   | { t: 'setTeam'; team: TeamId }
   | { t: 'ready'; ready: boolean }
   | { t: 'loadout'; loadout: Loadout }
+  | { t: 'skin'; skin: SkinKey }
   | { t: 'pose'; s: PoseState; weapons?: WeaponPose }
   | ({ t: 'weaponAction'; revision: number } & WeaponAction)
   | {
@@ -227,6 +231,7 @@ export type HostMsg =
   | { t: 'poses'; poses: Record<string, PoseState> } // everyone except the receiver
   | { t: 'weaponDrops'; drops: DroppedWeapon[] }
   | { t: 'weaponAction'; revision: number; change: WeaponChange | null }
+  | { t: 'loadoutChange'; revision: number; loadout: Loadout }
   | {
       t: 'shot';
       id: string;
@@ -272,6 +277,7 @@ export type HostMsg =
       z: number;
       yaw: number;
       weaponRevision: number;
+      loadoutWindowMs?: number;
     }
   | { t: 'end'; winner: TeamId; scores: [number, number]; winnerId?: string }; // ffa: winnerId = winning player
 
@@ -316,6 +322,7 @@ export interface SessionEvents {
   poses: (poses: Record<string, PoseState>) => void;
   weaponDrops: (drops: DroppedWeapon[]) => void;
   weaponAction: (m: Extract<HostMsg, { t: 'weaponAction' }>) => void;
+  loadoutChange: (m: Extract<HostMsg, { t: 'loadoutChange' }>) => void;
   shot: (m: Extract<HostMsg, { t: 'shot' }>) => void;
   damage: (m: Extract<HostMsg, { t: 'damage' }>) => void;
   kill: (m: Extract<HostMsg, { t: 'kill' }>) => void;
@@ -340,6 +347,7 @@ export interface Session {
   setTeam(team: TeamId): void;
   setReady(ready: boolean): void; // lobby ready-up
   setLoadout(loadout: Loadout): void; // lobby: announce the chosen loadout
+  setSkin(skin: SkinKey): void;
   startMatch(): void; // host only
   /** host only: after the match ended, bring everyone back to the ready-up lobby. */
   returnToLobby?(): void;

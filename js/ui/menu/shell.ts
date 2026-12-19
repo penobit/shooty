@@ -14,6 +14,7 @@ export const MENU_TABS: ReadonlyArray<{ tab: MenuTab; label: string }> = [
   { tab: 'play', label: 'PLAY' },
   { tab: 'multiplayer', label: 'MULTIPLAYER' },
   { tab: 'loadout', label: 'LOADOUT' },
+  { tab: 'character', label: 'OPERATOR' },
   { tab: 'settings', label: 'SETTINGS' },
 ];
 

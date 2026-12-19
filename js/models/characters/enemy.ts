@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rbox, cyl, ball, segment } from '../shared/shapes.ts';
 import { createEnemyMaterials } from '../shared/materials.ts';
+import { DEFAULT_SKIN, type SkinKey } from '../../skins/definitions.ts';
 
 // Enemy root sits on the ground (y = 0) and faces +Z. Roughly 1.8 units tall.
 // The enemy's own right side is -X (it faces +Z), so armR/legR sit at -X.
@@ -88,9 +89,36 @@ export function disposeEnemyModel(model: THREE.Group): void {
   renderResources.delete(model);
 }
 
-export function buildEnemyModel(): THREE.Group {
+export function buildEnemyModel(skin: SkinKey = DEFAULT_SKIN): THREE.Group {
   const group = new THREE.Group();
   const m = createEnemyMaterials();
+  if (skin !== 'soldier') {
+    const palette = {
+      'hello-kitty': [0xf6a9c8, 0xfff8f6, 0xe96798],
+      'spider-man': [0x2454a8, 0xc92230, 0xb81e29],
+      batman: [0x555963, 0x171a20, 0x252932],
+      rick: [0xe9f0e9, 0x98d9df, 0xb5e1e4],
+      morty: [0xf3d34f, 0x633f2c, 0xf3d34f],
+      link: [0x4c8f42, 0x477b3b, 0x4c8f42],
+    }[skin];
+    for (const material of [m.uniform, m.helmet, m.vest]) {
+      material.map = null;
+      material.bumpMap = null;
+    }
+    m.uniform.color.setHex(palette[0]!);
+    m.helmet.color.setHex(palette[1]!);
+    m.vest.color.setHex(palette[2]!);
+    m.skin.color.setHex(palette[1]!);
+    m.glove.color.setHex(palette[1]!);
+    m.gear.color.setHex(skin === 'batman' ? 0xd5a62c : palette[2]!);
+    m.boot.color.setHex(palette[1]!);
+    m.eye.color.setHex(skin === 'hello-kitty' ? 0x171717 : 0xffffff);
+    if (skin === 'rick' || skin === 'morty' || skin === 'link') {
+      m.skin.color.setHex(0xe4b49e);
+      m.glove.color.copy(m.skin.color);
+      m.boot.color.setHex(0x4a3830);
+    }
+  }
   const materials = Object.values(m);
   const hitMaterials = materials.filter(
     (material): material is THREE.MeshStandardMaterial =>
@@ -295,6 +323,107 @@ export function buildEnemyModel(): THREE.Group {
   group.userData.armL = L.pivot;
   group.userData.elbowL = L.elbow;
   group.userData.handL = L.hand;
+
+  // Cosmetic details never participate in hit testing; the existing rig remains authoritative.
+  if (skin !== 'soldier') {
+    const detail = (parent: THREE.Object3D, mesh: THREE.Mesh): THREE.Mesh => {
+      geometries.add(mesh.geometry);
+      mesh.raycast = noRaycast;
+      parent.add(mesh);
+      return mesh;
+    };
+    const markerMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    materials.push(markerMat);
+    hitMaterials.push(markerMat);
+    const marker = detail(L.pivot, cyl(0.071, 0.045, markerMat, 16));
+    marker.position.y = -0.12;
+    group.userData.teamMarkers = [markerMat];
+    // Cover the soldier's equipment with a recognisable face or mask while leaving the
+    // original hit meshes in place beneath it.
+    const mask = detail(head, ball(skin === 'hello-kitty' ? 0.15 : 0.13, m.skin, 24));
+    mask.scale.set(skin === 'hello-kitty' ? 1.15 : 0.85, 1, 0.9);
+    mask.position.set(0, 0.18, 0.045);
+    for (const side of [-1, 1]) {
+      const human = skin === 'rick' || skin === 'morty' || skin === 'link';
+      const eye = detail(head, ball(skin === 'hello-kitty' ? 0.012 : 0.025, m.eye, 12));
+      eye.scale.set(skin === 'hello-kitty' || human ? 1 : 1.5, 1, 0.35);
+      eye.position.set(side * 0.055, 0.19, 0.17);
+      if (human) {
+        const pupil = detail(head, ball(0.007, m.metal, 10));
+        pupil.position.set(side * 0.055, 0.19, 0.18);
+      }
+    }
+    if (skin === 'rick') {
+      // Rick's blue spikes and open white lab coat, attached to the animated rig.
+      for (let i = 0; i < 7; i++) {
+        const spike = detail(
+          head,
+          new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.14, 5), m.helmet),
+        );
+        spike.position.set((i - 3) * 0.04, 0.32 - Math.abs(i - 3) * 0.015, 0);
+        spike.rotation.z = -(i - 3) * 0.22;
+      }
+      for (const side of [-1, 1]) {
+        const coat = detail(upper, rbox(0.14, 0.48, 0.04, m.uniform, 0.01));
+        coat.position.set(side * 0.16, 1.18, 0.22);
+      }
+    }
+    if (skin === 'morty') {
+      const hair = detail(head, ball(0.12, m.helmet, 16));
+      hair.scale.set(0.95, 0.48, 0.9);
+      hair.position.set(0, 0.29, 0);
+    }
+    if (skin === 'link') {
+      const hair = new THREE.MeshStandardMaterial({ color: 0xe9c55d, roughness: 0.9 });
+      materials.push(hair);
+      hitMaterials.push(hair);
+      const fringe = detail(head, rbox(0.19, 0.055, 0.05, hair, 0.012));
+      fringe.position.set(0, 0.275, 0.13);
+      const hat = detail(head, new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.27, 8), m.helmet));
+      hat.position.set(0, 0.36, -0.035);
+      hat.rotation.x = -0.5;
+      for (const side of [-1, 1]) {
+        const ear = detail(head, new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.11, 5), m.skin));
+        ear.position.set(side * 0.13, 0.19, 0);
+        ear.rotation.z = -side * 1.1;
+      }
+    }
+    if (skin === 'batman' || skin === 'hello-kitty') {
+      for (const side of [-1, 1]) {
+        const ear = detail(head, new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.15, 4), m.helmet));
+        ear.position.set(side * 0.09, 0.35, 0);
+      }
+    }
+    if (skin === 'hello-kitty') {
+      const bow = detail(head, ball(0.045, m.gear, 12));
+      bow.scale.set(1.7, 0.6, 0.4);
+      bow.position.set(-0.1, 0.29, 0.1);
+      for (const side of [-1, 1]) {
+        for (const y of [0.11, 0.14, 0.17]) {
+          const whisker = detail(head, rbox(0.1, 0.005, 0.005, m.eye, 0.001));
+          whisker.position.set(side * 0.12, y, 0.1);
+        }
+      }
+    }
+    if (skin === 'batman') {
+      const cape = detail(upper, rbox(0.45, 0.8, 0.025, m.helmet, 0.02));
+      cape.position.set(0, 0.99, -0.19);
+    }
+    if (skin === 'batman' || skin === 'spider-man') {
+      const emblem = detail(upper, ball(0.04, skin === 'batman' ? m.gear : m.metal, 12));
+      emblem.scale.set(2.2, 0.8, 0.25);
+      emblem.position.set(0, 1.3, 0.2);
+      if (skin === 'spider-man') {
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < 3; i++) {
+            const leg = detail(upper, rbox(0.07, 0.008, 0.006, m.metal, 0.002));
+            leg.position.set(side * 0.065, 1.27 + i * 0.025, 0.205);
+            leg.rotation.z = side * (i - 1) * 0.45;
+          }
+        }
+      }
+    }
+  }
 
   // ---- legs (hip pivots in hips group) ----
   const makeLeg = (side: number): { hip: THREE.Group; knee: THREE.Group; ankle: THREE.Group } => {

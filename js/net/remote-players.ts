@@ -26,6 +26,7 @@ import type { CharacterBody } from '../world/character-collision.ts';
 import { shatterGlassAt } from '../entities/glass.ts';
 import { applyTraversalPose } from '../systems/traversal-pose.ts';
 import type { TraversalKind } from '../systems/traversal.ts';
+import { DEFAULT_SKIN, type SkinKey } from '../skins/definitions.ts';
 import { applyDownedPose, applyRevivePose } from '../systems/downed-pose.ts';
 
 // One avatar per remote player. Poses arrive at ~20 Hz and are rendered INTERP_DELAY seconds
@@ -54,6 +55,7 @@ interface Snapshot {
 export interface Avatar {
   id: string;
   name: string;
+  skin: SkinKey;
   team: TeamId; // actual team assigned by the host
   friendly: boolean; // how this avatar is rendered to the local viewer
   group: THREE.Group;
@@ -89,6 +91,7 @@ export interface RosterEntry {
   id: string;
   name: string;
   team: TeamId;
+  skin?: SkinKey;
 }
 
 const avatars = new Map<string, Avatar>();
@@ -158,10 +161,15 @@ function applyAvatarStyle(av: Avatar, friendly: boolean): void {
   const teamColor = new THREE.Color(color);
   const tint = new THREE.Color(0xffffff).lerp(teamColor, 0.65);
   const u = av.body.userData as EnemyUserData;
-  for (const material of getEnemyRenderResources(av.body).hitMaterials) {
-    if (material.map) material.color.copy(tint);
+  if (av.skin === DEFAULT_SKIN) {
+    for (const material of getEnemyRenderResources(av.body).hitMaterials) {
+      if (material.map) material.color.copy(tint);
+    }
+    for (const eye of u.eyes) eye.material.color.copy(teamColor);
+  } else {
+    const markers = av.body.userData.teamMarkers as THREE.MeshStandardMaterial[] | undefined;
+    for (const marker of markers ?? []) marker.color.copy(teamColor);
   }
-  for (const eye of u.eyes) eye.material.color.copy(teamColor);
 
   if (av.tag.userData.friendly !== friendly) {
     av.group.remove(av.tag);
@@ -178,7 +186,7 @@ function applyAvatarStyle(av: Avatar, friendly: boolean): void {
 
 function createAvatar(info: RosterEntry): Avatar {
   // buildEnemyModel() creates fresh materials per call, so tinting never leaks into solo enemies
-  const body = buildEnemyModel();
+  const body = buildEnemyModel(info.skin ?? DEFAULT_SKIN);
   const group = new THREE.Group();
   group.add(body);
   const u = body.userData as EnemyUserData;
@@ -222,6 +230,7 @@ function createAvatar(info: RosterEntry): Avatar {
   const av: Avatar = {
     id: info.id,
     name: info.name,
+    skin: info.skin ?? DEFAULT_SKIN,
     team: info.team,
     friendly: isFriendly(info.team),
     group,
@@ -271,6 +280,7 @@ export function ensureAvatar(info: RosterEntry): Avatar {
     existing &&
     existing.team === info.team &&
     existing.name === info.name &&
+    existing.skin === (info.skin ?? DEFAULT_SKIN) &&
     existing.friendly === friendly
   ) {
     return existing;

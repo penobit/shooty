@@ -9,6 +9,7 @@ import { prefetchMultiplayer } from './ui/multiplayer-loader.ts';
 import { animate } from './systems/loop.ts';
 import { initStore } from './storage/store.ts';
 import { applyStoredLoadout } from './state.ts';
+import { updateHandStyle } from './models/hands.ts';
 
 // Player data (profile, loadout, prefs) is loaded from IndexedDB before any menu renders.
 // The store falls back to memory on its own; a rejected init still lets the game boot.
@@ -21,6 +22,7 @@ export async function boot(): Promise<void> {
   // map.ts builds the arena on import, before the store has loaded the saved map pref.
   applyMap();
   applyStoredLoadout();
+  updateHandStyle();
   showMenu();
   animate();
 

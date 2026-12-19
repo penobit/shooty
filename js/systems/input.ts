@@ -25,6 +25,7 @@ import { isThirdPerson, toggleViewMode } from './view-mode.ts';
 import { toggleThirdPersonShoulder } from './third-person-camera.ts';
 import { isLocalDowned } from './downed-state.ts';
 import { beginHoldAction, endHoldAction, isHoldActionActive } from './hold-action.ts';
+import { consumeLoadoutUnlock, isLoadoutPickerOpen, openRespawnLoadout } from './loadout-window.ts';
 
 export interface InputState {
   keys: Record<string, boolean>;
@@ -162,7 +163,16 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
     return;
   }
   if (isMultiplayerWeaponActionPending()) return;
-  if (!e.repeat && e.code === 'KeyE') startWeaponInspect();
+  if (!e.repeat && e.code === 'KeyE') {
+    if (game.mode === 'mp' && openRespawnLoadout()) {
+      input.keys = {};
+      input.mouseDown = false;
+      input.secondaryDown = false;
+      input.adsHeld = false;
+      return;
+    }
+    startWeaponInspect();
+  }
   const k = e.key.toLowerCase();
   if (k === 'q') switchWeapon();
   if (k === '1') switchWeaponSlot(1);
@@ -193,6 +203,10 @@ document.addEventListener('pointerlockchange', (): void => {
     updateWeaponPickupPrompt(false);
     endHoldAction();
     hideSlideLegs();
-    if (!game.gameOver) showMenu();
+    if (!game.gameOver && !consumeLoadoutUnlock()) showMenu();
   }
+});
+
+window.addEventListener('loadout:resume-failed', () => {
+  if (!game.gameOver && !input.pointerLocked && !isLoadoutPickerOpen()) showMenu();
 });

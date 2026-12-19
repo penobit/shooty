@@ -6,6 +6,7 @@
 // it falls back to a 2D row of silhouette cards with the same nameplates.
 import type { TeamId } from '../../net/protocol.ts';
 import type { Loadout } from '../../weapons/loadout.ts';
+import type { SkinKey } from '../../skins/definitions.ts';
 import {
   createMemberPlate,
   createOpenPlate,
@@ -25,6 +26,7 @@ export interface LineupMember {
   isMe: boolean;
   ready: boolean;
   loadout?: Loadout; // shown weapon in the avatar's hands, when known
+  skin?: SkinKey;
 }
 
 export interface LobbyLineupElement extends HTMLElement {

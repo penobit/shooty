@@ -196,7 +196,7 @@ it('renders the solo start screen on the play tab with map, loadout and bottom a
   expect(shell().querySelector('.msTab.active')?.getAttribute('data-tab')).toBe('play');
   expect(shell().querySelector('.msStage #mapPicker')).not.toBeNull();
   expect(shell().querySelector('.msStage #loadoutSummary')).not.toBeNull();
-  expect(actionLabels()).toEqual(['PLAY', 'LOADOUT', 'SETTINGS']);
+  expect(actionLabels()).toEqual(['PLAY', 'LOADOUT', 'OPERATOR', 'SETTINGS']);
   const start = action('start');
   expect(start.id).toBe('menuBtn');
   expect(start.classList.contains('primary')).toBe(true);
@@ -259,7 +259,7 @@ it('lets a registered menu override take over and adds extra bottom-bar actions'
 
   hud.registerMenuHooks(() => false, extraActions);
   hud.showMenu();
-  expect(actionLabels()).toEqual(['PLAY', 'EXTRA', 'LOADOUT', 'SETTINGS']);
+  expect(actionLabels()).toEqual(['PLAY', 'EXTRA', 'LOADOUT', 'OPERATOR', 'SETTINGS']);
   action('mp-x').click();
   expect(extra).toHaveBeenCalledOnce();
 

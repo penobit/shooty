@@ -28,7 +28,7 @@ import type { MenuStageMode } from '../lobby/menu-stage.ts';
  */
 export type MenuLayout = 'home' | 'lobby' | 'panel';
 
-export type MenuTab = 'play' | 'multiplayer' | 'loadout' | 'settings';
+export type MenuTab = 'play' | 'multiplayer' | 'loadout' | 'character' | 'settings';
 
 export interface MenuScreen {
   /** Highlighted top-nav tab; null hides the nav (pause, lobby, matchmaking). */

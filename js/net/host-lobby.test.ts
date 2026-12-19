@@ -80,6 +80,18 @@ describe('canStartLobby', () => {
 });
 
 describe('ready-up and loadouts', () => {
+  it('broadcasts valid skins in the lobby and locks them during a match', () => {
+    const h = makeHost();
+    const a = conn('a');
+    join(h, a);
+    h.handleMessage('a', { t: 'skin', skin: 'hello-kitty' });
+    expect(lastLobby(a)?.players.find((p) => p.id === 'a')?.skin).toBe('hello-kitty');
+    h.handleMessage('a', { t: 'skin', skin: 'invalid' });
+    h.startMatch();
+    h.handleMessage('a', { t: 'skin', skin: 'batman' });
+    expect(h.lobby.players.find((p) => p.id === 'a')?.skin).toBe('hello-kitty');
+    h.stop();
+  });
   it('tracks ready and loadout per player in the lobby only', () => {
     const h = makeHost();
     const a = conn('a');
@@ -154,6 +166,35 @@ describe('ready-up and loadouts', () => {
 });
 
 describe('mid-match loadout changes', () => {
+  it('rearms only during the host-authoritative respawn window', () => {
+    vi.useFakeTimers();
+    try {
+      const h = makeHost('ffa', 10);
+      const a = conn('a');
+      join(h, a);
+      h.startMatch();
+      expect(a.log.find((m) => m.t === 'respawn' && m.id === 'a')).not.toHaveProperty(
+        'loadoutWindowMs',
+      );
+      h.hit('host', 'a', 120);
+      h.hit('host', 'a', 120);
+      vi.advanceTimersByTime(RESPAWN_SECONDS * 1000);
+      const spawn = a.log.filter((m) => m.t === 'respawn' && m.id === 'a').at(-1);
+      expect(spawn).toMatchObject({ loadoutWindowMs: 15000 });
+      h.setLoadout('a', recon);
+      expect(a.log.at(-2)).toMatchObject({ t: 'loadoutChange', loadout: recon });
+      const players = (
+        h as unknown as { players: Map<string, { inventory: { slots: unknown[] } }> }
+      ).players;
+      expect(players.get('a')?.inventory.slots).toEqual(loadoutWeapons(recon));
+      clock += 15000;
+      h.setLoadout('a', { kit: 'assault', primary: 'ar', secondary: 'pistol' });
+      expect(players.get('a')?.inventory.slots).toEqual(loadoutWeapons(recon));
+      h.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('applies a loadout sent during the match on the next respawn only', () => {
     vi.useFakeTimers();
     try {

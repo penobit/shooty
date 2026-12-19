@@ -6,6 +6,13 @@ import { enemies } from '../entities/enemies.ts';
 import { clearImpacts } from '../entities/impacts.ts';
 import { applyStoredLoadout, game, getEquippedWeapon, storedLoadout } from '../state.ts';
 import { onStoreChange } from '../storage/store.ts';
+import { loadoutWeapons } from '../weapons/loadout.ts';
+import {
+  isLoadoutPickerOpen,
+  startLoadoutWindow,
+  stopLoadoutWindow,
+  tickLoadoutWindow,
+} from './loadout-window.ts';
 import type { FiringHand, WeaponKey } from '../weapons/types.ts';
 import { sounds } from '../audio/sounds.ts';
 import { hideSlideLegs } from '../models/slide-legs.ts';
@@ -356,6 +363,7 @@ function sendLocalPose(s: Session, alignToCrosshair = false): void {
 }
 
 function setDead(killerId?: string): void {
+  stopLoadoutWindow(false);
   hideSlideLegs();
   dead = true;
   deathAt = performance.now() / 1000;
@@ -466,6 +474,19 @@ function bind(s: Session): void {
       if (m.change)
         applyWeaponInventory(m.change.slots, m.change.equipped, m.change.pickedUp ?? undefined);
     }),
+    s.on('loadoutChange', (m) => {
+      if (dead || m.revision <= weaponRevision) return;
+      weaponRevision = m.revision;
+      weaponRequestAt = -Infinity;
+      game.loadout = m.loadout;
+      game.kit = m.loadout.kit;
+      resetWeaponLoadout(loadoutWeapons(m.loadout));
+      sendLocalPose(s);
+      updateHUD();
+    }),
+    s.on('downed', (m) => {
+      if (m.victim === s.myId) stopLoadoutWindow(true);
+    }),
     s.on('shot', (m) => {
       if (m.id !== s.myId) avatarShot(m.id, m.weapon, m.hand);
     }),
@@ -526,6 +547,7 @@ function bind(s: Session): void {
         // Loadout edits made while dead apply now; the host's slots win if it sent them.
         applyStoredLoadout();
         resetWeaponLoadout(m.loadout);
+        startLoadoutWindow(m.loadoutWindowMs ?? 0);
         sendLocalPose(s);
         updateHUD();
         if (!input.pointerLocked) showMenu();
@@ -534,6 +556,7 @@ function bind(s: Session): void {
       }
     }),
     s.on('end', (m) => {
+      stopLoadoutWindow(false);
       game.mpScores = [m.scores[0], m.scores[1]];
       leaveSpectate();
       freezeWorld();
@@ -541,6 +564,7 @@ function bind(s: Session): void {
       emit('mp:end', m);
     }),
     s.on('closed', (reason) => {
+      stopLoadoutWindow(false);
       freezeWorld();
       emit('mp:closed', reason);
     }),
@@ -626,13 +650,21 @@ export function startMultiplayerMatch(s: Session): void {
     /* ignored: menu fallback below */
   }
   setTimeout(() => {
-    if (game.mode === 'mp' && session === s && !game.gameOver && !input.pointerLocked) showMenu();
+    if (
+      game.mode === 'mp' &&
+      session === s &&
+      !game.gameOver &&
+      !input.pointerLocked &&
+      !isLoadoutPickerOpen()
+    )
+      showMenu();
   }, 400);
 }
 
 // Detach from the session and tear down the match world. Mode stays 'mp' (frozen) until
 // leaveMultiplayer(); calling this twice is harmless.
 export function stopMultiplayerMatch(): void {
+  stopLoadoutWindow(false);
   for (const off of unsubs) off();
   unsubs = [];
   clearAvatars();
@@ -679,6 +711,7 @@ export function leaveMultiplayer(): void {
 export function updateMultiplayer(dt: number, localSprinting: boolean): void {
   const s = session;
   if (!s) return;
+  tickLoadoutWindow();
 
   updateAvatars(dt);
   updateDowned(); // downed HUD, revive prompt/progress, "+" markers

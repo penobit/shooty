@@ -85,7 +85,13 @@ describe('<menu-shell>', () => {
   it('shows the nav with the active tab only when screen.tab is set, and omits optional parts', () => {
     let el = shell.showMenuScreen(screen({ tab: 'loadout' }));
     const tabs = [...el.querySelectorAll<HTMLElement>('.msTab')];
-    expect(tabs.map((t) => t.textContent)).toEqual(['PLAY', 'MULTIPLAYER', 'LOADOUT', 'SETTINGS']);
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      'PLAY',
+      'MULTIPLAYER',
+      'LOADOUT',
+      'OPERATOR',
+      'SETTINGS',
+    ]);
     expect(el.querySelector('.msTab.active')?.getAttribute('data-tab')).toBe('loadout');
     expect(el.querySelector('.msKicker')).toBeNull();
     expect(el.querySelector('.msSide')).toBeNull();

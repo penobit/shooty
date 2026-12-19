@@ -127,6 +127,7 @@ vi.mock('../storage/store.ts', () => ({
   getPrefs: () => store.prefs,
   updatePrefs: (p: Partial<typeof store.prefs>) => Object.assign(store.prefs, p),
   getLoadout: () => store.loadout,
+  onStoreChange: () => () => {},
 }));
 vi.mock('./map-picker.ts', () => ({ buildMapPicker: () => document.createElement('span') }));
 vi.mock('../maps/selection.ts', () => ({ getSelectedMapKey: () => store.prefs.map }));
@@ -204,6 +205,7 @@ function makeSession(overrides: Partial<Session> & { lobby?: LobbyState } = {}):
     setTeam: vi.fn(),
     setReady: vi.fn(),
     setLoadout: vi.fn(),
+    setSkin: vi.fn(),
     startMatch: vi.fn(() => events.emit('start')),
     sendPose: vi.fn(),
     sendWeaponAction: vi.fn(),

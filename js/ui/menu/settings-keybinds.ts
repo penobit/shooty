@@ -36,7 +36,7 @@ export const KEYBIND_GROUPS: readonly KeybindGroup[] = [
       { keys: 'Q', action: 'Previous weapon' },
       { keys: 'F', action: 'Interact / pick up weapon' },
       { keys: 'G', action: 'Drop weapon' },
-      { keys: 'E', action: 'Inspect weapon' },
+      { keys: 'E', action: 'Inspect weapon / change loadout after respawn' },
       { keys: 'H', action: 'Switch weapon hand' },
     ],
   },

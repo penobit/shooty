@@ -14,6 +14,11 @@ describe('lobby client messages', () => {
     });
     expect(parseClientMsg({ t: 'loadout', loadout: { ...recon, primary: 'ar' } })).toBeNull();
     expect(parseClientMsg({ t: 'loadout' })).toBeNull();
+    expect(parseClientMsg({ t: 'skin', skin: 'batman' })).toEqual({ t: 'skin', skin: 'batman' });
+    expect(parseClientMsg({ t: 'skin', skin: 'invalid' })).toBeNull();
+    expect(parseClientMsg({ t: 'skin', skin: 'rick' })).toEqual({ t: 'skin', skin: 'rick' });
+    expect(parseClientMsg({ t: 'skin', skin: 'morty' })).toEqual({ t: 'skin', skin: 'morty' });
+    expect(parseClientMsg({ t: 'skin', skin: 'link' })).toEqual({ t: 'skin', skin: 'link' });
   });
 
   it('falls back to the default loadout for invalid pose loadouts', () => {
@@ -44,13 +49,22 @@ describe('lobby state', () => {
       config: { ...base.config, visibility: 'private' },
       countdownMs: 7000,
       players: [
-        { id: 'a', name: 'A', team: 0, kills: 0, deaths: 0, ready: true, loadout: recon },
+        {
+          id: 'a',
+          name: 'A',
+          team: 0,
+          kills: 0,
+          deaths: 0,
+          ready: true,
+          loadout: recon,
+          skin: 'batman',
+        },
         { id: 'b', name: 'B', team: 1, kills: 0, deaths: 0, ready: 'x', loadout: { kit: 'x' } },
       ],
     });
     expect(lobby?.config.visibility).toBe('private');
     expect(lobby?.countdownMs).toBe(7000);
-    expect(lobby?.players[0]).toMatchObject({ ready: true, loadout: recon });
+    expect(lobby?.players[0]).toMatchObject({ ready: true, loadout: recon, skin: 'batman' });
     expect(lobby?.players[1]).not.toHaveProperty('ready');
     expect(lobby?.players[1]).not.toHaveProperty('loadout');
   });

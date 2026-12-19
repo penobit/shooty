@@ -8,6 +8,7 @@ import { buildMapPicker } from './map-picker.ts';
 import { buildLoadoutPanel, buildLoadoutSummary } from './menu/loadout-panel.ts';
 import { buildSettingsPanel } from './menu/settings-panel.ts';
 import { registerTabHandler, showMenuScreen } from './menu/shell.ts';
+import { buildCharacterPanel } from './menu/character-panel.ts';
 import type { MenuAction } from './menu/types.ts';
 import { getMpGameMode, getMultiplayerOpponents } from '../systems/mp-game.ts';
 import type { EnemyUserData } from '../systems/enemy-ai.ts';
@@ -254,6 +255,7 @@ export function showMenu(): void {
         },
         ...(menuExtra?.() ?? []),
         { id: 'loadout', label: 'LOADOUT', key: 'L', onSelect: showLoadoutMenu },
+        { id: 'character', label: 'OPERATOR', onSelect: showCharacterMenu },
         settingsAction(),
       ],
     });
@@ -310,7 +312,20 @@ export function showSettingsMenu(): void {
 
 registerTabHandler('play', showMenu);
 registerTabHandler('loadout', showLoadoutMenu);
+registerTabHandler('character', showCharacterMenu);
 registerTabHandler('settings', showSettingsMenu);
+
+export function showCharacterMenu(): void {
+  showMenuScreen({
+    tab: 'character',
+    kicker: '// OPERATOR',
+    title: 'OPERATOR',
+    subtitle: 'Choose your operator for your next deployment.',
+    layout: 'home',
+    content: [buildCharacterPanel()],
+    actions: [{ id: 'back', label: 'BACK', key: 'ESC', onSelect: showMenu }],
+  });
+}
 
 // Crosshair fades out as the player aims down sights (the weapon's sights are used instead).
 // The hit marker is a separate element, so hit feedback still shows while aimed.

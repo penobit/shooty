@@ -494,6 +494,7 @@ function startQuickMatch(): void {
             isMe: true,
             ready: false,
             loadout: { ...getLoadout() },
+            skin: getProfile().skin,
           },
         ],
         maxSlots: 4,
@@ -740,6 +741,7 @@ function enterLobby(s: Session): void {
   ];
   screen = 'lobby';
   s.setLoadout({ ...getLoadout() });
+  s.setSkin(getProfile().skin);
   renderLobby();
 }
 
@@ -887,6 +889,7 @@ function backToLobby(): void {
   if (document.pointerLockElement) document.exitPointerLock();
   screen = 'lobby';
   s.setLoadout({ ...getLoadout() });
+  s.setSkin(getProfile().skin);
   renderLobby();
 }
 

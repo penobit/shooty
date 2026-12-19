@@ -48,6 +48,7 @@ export function lineupMembers(l: LobbyState, myId: string, code: string): Lineup
         ready: p.ready === true,
       };
       if (p.loadout) m.loadout = p.loadout;
+      if (p.skin) m.skin = p.skin;
       return m;
     });
 }

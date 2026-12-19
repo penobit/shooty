@@ -17,6 +17,7 @@ import type {
 import { DEFAULT_GAME_MODE, isCameraMode, isGameMode } from './protocol.ts';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
 import { isValidLoadout, normalizeLoadout, type Loadout } from '../weapons/loadout.ts';
+import { isSkinKey } from '../skins/definitions.ts';
 import { WEAPON_MAG_SIZE, type FirearmKey, type WeaponKey } from '../weapons/types.ts';
 import { getWeaponSlot, type DroppedWeapon } from '../weapons/inventory.ts';
 
@@ -190,6 +191,8 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
       const loadout = parseLoadout(raw.loadout);
       return loadout ? { t: 'loadout', loadout } : null;
     }
+    case 'skin':
+      return isSkinKey(raw.skin) ? { t: 'skin', skin: raw.skin } : null;
     case 'pose': {
       const s = parsePose(raw.s);
       const weapons = parseWeaponPose(raw.weapons);
@@ -278,6 +281,7 @@ function parsePlayer(v: unknown): PlayerInfo | null {
     ...(v.downed === true ? { downed: true } : {}),
     ...(v.ready === true ? { ready: true } : {}),
     ...(loadout ? { loadout } : {}),
+    ...(isSkinKey(v.skin) ? { skin: v.skin } : {}),
   };
 }
 
@@ -442,6 +446,11 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
       if (raw.change !== null && !change) return null;
       return { t: 'weaponAction', revision: raw.revision, change };
     }
+    case 'loadoutChange': {
+      const loadout = parseLoadout(raw.loadout);
+      if (!nonnegativeInt(raw.revision) || !loadout) return null;
+      return { t: 'loadoutChange', revision: raw.revision, loadout };
+    }
     case 'shot': {
       const id = str(raw.id, 64);
       const m = parseClientMsg({ ...raw, t: 'shot' });
@@ -541,12 +550,30 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
         yaw = num(raw.yaw, 1e6);
       if (id === null || x === null || y === null || z === null || yaw === null) return null;
       const weaponRevision = nonnegativeInt(raw.weaponRevision) ? raw.weaponRevision : 0;
-      if (raw.loadout === undefined) return { t: 'respawn', id, x, y, z, yaw, weaponRevision };
+      if (
+        raw.loadoutWindowMs !== undefined &&
+        (!nonnegativeInt(raw.loadoutWindowMs) || raw.loadoutWindowMs > 15000)
+      )
+        return null;
+      const window =
+        raw.loadoutWindowMs === undefined ? {} : { loadoutWindowMs: raw.loadoutWindowMs };
+      if (raw.loadout === undefined)
+        return { t: 'respawn', id, x, y, z, yaw, weaponRevision, ...window };
       if (!Array.isArray(raw.loadout)) return null;
       const [sidearm, primary]: unknown[] = raw.loadout;
       if (!isFirearmKey(sidearm) || getWeaponSlot(sidearm) !== 0) return null;
       if (!isFirearmKey(primary) || getWeaponSlot(primary) !== 1) return null;
-      return { t: 'respawn', id, x, y, z, yaw, weaponRevision, loadout: [sidearm, primary] };
+      return {
+        t: 'respawn',
+        id,
+        x,
+        y,
+        z,
+        yaw,
+        weaponRevision,
+        loadout: [sidearm, primary],
+        ...window,
+      };
     }
     case 'end': {
       const winner = parseTeam(raw.winner);

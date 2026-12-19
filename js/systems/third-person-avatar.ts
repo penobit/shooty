@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { scene } from '../core/scene.ts';
 import { player } from '../entities/player.ts';
 import { game, getEquippedWeapon } from '../state.ts';
-import { buildEnemyModel, ARM } from '../models/characters/enemy.ts';
+import { buildEnemyModel, disposeEnemyModel, ARM } from '../models/characters/enemy.ts';
+import { getProfile } from '../storage/store.ts';
+import type { SkinKey } from '../skins/definitions.ts';
 import type { EnemyUserData } from './enemy-ai.ts';
 import { animateWalk, poseUpper, PRONE_BODY_ANGLE, PRONE_BODY_LIFT } from './enemy-ai.ts';
 import { solveArm } from './enemy-rig.ts';
@@ -123,9 +125,10 @@ export type ThirdPersonAvatarState = Readonly<
 > & { twist: number };
 
 let avatar: LocalAvatar | null = null;
+let avatarSkin: SkinKey | null = null;
 
 function createAvatar(): LocalAvatar {
-  const body = buildEnemyModel();
+  const body = buildEnemyModel(getProfile().skin);
   const group = new THREE.Group();
   group.add(body);
   scene.add(group);
@@ -232,7 +235,14 @@ function collectMaterials(root: THREE.Object3D): THREE.Material[] {
 }
 
 function ensureAvatar(): LocalAvatar {
+  const skin = getProfile().skin;
+  if (avatar && avatarSkin !== skin) {
+    scene.remove(avatar.group);
+    disposeEnemyModel(avatar.body);
+    avatar = null;
+  }
   avatar ??= createAvatar();
+  avatarSkin = skin;
   return avatar;
 }
 

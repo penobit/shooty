@@ -7,6 +7,7 @@ const store = vi.hoisted(() => ({
 }));
 vi.mock('../../storage/store.ts', () => ({
   getLoadout: () => store.loadout,
+  getProfile: () => ({ skin: 'soldier' }),
   onStoreChange: (fn: (section: 'profile' | 'loadout' | 'prefs' | 'settings') => void) => {
     store.listeners.add(fn);
     return () => store.listeners.delete(fn);

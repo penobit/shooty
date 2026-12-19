@@ -172,6 +172,19 @@ describe('model construction and lifecycle', () => {
     disposeEnemyModel(enemy);
   });
 
+  it('builds every character with the same animated rig and cosmetic team markers', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const { SKIN_KEYS } = await import('../skins/definitions.ts');
+    for (const skin of SKIN_KEYS) {
+      const model = buildEnemyModel(skin);
+      for (const key of ['hips', 'upper', 'head', 'handL', 'handR', 'gun', 'muzzle']) {
+        expect(model.userData[key]).toBeInstanceOf(THREE.Object3D);
+      }
+      if (skin !== 'soldier') expect(model.userData.teamMarkers).toHaveLength(1);
+      disposeEnemyModel(model);
+    }
+  });
+
   it('animates armor, slide legs, and the active weapon mount', async () => {
     const { camera } = await import('../core/scene.ts');
     const { player } = await import('../entities/player.ts');
