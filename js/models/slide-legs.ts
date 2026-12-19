@@ -5,7 +5,7 @@ import { getProfile } from '../storage/store.ts';
 import type { SkinKey } from '../skins/definitions.ts';
 import { buildEnemyModel, disposeEnemyModel, type EnemyUserData } from './characters/enemy.ts';
 
-// A camera-relative lower body uses the same geometry and palette as the operator.
+// A camera-relative body uses the same geometry and palette as the operator.
 const legs = new THREE.Group();
 legs.name = 'firstPersonLegs';
 legs.visible = false;
@@ -28,11 +28,17 @@ function ensureModel(): EnemyUserData {
     model = buildEnemyModel(selected);
     skin = selected;
     const rig = model.userData as EnemyUserData;
-    // Keep only the hips' legs and the robe, when present. The upper body and
-    // equipment would intersect the camera and the first-person weapon.
-    for (const child of model.children) child.visible = child === rig.hips;
-    for (const child of rig.hips.children) {
-      child.visible = child === rig.legL || child === rig.legR || child.name === 'pouriaRobe';
+    // The head and arms would overlap the camera and first-person weapon.
+    for (const child of rig.upper.children) {
+      if (
+        child === rig.head ||
+        child === rig.armL ||
+        child === rig.armR ||
+        child === rig.gun ||
+        child.userData.zone === 'head'
+      ) {
+        child.visible = false;
+      }
     }
     // Pouria's regular rig hides the thighs underneath his robe.
     legs.add(model);
@@ -46,12 +52,16 @@ export function updateSlideLegs(dt: number): number {
   slideBlend += (target - slideBlend) * (1 - Math.exp(-dt * (target ? 18 : 20)));
   const eased = slideBlend * slideBlend * (3 - 2 * slideBlend);
   legs.visible = true;
+  // Only reveal the torso when looking down; it must not obstruct level aim.
+  rig.upper.visible = camera.rotation.x < -0.35;
   // Cancel camera pitch so the body remains upright as the player looks down.
   legs.rotation.set(-camera.rotation.x, 0, 0);
-  bodyOffset.set(0, -player.stanceHeight, 0).applyAxisAngle(pitchAxis, -camera.rotation.x);
+  // Place the eye farther forward so the torso doesn't block the downward view.
+  bodyOffset.set(0, -player.stanceHeight, 0.3).applyAxisAngle(pitchAxis, -camera.rotation.x);
   legs.position.copy(bodyOffset);
   model!.rotation.y = Math.PI;
   rig.hips.position.y = -0.48 * eased;
+  rig.upper.position.y = rig.hips.position.y;
   const speed = Math.hypot(player.velX, player.velZ);
   walkPhase += dt * Math.min(speed, 8) * 2;
   const stride = Math.sin(walkPhase) * Math.min(speed / 5, 1) * (1 - eased);

@@ -573,10 +573,35 @@ describe('model construction and lifecycle', () => {
     expect(legs.visible).toBe(true);
     const model = legs.children[0] as THREE.Group;
     expect(model.getObjectByName('spiderBoot')).toBeDefined();
+    const upper = model.userData.upper as THREE.Group;
+    const hips = model.userData.hips as THREE.Group;
+    expect(upper.visible).toBe(false);
+    expect(upper.children.some((child) => child.visible && child.userData.zone === 'torso')).toBe(
+      true,
+    );
+    expect(hips.children.some((child) => child.visible && child.userData.zone === 'torso')).toBe(
+      true,
+    );
+    expect((model.userData.head as THREE.Group).visible).toBe(false);
+    expect((model.userData.armL as THREE.Group).visible).toBe(false);
+    expect((model.userData.armR as THREE.Group).visible).toBe(false);
+    camera.rotation.set(-1.2, 0.7, 0, 'YXZ');
+    updateSlideLegs(0);
+    expect(upper.visible).toBe(true);
+    camera.updateMatrixWorld(true);
+    const offset = legs
+      .getWorldPosition(new THREE.Vector3())
+      .sub(camera.getWorldPosition(new THREE.Vector3()));
+    expect(offset.dot(new THREE.Vector3(-Math.sin(0.7), 0, -Math.cos(0.7)))).toBeCloseTo(-0.3);
+    expect(offset.y).toBeCloseTo(-player.stanceHeight);
+    camera.rotation.set(0, 0, 0);
+    updateSlideLegs(0);
+    expect(upper.visible).toBe(false);
     const hip = model.userData.legL as THREE.Group;
     player.sliding = true;
     expect(updateSlideLegs(0.2)).toBeGreaterThan(0.9);
     expect(hip.rotation.x).toBeLessThan(-1);
+    expect(upper.position.y).toBe(hips.position.y);
     updateProfile({ skin: 'soldier' });
     updateSlideLegs(0.01);
     expect(legs.children[0]).not.toBe(model);
