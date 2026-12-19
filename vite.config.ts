@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import { readdir, readFile } from 'node:fs/promises';
 import { lanUrls, startLanServer } from './server/lan-server.ts';
+import { isTestFile } from './server/dev-file.ts';
 
 const lanPort = Number(process.env.LAN_PORT ?? 0);
 const multiplayerProxy = {
@@ -53,8 +54,22 @@ const characterPortraits = (): Plugin => ({
   },
 });
 
+// Only the stateless update coordinator has an HMR boundary. Dependencies can hold
+// state or register listeners, so do not let their changes bubble into that boundary.
+const safeGameHmr = (): Plugin => ({
+  name: 'safe-game-hmr',
+  handleHotUpdate({ file, server }) {
+    const path = file.replaceAll('\\', '/');
+    if (isTestFile(path)) return [];
+    if (path.includes('/js/') && path.endsWith('.ts') && !path.endsWith('/js/systems/update.ts')) {
+      server.ws.send({ type: 'full-reload' });
+      return [];
+    }
+  },
+});
+
 export default defineConfig({
-  plugins: [lanPlugin(), characterPortraits()],
+  plugins: [lanPlugin(), characterPortraits(), safeGameHmr()],
   server: {
     host: true,
     proxy: multiplayerProxy,

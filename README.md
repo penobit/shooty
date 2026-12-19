@@ -75,6 +75,12 @@ Both LAN and Online modes use PeerJS signalling on the same Bun server as the ga
 
 ## Development
 
+Run `bun run dev` for Vite's development server. CSS changes update without a page
+reload, and edits to `js/systems/update.ts` hot-swap the game update coordinator while
+the existing game keeps running. Other TypeScript changes still reload the page: many
+modules own state, event listeners, or custom elements that cannot safely be replaced yet.
+Changes to test files do not trigger a browser update.
+
 ```sh
 bun lint          # lint and TypeScript checks
 bun format        # format source files
