@@ -121,6 +121,23 @@ it('receives voice while the microphone is muted and immediately silences muted 
   expect(getUserMedia).not.toHaveBeenCalled();
 });
 
+it('expires activity and clears it immediately when a player is muted', () => {
+  vi.useFakeTimers();
+  const { voice } = setup();
+  const listener = vi.fn();
+  document.addEventListener('voice-activity', listener);
+  const activity = (audio as typeof audio & { onActivity: (id: string | null) => void }).onActivity;
+  activity('b');
+  expect(listener.mock.lastCall?.[0].detail).toEqual(['b']);
+  vi.advanceTimersByTime(200);
+  activity('b');
+  vi.advanceTimersByTime(200);
+  expect(listener).toHaveBeenCalledTimes(1);
+  voice.setMuted('b', true);
+  expect(listener.mock.lastCall?.[0].detail).toEqual([]);
+  document.removeEventListener('voice-activity', listener);
+});
+
 it('stops a late microphone permission result after canceling', async () => {
   const { voice, stop, getUserMedia } = setup();
   let resolve!: (stream: unknown) => void;

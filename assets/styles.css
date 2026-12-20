@@ -2122,3 +2122,24 @@ touch-controls[hidden] {
 .touch-actions button:active {
   background: #e58b39cc;
 }
+.mp-speaking {
+  position: fixed;
+  right: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.mp-speaking-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  color: white;
+  background: rgb(0 0 0 / 65%);
+  text-shadow: 0 1px 3px #000;
+}

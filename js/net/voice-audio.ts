@@ -4,6 +4,11 @@ import captureUrl from './voice-capture.js?url&no-inline';
 const SAMPLE_RATE = 24_000;
 const FRAME_SIZE = 480; // 20 ms
 export const MAX_VOICE_PACKET = 256;
+export function hasVoiceActivity(pcm: Float32Array): boolean {
+  let energy = 0;
+  for (const sample of pcm) energy += sample * sample;
+  return pcm.length > 0 && Math.sqrt(energy / pcm.length) > 0.015;
+}
 const PLAYOUT_LEAD = 0.045;
 const MAX_PLAYOUT_LEAD = 0.14;
 
@@ -21,6 +26,7 @@ interface Speaker {
 }
 
 export class VoiceAudio {
+  onActivity: ((id: string | null) => void) | null = null;
   private context?: AudioContext;
   private captureModule?: Promise<void>;
   private mic?: Capture;
@@ -95,6 +101,7 @@ export class VoiceAudio {
         data,
       }: MessageEvent<{ pcm: Float32Array; time: number }>) => {
         if (!active() || context.currentTime - data.time > 0.12) return;
+        if (hasVoiceActivity(data.pcm)) this.onActivity?.(null);
         try {
           const packet = encoder.encodeFloat(data.pcm, { maxPacketBytes: MAX_VOICE_PACKET });
           if (packet.byteLength) send(new Uint8Array(packet));
@@ -129,7 +136,7 @@ export class VoiceAudio {
     const context = this.context;
     if (context?.state !== 'running') return;
     const speaker = this.speakers.get(id);
-    if (speaker?.decoder) this.schedule(context, speaker, packet);
+    if (speaker?.decoder) this.schedule(context, speaker, packet, id);
     else if (!speaker) {
       const pending: Speaker = { next: 0, scheduled: new Set() };
       this.speakers.set(id, pending);
@@ -145,7 +152,7 @@ export class VoiceAudio {
           }
           pending.decoder = decoder;
           if (context.state === 'running' && context.currentTime - received < 0.06) {
-            this.schedule(context, pending, packet);
+            this.schedule(context, pending, packet, id);
           }
         })
         .catch(() => {
@@ -154,12 +161,13 @@ export class VoiceAudio {
     }
   }
 
-  private schedule(context: AudioContext, speaker: Speaker, packet: Uint8Array): void {
+  private schedule(context: AudioContext, speaker: Speaker, packet: Uint8Array, id: string): void {
     const now = context.currentTime;
     try {
       if (speaker.next < now - 0.2) speaker.decoder?.reset();
       const pcm = speaker.decoder?.decodeFloat(packet);
       if (pcm?.length !== FRAME_SIZE || speaker.next > now + MAX_PLAYOUT_LEAD) return;
+      if (hasVoiceActivity(pcm)) this.onActivity?.(id);
       const buffer = context.createBuffer(1, FRAME_SIZE, SAMPLE_RATE);
       buffer.getChannelData(0).set(pcm);
       const source = context.createBufferSource();

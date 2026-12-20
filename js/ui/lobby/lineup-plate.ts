@@ -33,6 +33,10 @@ export function createMemberPlate(): HTMLElement {
   plate.className = 'lineup-plate';
   plate.dataset.kind = 'member';
   const tags = span('lineup-plate-tags');
+  const speaking = span('lineup-speaking');
+  speaking.textContent = '🔊';
+  speaking.setAttribute('aria-label', 'Speaking');
+  speaking.hidden = true;
   const host = span('lineup-tag lineup-tag-host');
   host.textContent = '♛ HOST';
   const you = span('lineup-tag lineup-tag-you');
@@ -44,7 +48,7 @@ export function createMemberPlate(): HTMLElement {
   icon.setAttribute('aria-hidden', 'true');
   const label = span('lineup-status-label');
   status.append(icon, label);
-  plate.append(tags, name, status);
+  plate.append(speaking, tags, name, status);
   return plate;
 }
 

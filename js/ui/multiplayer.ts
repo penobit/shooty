@@ -1,6 +1,7 @@
 import { requestGameControl, exitGameControl, isTouchDevice } from '../systems/touch-session.ts';
 import { game } from '../state.ts';
 import { msgEl, showMenu, registerMenuHooks } from './hud.ts';
+import { speakingIds, updateVoiceIndicators } from './voice-indicators.ts';
 import { registerTabHandler, showMenuScreen, type MenuShellElement } from './menu/shell.ts';
 import type { MenuAction, MenuScreen } from './menu/types.ts';
 import { buildLoadoutSummary, openLoadoutDialog } from './menu/loadout-panel.ts';
@@ -1181,6 +1182,11 @@ function leaveMatchToMenu(): void {
 
 // ---------- in-match overlays ----------
 let feedEl: HTMLElement | null = null;
+document.addEventListener('voice-activity', (event: Event) => {
+  const ids: unknown = (event as CustomEvent<unknown>).detail;
+  if (Array.isArray(ids) && ids.every((id: unknown) => typeof id === 'string'))
+    updateVoiceIndicators(ids, session?.lobby.players ?? []);
+});
 let scoreboardEl: HTMLElement | null = null;
 let endEl: HTMLElement | null = null;
 let connectionTimer: ReturnType<typeof setInterval> | null = null;
@@ -1189,6 +1195,10 @@ let connectionEl: ConnectionQualityElement | null = null;
 function buildOverlays(): void {
   removeOverlays();
   const host = document.getElementById('hud') ?? document.body;
+  const speakers = el('div', 'mp-speaking');
+  speakers.setAttribute('aria-label', 'Players speaking');
+  host.append(speakers);
+  updateVoiceIndicators(speakingIds(), session?.lobby.players ?? []);
   // top-centre match HUD (scores / leader / bomb round clock), see ui/round-hud.ts
   const hud = mountRoundHud(host);
   const s = session;
@@ -1218,6 +1228,7 @@ function buildOverlays(): void {
 }
 
 function removeOverlays(): void {
+  document.querySelector('.mp-speaking')?.remove();
   if (connectionTimer !== null) clearInterval(connectionTimer);
   connectionTimer = null;
   connectionEl?.remove();

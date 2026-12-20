@@ -17,6 +17,7 @@ import {
 } from './lineup-plate.ts';
 import { assignSlots, slotsLeftToRight, visibleSlotCount } from './lineup-slots.ts';
 import type { LineupStage } from './lineup-stage.ts';
+import { isSpeaking, setPlateSpeaking } from '../voice-indicators.ts';
 
 export interface LineupMember {
   id: string;
@@ -238,6 +239,7 @@ class LobbyLineup extends HTMLElement implements LobbyLineupElement {
         layer.append(plate);
       }
       updateMemberPlate(plate, member);
+      setPlateSpeaking(plate, isSpeaking(member.id));
     }
     for (const [id, plate] of this.memberPlates) {
       if (keep.has(id)) continue;
@@ -318,7 +320,11 @@ class LobbyLineup extends HTMLElement implements LobbyLineupElement {
       card.classList.toggle('is-me', member.isMe);
       card.classList.toggle('is-ready', member.ready);
       const plate = card.querySelector<HTMLElement>('.lineup-plate');
-      if (plate) updateMemberPlate(plate, member);
+      if (plate) {
+        plate.dataset.memberId = member.id;
+        updateMemberPlate(plate, member);
+        setPlateSpeaking(plate, isSpeaking(member.id));
+      }
     }
   }
 

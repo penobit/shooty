@@ -9,6 +9,7 @@ export class VoiceChat {
   mode: VoiceMode = 'mute';
   private readonly muted = new Set<string>();
   private readonly audio = new VoiceAudio();
+  private readonly speaking = new Map<string, ReturnType<typeof setTimeout>>();
   private socket: WebSocket | null = null;
   private ready = false;
   private retry: ReturnType<typeof setTimeout> | null = null;
@@ -23,6 +24,7 @@ export class VoiceChat {
     private readonly session: Session,
     private readonly notify: (message: string) => void,
   ) {
+    this.audio.onActivity = (id) => this.markSpeaking(id ?? this.session.myId);
     this.offLobby = session.on('lobby', () => this.syncRoster());
     this.offClosed = session.on('closed', () => this.dispose());
     if (session.voiceToken) {
@@ -30,6 +32,32 @@ export class VoiceChat {
       window.addEventListener('keydown', this.unlockAudio, true);
       this.connect();
     }
+  }
+
+  private publishSpeaking(): void {
+    document.dispatchEvent(
+      new CustomEvent('voice-activity', { detail: [...this.speaking.keys()] }),
+    );
+  }
+
+  private clearSpeaking(id: string): void {
+    const timer = this.speaking.get(id);
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    this.speaking.delete(id);
+    this.publishSpeaking();
+  }
+
+  private markSpeaking(id: string): void {
+    if (this.disposed || (id === this.session.myId && (!this.ready || this.mode === 'mute')))
+      return;
+    const previous = this.speaking.get(id);
+    if (previous !== undefined) clearTimeout(previous);
+    this.speaking.set(
+      id,
+      setTimeout(() => this.clearSpeaking(id), 350),
+    );
+    if (previous === undefined) this.publishSpeaking();
   }
 
   players(): PlayerInfo[] {
@@ -44,6 +72,7 @@ export class VoiceChat {
     if (muted && this.players().some((p) => p.id === id)) {
       this.muted.add(id);
       this.audio.removeSpeaker(id);
+      this.clearSpeaking(id);
     } else this.muted.delete(id);
     this.sendState();
   }
@@ -53,6 +82,7 @@ export class VoiceChat {
     if (muted) {
       for (const player of this.players()) this.muted.add(player.id);
       this.audio.clearSpeakers();
+      for (const id of this.muted) this.clearSpeaking(id);
     }
     this.sendState();
   }
@@ -122,6 +152,7 @@ export class VoiceChat {
     this.requesting = false;
     this.mode = 'mute';
     this.audio.stopCapture();
+    this.clearSpeaking(this.session.myId);
   }
 
   private failMic(): void {
@@ -182,6 +213,7 @@ export class VoiceChat {
       this.socket = null;
       this.ready = false;
       this.audio.clearSpeakers();
+      for (const id of this.speaking.keys()) this.clearSpeaking(id);
       if (code !== 1008) this.scheduleReconnect();
       else {
         this.stopMic();
@@ -236,6 +268,8 @@ export class VoiceChat {
   private syncRoster(): void {
     const ids = new Set(this.players().map((p) => p.id));
     for (const id of this.muted) if (!ids.has(id)) this.muted.delete(id);
+    for (const id of this.speaking.keys())
+      if (id !== this.session.myId && !ids.has(id)) this.clearSpeaking(id);
     this.audio.keepSpeakers(ids);
     this.sendState();
   }
@@ -251,6 +285,7 @@ export class VoiceChat {
     this.socket = null;
     socket?.close();
     this.stopMic();
+    for (const id of this.speaking.keys()) this.clearSpeaking(id);
     this.audio.dispose();
   }
 }
