@@ -27,6 +27,9 @@ function normalizeCode(code: string): string {
 }
 
 class ClientSession implements Session {
+  get latencyMs(): number | null {
+    return this.client.latencyMs;
+  }
   get isHost(): boolean {
     return this.client.isHost;
   }

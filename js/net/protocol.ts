@@ -388,6 +388,8 @@ export interface SessionEvents {
 }
 
 export interface Session {
+  /** Latest application-level round-trip time to the game server, in milliseconds. */
+  readonly latencyMs?: number | null;
   /** Existing signaling peer, used for direct voice connections. */
   readonly voicePeer?: import('peerjs').default | null;
   readonly mode: NetMode;

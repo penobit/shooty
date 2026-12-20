@@ -39,9 +39,39 @@ class FakeSocket {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+
+it.each(['lan', 'internet'] as const)(
+  'measures server latency for %s and stops on leave',
+  async (mode) => {
+    vi.useFakeTimers();
+    setupSocket();
+    const client = new Client(mode, 'ABCD');
+    const pending = client.connect('Alice');
+    const socket = FakeSocket.latest;
+    socket.onopen?.();
+    welcome(socket);
+    await pending;
+    vi.advanceTimersByTime(2000);
+    const probe = JSON.parse(socket.send.mock.calls.at(-1)![0] as string) as {
+      id: number;
+      type: string;
+    };
+    expect(probe.type).toBe('latencyProbe');
+    vi.advanceTimersByTime(75);
+    socket.receive({ type: 'latencyReply', id: probe.id });
+    expect(client.latencyMs).toBe(75);
+    vi.advanceTimersByTime(4000);
+    expect(client.latencyMs).toBeNull();
+    client.leave();
+    const count = socket.send.mock.calls.length;
+    vi.advanceTimersByTime(4000);
+    expect(socket.send).toHaveBeenCalledTimes(count);
+  },
+);
 
 it('joins over WebSocket despite voice failure and handles ownership and gameplay', async () => {
   vi.stubGlobal('WebSocket', FakeSocket);

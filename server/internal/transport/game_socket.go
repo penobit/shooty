@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"encoding/json"
 	"net/http"
 	"sync"
 	"time"
@@ -62,6 +63,14 @@ func (h *gameSocketHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if kind != websocket.TextMessage {
 			game.GameError(socket, "Invalid message")
+			continue
+		}
+		var probe struct {
+			Type string `json:"type"`
+			ID   uint64 `json:"id"`
+		}
+		if json.Unmarshal(data, &probe) == nil && probe.Type == "latencyProbe" {
+			socket.Send(map[string]any{"type": "latencyReply", "id": probe.ID})
 			continue
 		}
 		h.rooms.Message(socket, data)

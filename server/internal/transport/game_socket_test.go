@@ -30,3 +30,20 @@ func TestGameSocketCreate(t *testing.T) {
 		t.Fatal(response, err)
 	}
 }
+
+func TestGameSocketLatencyProbe(t *testing.T) {
+	server := httptest.NewServer(newGameSocketHandler(game.NewGameRooms()))
+	defer server.Close()
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.WriteJSON(map[string]any{"type": "latencyProbe", "id": 42}); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := conn.ReadJSON(&response); err != nil || response["type"] != "latencyReply" || response["id"] != float64(42) {
+		t.Fatal(response, err)
+	}
+}

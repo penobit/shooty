@@ -36,6 +36,10 @@ export class Client {
     return this.peer;
   }
   private socket: WebSocket | null = null;
+  latencyMs: number | null = null;
+  private probeTimer: ReturnType<typeof setInterval> | null = null;
+  private probeId = 0;
+  private probeSentAt = 0;
   private leaving = false;
   private closedEmitted = false;
   ownerId = '';
@@ -77,6 +81,7 @@ export class Client {
           if (!acknowledged || !welcomed || settled) return;
           settled = true;
           clearTimeout(timer);
+          this.startLatencyProbes();
           resolve();
         };
         const timer = setTimeout(
@@ -107,7 +112,10 @@ export class Client {
           }
           if (typeof data !== 'object' || data === null || !('type' in data)) return;
           const msg = data as Record<string, unknown>;
-          if (
+          if (msg.type === 'latencyReply' && msg.id === this.probeId && this.probeSentAt) {
+            this.latencyMs = Math.round(performance.now() - this.probeSentAt);
+            this.probeSentAt = 0;
+          } else if (
             (msg.type === 'created' || msg.type === 'joined') &&
             typeof msg.id === 'string' &&
             typeof msg.code === 'string' &&
@@ -143,6 +151,16 @@ export class Client {
       this.destroy();
       throw error instanceof Error ? error : new Error('Connection failed');
     }
+  }
+
+  private startLatencyProbes(): void {
+    const probe = (): void => {
+      if (this.probeSentAt) this.latencyMs = null;
+      this.probeId++;
+      this.probeSentAt = performance.now() || Number.EPSILON;
+      this.sendEnvelope({ type: 'latencyProbe', id: this.probeId });
+    };
+    this.probeTimer = setInterval(probe, 2000);
   }
 
   private async openVoice(id: string): Promise<void> {
@@ -196,6 +214,9 @@ export class Client {
   }
 
   private destroy(): void {
+    if (this.probeTimer !== null) clearInterval(this.probeTimer);
+    this.probeTimer = null;
+    this.latencyMs = null;
     try {
       this.socket?.close();
     } catch {

@@ -44,6 +44,7 @@ import { MAPS, DEFAULT_MAP } from '../maps/definitions.ts';
 import { getSelectedMapKey } from '../maps/selection.ts';
 import { buildHeadshotIcon, buildWeaponIcon } from './weapon-icon.ts';
 import { buildDialogPicker } from './dialog-picker.ts';
+import { ConnectionQualityElement } from './connection-quality.ts';
 import {
   ROUND_END_TEXT,
   getRoundHud,
@@ -1111,6 +1112,8 @@ function leaveMatchToMenu(): void {
 let feedEl: HTMLElement | null = null;
 let scoreboardEl: HTMLElement | null = null;
 let endEl: HTMLElement | null = null;
+let connectionTimer: ReturnType<typeof setInterval> | null = null;
+let connectionEl: ConnectionQualityElement | null = null;
 
 function buildOverlays(): void {
   removeOverlays();
@@ -1119,6 +1122,15 @@ function buildOverlays(): void {
   const hud = mountRoundHud(host);
   const s = session;
   if (s) {
+    connectionEl = document.createElement('connection-quality') as ConnectionQualityElement;
+    connectionEl.setAttribute('aria-label', 'Connection quality');
+    host.append(connectionEl);
+    const updateConnection = (): void => {
+      if (!connectionEl) return;
+      connectionEl.setMetrics(s.latencyMs ?? null);
+    };
+    updateConnection();
+    connectionTimer = setInterval(updateConnection, 1000);
     const me = s.lobby.players.find((p) => p.id === s.myId);
     hud.setMatch({
       mode: modeOf(s.lobby.config),
@@ -1135,6 +1147,10 @@ function buildOverlays(): void {
 }
 
 function removeOverlays(): void {
+  if (connectionTimer !== null) clearInterval(connectionTimer);
+  connectionTimer = null;
+  connectionEl?.remove();
+  connectionEl = null;
   removeRoundHud();
   feedEl?.remove();
   scoreboardEl?.remove();
