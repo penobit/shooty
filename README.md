@@ -46,7 +46,15 @@ bun run compile
 ./dist/shooty
 ```
 
-The executable embeds the production assets and does not require Bun or `dist/` at runtime. Use `./dist/shooty --port 1234` or set `PORT` to change the default port (5173); the flag takes precedence. Build separately for each target platform.
+The executable embeds the production assets and does not require Bun or `dist/` at runtime. Use `./dist/shooty --port 1234` or set `PORT` to change the default port (5173); the flag takes precedence. On Windows, the native build is named `dist/shooty.exe`.
+
+To cross-compile a Windows x64 executable from another platform:
+
+```sh
+bun run compile:windows
+```
+
+This produces `dist/shooty.exe`. Bun may need network access to download its Windows runtime when cross-compiling. Run it on Windows with `shooty.exe --port 1234`.
 
 ## Controls
 

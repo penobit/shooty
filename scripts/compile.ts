@@ -1,5 +1,8 @@
 import { readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { compileOptions } from './compile-options.ts';
+
+const options = compileOptions(process.argv.slice(2), process.platform);
 
 async function filesIn(directory: string, prefix = ''): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -32,12 +35,9 @@ const entry = [
 ].join('\n');
 await writeFile('dist/compile-entry.ts', entry);
 
-const build = Bun.spawn(
-  ['bun', 'build', '--compile', 'dist/compile-entry.ts', '--outfile', 'dist/shooty'],
-  {
-    stdout: 'inherit',
-    stderr: 'inherit',
-  },
-);
+const build = Bun.spawn(['bun', 'build', '--compile', 'dist/compile-entry.ts', ...options], {
+  stdout: 'inherit',
+  stderr: 'inherit',
+});
 const exitCode = await build.exited;
 if (exitCode !== 0) process.exit(exitCode);
