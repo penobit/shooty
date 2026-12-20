@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.12",
     "@types/three": "0.160",
     "@vitest/coverage-v8": "5.1.2",
     "fake-indexeddb": "^6.2.9",
