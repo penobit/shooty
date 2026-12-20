@@ -31,7 +31,7 @@ bun run dev
 
 Open the local URL printed by Vite (usually `http://localhost:5173`). Click **Start** to enter a match. The browser will capture the mouse; press **Esc** to release it and return to the menu.
 
-Development builds and starts the Go multiplayer server automatically. Vite proxies `/lan` and `/net` to it; restart `bun run dev` after changing Go server code. Set `LAN_PORT` to choose the Go server port, or leave it unset to use an available port.
+Development builds and starts the Go multiplayer server automatically. Vite proxies `/lan` and `/net` to it. Changes to Go sources rebuild and restart the server automatically on the same port while `bun run dev` runs; a failed build keeps the running server. Set `LAN_PORT` to choose the Go server port, or leave it unset to use an available port.
 
 ### Production build
 
@@ -111,24 +111,24 @@ The project uses strict TypeScript. UI is built with Web Components, and Vitest 
 
 ## Project structure
 
-| Path           | Purpose                                                                      |
-| -------------- | ---------------------------------------------------------------------------- |
-| `js/main.ts`   | Application entry point                                                      |
-| `js/core/`     | Three.js scene, lighting, and raycasting                                     |
-| `js/entities/` | Player, enemies, pickups, and combat effects                                 |
-| `js/systems/`  | Input, game loop, combat, AI, movement, armor, and match flow                |
-| `js/weapons/`  | Weapon catalog, kits, inventory, and weapon behavior data                    |
-| `js/models/`   | Weapon, character, armor, and view models                                    |
-| `js/maps/`     | Arena definitions and map selection                                          |
-| `js/world/`    | Map construction, collision, and spawn logic                                 |
-| `js/net/`      | Multiplayer protocol, host/client sessions, and transport                    |
-| `js/ui/`       | HUD, menus, map picker, multiplayer UI, and Web Components                   |
-| `js/audio/`    | Sound effects and spatial audio                                              |
+| Path                         | Purpose                                                                       |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| `js/main.ts`                 | Application entry point                                                       |
+| `js/core/`                   | Three.js scene, lighting, and raycasting                                      |
+| `js/entities/`               | Player, enemies, pickups, and combat effects                                  |
+| `js/systems/`                | Input, game loop, combat, AI, movement, armor, and match flow                 |
+| `js/weapons/`                | Weapon catalog, kits, inventory, and weapon behavior data                     |
+| `js/models/`                 | Weapon, character, armor, and view models                                     |
+| `js/maps/`                   | Arena definitions and map selection                                           |
+| `js/world/`                  | Map construction, collision, and spawn logic                                  |
+| `js/net/`                    | Multiplayer protocol, host/client sessions, and transport                     |
+| `js/ui/`                     | HUD, menus, map picker, multiplayer UI, and Web Components                    |
+| `js/audio/`                  | Sound effects and spatial audio                                               |
 | `server/`                    | Go multiplayer server (`main.go`), development launcher, and voice signalling |
 | `server/internal/maps/`      | Map definitions, geometry, and spawn data for the Go server                   |
 | `server/internal/game/`      | Room, match, round, combat, and weapon simulation                             |
 | `server/internal/transport/` | HTTP, WebSocket, peer signalling, and static asset serving                    |
-| `assets/`      | Styles, textures, audio, and model assets; see the READMEs in this directory |
+| `assets/`                    | Styles, textures, audio, and model assets; see the READMEs in this directory  |
 
 ## Technology
 
