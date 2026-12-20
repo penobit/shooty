@@ -35,6 +35,17 @@
 }
 #msg menu-shell[data-layout='lobby'] .msBody {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(240px, 320px);
+  position: relative;
+  overflow: visible;
+}
+#msg menu-shell[data-layout='lobby'] .msRoster {
+  position: absolute;
+  top: 24px;
+  right: 40px;
+  width: 320px;
+  box-sizing: border-box;
+  max-height: calc(100dvh / var(--menu-scale, 1) - 160px);
+  overflow-y: auto;
 }
 #msg menu-shell[data-layout='lobby'] .msStage {
   grid-column: auto;

@@ -359,6 +359,47 @@ func (g *GameRooms) handleMember(room *gameRoom, socket gameSocket, m map[string
 		case "returnToLobby":
 			room.returnToLobby()
 			return
+		case "configure":
+			mode, modeOK := m["mode"].(string)
+			mapKey, mapOK := m["map"].(string)
+			gameMap, exists := g.maps[mapKey]
+			if room.phase != "lobby" || !modeOK || !mapOK || !exists || (mode != "tdm" && mode != "ffa" && mode != "bomb") {
+				return
+			}
+			if room.config.Mode != mode || room.config.Map != mapKey {
+				room.config.Mode, room.config.Map, room.gameMap = mode, mapKey, gameMap
+				room.config.MaxScore = 30
+				if mode == "ffa" {
+					room.config.MaxScore = 20
+				}
+				for i := range room.players {
+					if !room.players[i].info.Bot {
+						room.players[i].info.Ready = false
+					}
+				}
+			}
+		case "kick":
+			id, ok := m["playerId"].(string)
+			if room.phase != "lobby" || !ok || id == room.owner {
+				return
+			}
+			for i, target := range room.players {
+				if target.id != id {
+					continue
+				}
+				if target.socket != nil {
+					target.socket.Send(map[string]any{"type": "game", "message": map[string]any{"t": "reject", "reason": "You were kicked from the room"}})
+					delete(g.members, target.socket)
+					delete(g.ids, target.id)
+					delete(g.voiceTokens, target.voiceToken)
+					if target.voice != nil {
+						target.voice.socket.Close()
+					}
+					target.socket.Close()
+				}
+				room.players = append(room.players[:i], room.players[i+1:]...)
+				break
+			}
 		case "addBot":
 			if room.phase != "lobby" || !ok || len(room.players) >= room.config.MaxPlayers {
 				return

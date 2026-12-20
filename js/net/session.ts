@@ -92,6 +92,12 @@ class ClientSession implements Session {
   removeBot(team: TeamId): void {
     this.client.command('removeBot', team);
   }
+  configureLobby(mode: RoomConfig['mode'], map: RoomConfig['map']): void {
+    this.client.lobbyCommand('configure', { mode, map });
+  }
+  kickPlayer(playerId: string): void {
+    this.client.lobbyCommand('kick', { playerId });
+  }
   sendPose(s: PoseState, weapons: WeaponPose): void {
     if (this.playing) this.client.send({ t: 'pose', s, weapons });
   }

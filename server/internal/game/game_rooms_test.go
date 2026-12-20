@@ -87,3 +87,29 @@ func TestGameRoomLobbyControls(t *testing.T) {
 		t.Fatal("bot not removed")
 	}
 }
+
+func TestOwnerConfiguresAndKicks(t *testing.T) {
+	g := NewGameRooms()
+	g.Random = strings.NewReader("abcd")
+	a, b := &fakeGameSocket{}, &fakeGameSocket{}
+	sendGame(t, g, a, map[string]any{"type": "create", "mode": "lan", "name": "A", "playerId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}})
+	code := a.messages[0]["code"].(string)
+	sendGame(t, g, b, map[string]any{"type": "join", "mode": "lan", "name": "B", "playerId": "b", "code": code})
+	command := map[string]any{"type": "command", "command": "configure", "mode": "ffa", "map": "foundry"}
+	sendGame(t, g, b, command)
+	if g.rooms[code].config.Mode == "ffa" {
+		t.Fatal("non-owner configured room")
+	}
+	sendGame(t, g, a, command)
+	if g.rooms[code].config.Mode != "ffa" || g.rooms[code].config.Map != "foundry" {
+		t.Fatal("configuration not applied")
+	}
+	sendGame(t, g, b, map[string]any{"type": "command", "command": "kick", "playerId": "a"})
+	if len(g.rooms[code].players) != 2 {
+		t.Fatal("non-owner kicked player")
+	}
+	sendGame(t, g, a, map[string]any{"type": "command", "command": "kick", "playerId": "b"})
+	if len(g.rooms[code].players) != 1 || g.members[b] != nil || g.ids["b"] {
+		t.Fatal("player not removed")
+	}
+}

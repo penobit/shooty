@@ -90,6 +90,7 @@ export class LineupStage {
   private readonly wantPos = new THREE.Vector3();
   private readonly wantLook = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
+  private readonly raycaster = new THREE.Raycaster();
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({
@@ -397,6 +398,32 @@ export class LineupStage {
     const avatar = this.avatars.get(id);
     if (!avatar) return null;
     return this.project(avatar.headWorldPosition(this.tmp), avatar.root.visible ? avatar.fade : 0);
+  }
+
+  memberAt(x: number, y: number): string | null {
+    this.raycaster.setFromCamera(
+      new THREE.Vector2((x / this.width) * 2 - 1, 1 - (y / this.height) * 2),
+      this.camera,
+    );
+    const roots = [...this.avatars.values()].filter(
+      (avatar) => avatar.root.visible && avatar.fade > 0.02,
+    );
+    const hits = this.raycaster.intersectObjects(
+      roots.map((avatar) => avatar.root),
+      true,
+    );
+    for (const hit of hits) {
+      const avatar = roots.find((candidate) => {
+        let object: THREE.Object3D | null = hit.object;
+        while (object) {
+          if (object === candidate.root) return true;
+          object = object.parent;
+        }
+        return false;
+      });
+      if (avatar) return [...this.avatars].find(([, value]) => value === avatar)?.[0] ?? null;
+    }
+    return null;
   }
 
   /** Screen position of an empty pedestal's plate anchor (lobby only). */

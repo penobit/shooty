@@ -9,6 +9,7 @@ export interface DialogPickerConfig<K extends string> {
   getSelected: () => K;
   options: DialogPickerOption<K>[];
   onSelect: (key: K) => void;
+  disabled?: boolean;
 }
 
 class ChoicePickerElement<K extends string = string> extends HTMLElement {
@@ -23,6 +24,7 @@ class ChoicePickerElement<K extends string = string> extends HTMLElement {
     const config = this.config;
     const button = document.createElement('button');
     button.type = 'button';
+    button.disabled = config.disabled === true;
     button.className = 'dialogPickerCurrent';
     button.setAttribute('aria-haspopup', 'dialog');
 

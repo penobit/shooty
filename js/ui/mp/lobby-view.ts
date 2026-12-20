@@ -235,6 +235,20 @@ function rosterRow(p: PlayerInfo, myId: string, hostId: string): HTMLElement {
   const tick = el('span', 'mm-tick', ready ? '✓' : '');
   tick.title = ready ? 'Ready' : 'Not ready';
   row.append(tick, el('span', 'mm-rosterName', p.name));
+  if (p.id !== myId) {
+    const actions = el('button', 'mm-btn', '⋯');
+    actions.type = 'button';
+    actions.setAttribute('aria-label', `Actions for ${p.name}`);
+    actions.addEventListener('click', () => {
+      const rect = actions.getBoundingClientRect();
+      document.dispatchEvent(
+        new CustomEvent('lobby-player-select', {
+          detail: { id: p.id, x: rect.right, y: rect.bottom },
+        }),
+      );
+    });
+    row.append(actions);
+  }
   if (p.id === hostId) row.append(el('span', 'mm-tag', 'HOST'));
   if (p.id === myId) row.append(el('span', 'mm-tag you', 'YOU'));
   return row;

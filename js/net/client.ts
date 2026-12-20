@@ -167,6 +167,10 @@ export class Client {
     this.sendEnvelope({ type: 'command', command, ...(team === undefined ? {} : { team }) });
   }
 
+  lobbyCommand(command: 'configure' | 'kick', fields: object): void {
+    if (this.isHost) this.sendEnvelope({ type: 'command', command, ...fields });
+  }
+
   private sendEnvelope(message: object): void {
     if (this.socket?.readyState !== WebSocket.OPEN) return;
     try {

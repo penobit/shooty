@@ -51,6 +51,16 @@ lobby-lineup .lineup-plates .lineup-plate {
   will-change: transform, opacity;
 }
 
+lobby-lineup .lineup-plates .lineup-plate[data-kind='member'] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+lobby-lineup .lineup-card[data-state='member'] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
 /* ---- nameplate ---- */
 lobby-lineup .lineup-plate {
   --team: var(--lineup-team);
@@ -325,6 +335,54 @@ lobby-lineup .lineup-card.is-leaving {
 
 body.menu-stage-on > canvas {
   visibility: hidden;
+}
+
+.mm-lobbySettings {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+.mm-playerMenu {
+  position: fixed;
+  z-index: 10001;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-top: 2px solid #ff7a1a;
+  background: #10151d;
+  color: #eef1f5;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  font:
+    600 13px 'Arial Narrow',
+    sans-serif;
+}
+.mm-playerMenuName,
+.mm-playerMenuDetail {
+  padding: 9px 10px;
+  color: #aab4c1;
+}
+.mm-playerMenuItem {
+  padding: 10px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mm-playerMenuItem:hover,
+.mm-playerMenuItem:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+}
+.mm-playerMenuItem.danger {
+  color: #ff8080;
+}
+.mm-playerMenuItem:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 menu-stage {

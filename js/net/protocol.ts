@@ -420,6 +420,8 @@ export interface Session {
   returnToLobby?(): void;
   addBot?(team: TeamId): void;
   removeBot?(team: TeamId): void;
+  configureLobby?(mode: GameMode, map: MapKey): void;
+  kickPlayer?(playerId: string): void;
   sendPose(s: PoseState, weapons: WeaponPose): void; // call at STATE_HZ while playing
   sendWeaponAction(revision: number, action: WeaponAction): void;
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;

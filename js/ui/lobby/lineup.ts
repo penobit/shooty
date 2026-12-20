@@ -226,6 +226,13 @@ class LobbyLineup extends HTMLElement implements LobbyLineupElement {
       let plate = this.memberPlates.get(member.id);
       if (!plate) {
         plate = createMemberPlate();
+        plate.dataset.memberId = member.id;
+        plate.tabIndex = 0;
+        plate.setAttribute('role', 'button');
+        plate.addEventListener('click', () => this.selectMember(member.id));
+        plate.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') this.selectMember(member.id);
+        });
         plate.style.opacity = '0';
         this.memberPlates.set(member.id, plate);
         layer.append(plate);
@@ -270,6 +277,9 @@ class LobbyLineup extends HTMLElement implements LobbyLineupElement {
         const card = document.createElement('div');
         card.className = 'lineup-card';
         card.dataset.slot = String(slot);
+        card.addEventListener('click', () => {
+          if (card.dataset.memberId) this.selectMember(card.dataset.memberId);
+        });
         if (slot === 0) card.classList.add('is-centre');
         return card;
       });
@@ -310,6 +320,10 @@ class LobbyLineup extends HTMLElement implements LobbyLineupElement {
       const plate = card.querySelector<HTMLElement>('.lineup-plate');
       if (plate) updateMemberPlate(plate, member);
     }
+  }
+
+  private selectMember(id: string): void {
+    this.dispatchEvent(new CustomEvent('lobby-player-select', { bubbles: true, detail: id }));
   }
 
   private updateLoop(): void {

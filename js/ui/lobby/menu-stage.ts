@@ -58,7 +58,8 @@ export type MenuStageRenderer = Pick<
   | 'memberAnchor'
   | 'slotAnchor'
   | 'rotateShowcase'
->;
+> &
+  Partial<Pick<LineupStage, 'memberAt'>>;
 
 export type MenuStageFactory = () => MenuStageRenderer;
 
@@ -156,6 +157,35 @@ class MenuStage extends HTMLElement implements MenuStageElement {
   private readonly onResize = (): void => this.resize();
   private drag: { id: number; x: number; time: number; velocity: number } | null = null;
   private spinVelocity = 0;
+  private readonly onLobbyClick = (event: MouseEvent): void => {
+    if (this.mode.kind !== 'lobby' || event.button !== 0 || !(event.target instanceof Element))
+      return;
+    if (
+      !event.target.closest("menu-shell[data-layout='lobby']") ||
+      event.target.closest('button, input, select, textarea, a, dialog')
+    )
+      return;
+    const rect = this.getBoundingClientRect();
+    let id = this.stage?.memberAt?.(event.clientX - rect.left, event.clientY - rect.top) ?? null;
+    if (!this.stage) {
+      for (const figure of this.fallback.querySelectorAll<HTMLElement>('[data-member-id]')) {
+        const bounds = figure.getBoundingClientRect();
+        if (
+          event.clientX >= bounds.left &&
+          event.clientX <= bounds.right &&
+          event.clientY >= bounds.top &&
+          event.clientY <= bounds.bottom
+        )
+          id = figure.dataset.memberId ?? null;
+      }
+    }
+    if (id)
+      document.dispatchEvent(
+        new CustomEvent('lobby-player-select', {
+          detail: { id, x: event.clientX, y: event.clientY },
+        }),
+      );
+  };
   private readonly onPointerDown = (event: PointerEvent): void => {
     if (this.mode.kind !== 'showcase' || !this.stage || event.button !== 0 || this.drag) return;
     const target = event.target;
@@ -230,6 +260,7 @@ class MenuStage extends HTMLElement implements MenuStageElement {
     document.addEventListener('pointermove', this.onPointerMove);
     document.addEventListener('pointerup', this.onPointerEnd);
     document.addEventListener('pointercancel', this.onPointerEnd);
+    document.addEventListener('click', this.onLobbyClick);
     this.unsubscribe ??= onStoreChange((section) => {
       if (
         (section === 'loadout' || section === 'profile') &&
@@ -251,6 +282,7 @@ class MenuStage extends HTMLElement implements MenuStageElement {
     document.removeEventListener('pointermove', this.onPointerMove);
     document.removeEventListener('pointerup', this.onPointerEnd);
     document.removeEventListener('pointercancel', this.onPointerEnd);
+    document.removeEventListener('click', this.onLobbyClick);
     this.drag = null;
     this.spinVelocity = 0;
     this.unsubscribe?.();
@@ -459,6 +491,7 @@ class MenuStage extends HTMLElement implements MenuStageElement {
     if (front) fig.classList.add('is-front');
     fig.append(createSilhouette());
     if (member) {
+      fig.dataset.memberId = member.id;
       const plate = createMiniPlate();
       updateMiniPlate(plate, member);
       fig.append(plate);

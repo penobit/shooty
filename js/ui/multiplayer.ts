@@ -39,7 +39,7 @@ import {
   startRoomVoice,
   stopRoomVoice,
 } from '../systems/mp-game.ts';
-import { MAPS, DEFAULT_MAP } from '../maps/definitions.ts';
+import { MAPS, MAP_KEYS, DEFAULT_MAP } from '../maps/definitions.ts';
 import { getSelectedMapKey } from '../maps/selection.ts';
 import { buildHeadshotIcon, buildWeaponIcon } from './weapon-icon.ts';
 import { buildDialogPicker } from './dialog-picker.ts';
@@ -110,10 +110,6 @@ function defaultScoreFor(m: GameMode): number {
   return m === 'ffa' ? DEFAULT_FFA_SCORE : DEFAULT_MAX_SCORE;
 }
 
-function scoreLabelFor(m: GameMode): string {
-  return m === 'ffa' ? 'KILLS TO WIN' : 'TEAM KILLS';
-}
-
 let screen: Screen = 'none';
 let session: Session | null = null;
 let unsubs: Array<() => void> = [];
@@ -130,6 +126,7 @@ let screenRoot: HTMLElement | null = null;
 let lobbyStatus: LobbyStatusElement | null = null;
 let lobbySide: HTMLElement | null = null;
 let lobbyCard: HTMLElement | null = null;
+let lobbySettings: HTMLElement | null = null;
 
 // ---------- helpers ----------
 function button(label: string, cls: string, onClick: () => void): HTMLButtonElement {
@@ -161,18 +158,6 @@ function input(type: string, value: string, max?: number): HTMLInputElement {
   i.spellcheck = false;
   if (max) i.maxLength = max;
   return i;
-}
-
-function numInput(value: number, min: number, max: number): HTMLInputElement {
-  const i = input('number', String(value));
-  i.min = String(min);
-  i.max = String(max);
-  return i;
-}
-
-function clampInt(v: string, min: number, max: number, def: number): number {
-  const n = Math.floor(Number(v));
-  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : def;
 }
 
 /** Segmented two/three-way toggle (ONLINE | LAN, PUBLIC | PRIVATE). */
@@ -574,24 +559,9 @@ function renderCreate(): void {
   screen = 'menu';
   busy = false;
   let net = netMode();
-  let gameMode = getPrefs().gameMode;
   let visibility: 'public' | 'private' = net === 'lan' ? 'public' : 'private';
 
   const roomIn = input('text', playerName() + "'s room", 24);
-  const scoreIn = numInput(defaultScoreFor(gameMode), 5, 200);
-  const playersIn = numInput(MAX_PLAYERS, 2, MAX_PLAYERS);
-  const scoreField = field(scoreLabelFor(gameMode), scoreIn);
-  scoreField.classList.add('mm-scoreField');
-  const roundsHint = el('div', 'mm-hint mm-roundsHint', 'Best of ' + BOMB_ROUNDS + ' rounds');
-  // The score field follows the mode: team kills (tdm), kills to win (ffa), hidden for bomb.
-  const applyMode = (m: GameMode, prev: GameMode): void => {
-    const label = scoreField.querySelector('.mm-label');
-    if (label) label.textContent = scoreLabelFor(m);
-    if (scoreIn.value === String(defaultScoreFor(prev))) scoreIn.value = String(defaultScoreFor(m));
-    scoreField.hidden = m === 'bomb';
-    roundsHint.hidden = m !== 'bomb';
-  };
-  applyMode(gameMode, gameMode);
 
   const form = el('form', 'mm-form mm-createForm');
   const basics = el('div', 'mm-formCol');
@@ -612,13 +582,6 @@ function renderCreate(): void {
         },
       ),
     ),
-    buildGameModePicker((m) => {
-      applyMode(m, gameMode);
-      gameMode = m;
-    }),
-    scoreField,
-    roundsHint,
-    field('MAX PLAYERS', playersIn),
     field(
       'VISIBILITY',
       segmented(
@@ -632,16 +595,14 @@ function renderCreate(): void {
       ),
     ),
   );
-  const world = el('div', 'mm-formCol');
-  world.append(buildMapPicker(), buildCameraPicker());
-  form.append(basics, world);
+  form.append(basics);
   const submit = (): void => {
     const m = getPrefs().gameMode;
     const cfg: RoomConfig = {
       name: roomIn.value.trim().slice(0, 24) || playerName() + "'s room",
       mode: m,
-      maxScore: clampInt(scoreIn.value, 5, 200, defaultScoreFor(m)),
-      maxPlayers: clampInt(playersIn.value, 2, MAX_PLAYERS, MAX_PLAYERS),
+      maxScore: defaultScoreFor(m),
+      maxPlayers: MAX_PLAYERS,
       map: getSelectedMapKey() || DEFAULT_MAP,
       camera: getPrefs().camera,
       visibility,
@@ -905,6 +866,93 @@ function lobbyStage(s: Session): MenuStageMode {
   };
 }
 
+let playerMenu: HTMLElement | null = null;
+function closePlayerMenu(): void {
+  playerMenu?.remove();
+  playerMenu = null;
+}
+
+function openPlayerProfile(player: PlayerInfo): void {
+  closePlayerMenu();
+  const dialog = el('dialog', 'choiceDialog mm-profileDialog');
+  dialog.setAttribute('aria-label', `Profile for ${player.name}`);
+  const header = el('header', 'choiceDialogHeader');
+  header.append(
+    el('span', 'choiceDialogKicker', 'PLAYER PROFILE'),
+    el('h2', 'choiceDialogTitle', player.name),
+  );
+  const content = el('div', 'choiceOptions');
+  content.append(el('p', 'choiceDescription', player.bot ? 'BOT' : 'PLAYER'));
+  const footer = el('footer', 'choiceDialogFooter');
+  footer.append(button('BACK', 'choiceDialogClose', () => dialog.close()));
+  dialog.append(header, content, footer);
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+document.addEventListener('pointerdown', (event) => {
+  if (playerMenu && event.target instanceof Node && !playerMenu.contains(event.target))
+    closePlayerMenu();
+});
+document.addEventListener(
+  'keydown',
+  (event) => {
+    if (event.key === 'Escape' && playerMenu) {
+      closePlayerMenu();
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    }
+  },
+  true,
+);
+
+document.addEventListener('lobby-player-select', (event: Event) => {
+  const s = session;
+  const detail: unknown = (event as CustomEvent<unknown>).detail;
+  const id = typeof detail === 'string' ? detail : (detail as { id?: unknown } | null)?.id;
+  if (!s || screen !== 'lobby' || typeof id !== 'string' || id === s.myId) return;
+  const player = s.lobby.players.find((p) => p.id === id);
+  if (!player) return;
+  closePlayerMenu();
+  const menu = el('div', 'mm-playerMenu');
+  playerMenu = menu;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', player.name);
+  menu.append(el('div', 'mm-playerMenuName', player.name));
+  const voice = getVoiceChat();
+  const mute = button(voice?.isMuted(id) ? 'UNMUTE' : 'MUTE', 'mm-playerMenuItem', () => {
+    if (voice) voice.setMuted(id, !voice.isMuted(id));
+    closePlayerMenu();
+  });
+  mute.disabled = !voice || player.bot === true;
+  menu.append(
+    mute,
+    button('PROFILE', 'mm-playerMenuItem', () => {
+      openPlayerProfile(player);
+    }),
+  );
+  if (s.isHost)
+    menu.append(
+      button('KICK', 'mm-playerMenuItem danger', () => {
+        s.kickPlayer?.(id);
+        closePlayerMenu();
+      }),
+    );
+  for (const item of menu.querySelectorAll('button')) item.setAttribute('role', 'menuitem');
+  document.body.append(menu);
+  const point =
+    typeof detail === 'object' && detail !== null ? (detail as { x?: unknown; y?: unknown }) : {};
+  const x = typeof point.x === 'number' ? point.x : window.innerWidth / 2;
+  const y = typeof point.y === 'number' ? point.y : window.innerHeight / 2;
+  const bounds = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - bounds.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - bounds.height - 8))}px`;
+});
+
 function renderLobby(): void {
   const s = session;
   if (!s) return;
@@ -913,6 +961,7 @@ function renderLobby(): void {
   lobbyStatus = createLobbyStatus();
   lobbySide = el('div', 'mm-lobbySide');
   lobbyCard = el('div', 'mm-lobbyCard');
+  lobbySettings = el('div', 'mm-lobbySettings');
   present(
     {
       tab: null,
@@ -928,7 +977,7 @@ function renderLobby(): void {
       subtitle: goalText(m, l.config.maxScore),
       content: [lobbyStatus],
       side: [lobbySide],
-      bottomLeft: [lobbyCard],
+      bottomLeft: [lobbySettings, lobbyCard],
     },
     lobbyActions,
   );
@@ -939,6 +988,29 @@ function updateLobby(): void {
   const s = session;
   if (!s || screen !== 'lobby' || !lobbyStatus || !lobbySide || !lobbyCard) return;
   const l = s.lobby;
+  const settings = lobbySettings;
+  if (settings) {
+    const config = l.config;
+    const modePicker = buildDialogPicker({
+      label: 'GAME MODE',
+      options: GAME_MODES.map((key) => ({
+        key,
+        name: GAME_MODE_NAMES[key],
+        description: GAME_MODE_DESCRIPTIONS[key],
+      })),
+      getSelected: () => config.mode,
+      onSelect: (mode) => s.configureLobby?.(mode, config.map),
+      disabled: !s.isHost,
+    });
+    const mapPicker = buildDialogPicker({
+      label: 'MAP',
+      options: MAP_KEYS.map((key) => ({ key, name: MAPS[key].name, description: MAPS[key].desc })),
+      getSelected: () => config.map,
+      onSelect: (map) => s.configureLobby?.(config.mode, map),
+      disabled: !s.isHost,
+    });
+    settings.replaceChildren(modePicker, mapPicker);
+  }
   mountMenuStage().setMode(lobbyStage(s));
   lobbyStatus.update(l, Date.now(), s.ownerId);
   lobbySide.replaceChildren(
@@ -965,7 +1037,9 @@ function backToLobby(): void {
 }
 
 function clearLobbyWidgets(): void {
+  closePlayerMenu();
   lobbyCard = null;
+  lobbySettings = null;
   lobbyStatus = null;
   lobbySide = null;
 }

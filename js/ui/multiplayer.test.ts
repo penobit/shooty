@@ -234,6 +234,60 @@ async function enterLobby(session: Session): Promise<void> {
   await vi.waitFor(() => expect(title()).toBe(session.lobby.config.name));
 }
 
+it('places the mode and map pickers above the match details on the left', async () => {
+  const { session, events } = makeSession();
+  await enterLobby(session);
+  const corner = menu.querySelector('.corner')!;
+  expect(corner.children[0]?.className).toBe('mm-lobbySettings');
+  expect(corner.children[1]?.className).toBe('mm-lobbyCard');
+  expect(corner.querySelectorAll('.mm-lobbySettings choice-picker')).toHaveLength(2);
+  expect(corner.querySelector('.mm-mapPreview')).toBeNull();
+  expect(shellState.screen?.ctaInfo).toBeUndefined();
+  events.emit('lobby', session.lobby);
+  expect(corner.querySelectorAll('.mm-lobbySettings choice-picker')).toHaveLength(2);
+});
+
+it('opens an anchored player menu and dismisses it on outside click', async () => {
+  const kickPlayer = vi.fn();
+  const { session } = makeSession({ kickPlayer });
+  await enterLobby(session);
+  document.dispatchEvent(
+    new CustomEvent('lobby-player-select', { detail: { id: 'blue-1', x: 120, y: 80 } }),
+  );
+  const popup = document.querySelector<HTMLElement>('.mm-playerMenu')!;
+  expect(popup.getAttribute('role')).toBe('menu');
+  expect(popup.style.left).toBe('120px');
+  expect(popup.textContent).toContain('KICK');
+  document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  expect(document.querySelector('.mm-playerMenu')).toBeNull();
+  document.dispatchEvent(
+    new CustomEvent('lobby-player-select', { detail: { id: 'blue-1', x: 120, y: 80 } }),
+  );
+  clickButton(document.querySelector<HTMLElement>('.mm-playerMenu')!, 'KICK');
+  expect(kickPlayer).toHaveBeenCalledWith('blue-1');
+  expect(document.querySelector('.mm-playerMenu')).toBeNull();
+});
+
+it('opens a profile dialog from the player menu', async () => {
+  const showModal = vi.fn();
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value: showModal,
+  });
+  const { session } = makeSession();
+  await enterLobby(session);
+  document.dispatchEvent(
+    new CustomEvent('lobby-player-select', { detail: { id: 'blue-1', x: 120, y: 80 } }),
+  );
+  clickButton(document.querySelector<HTMLElement>('.mm-playerMenu')!, 'PROFILE');
+  expect(document.querySelector('.mm-playerMenu')).toBeNull();
+  const dialog = document.querySelector<HTMLDialogElement>('.mm-profileDialog')!;
+  expect(dialog.textContent).toContain('Blue');
+  expect(showModal).toHaveBeenCalled();
+  dialog.remove();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+});
+
 function stubPointerLock(value: () => unknown = vi.fn(async () => undefined)): void {
   Object.defineProperty(document.body, 'requestPointerLock', { configurable: true, value });
 }
@@ -375,19 +429,18 @@ it('validates room codes and reports join failures without leaving the screen', 
   press('back');
 });
 
-it('creates a match with clamped settings, mode-aware score field and visibility', async () => {
+it('creates a match with only room name, network and visibility controls', async () => {
   openMultiplayerMode('internet');
   press('create');
   expect(title()).toBe('CREATE MATCH');
   const inputs = menu.querySelectorAll<HTMLInputElement>('form input');
-  const [nameIn, scoreIn, playersIn] = [inputs[0]!, inputs[1]!, inputs[2]!];
+  expect(inputs).toHaveLength(1);
+  const nameIn = inputs[0]!;
   expect(nameIn.value).toBe("Ace's room");
-  expect(scoreIn.value).toBe('30');
+  expect(menu.querySelector('choice-picker')).toBeNull();
   expect(menu.textContent).toContain('NETWORK');
   clickButton(menu, 'LAN');
   nameIn.value = '   ';
-  scoreIn.value = '999';
-  playersIn.value = '1';
   // PRIVATE is the default; pick PUBLIC
   clickButton(menu, 'PUBLIC');
   vi.mocked(createRoom).mockRejectedValueOnce(new Error('Unavailable'));
@@ -399,26 +452,14 @@ it('creates a match with clamped settings, mode-aware score field and visibility
     expect.objectContaining<Partial<RoomConfig>>({
       name: "Ace's room",
       mode: 'tdm',
-      maxScore: 200,
-      maxPlayers: 2,
+      maxScore: 30,
+      maxPlayers: 8,
       map: 'foundry',
       camera: 'free',
       visibility: 'public',
     }),
   );
 
-  // switching the mode follows the score field: ffa default, bomb hides it
-  const picker = menu.querySelector<HTMLElement & { config: { onSelect(k: string): void } }>(
-    'choice-picker',
-  )!;
-  scoreIn.value = '30';
-  picker.config.onSelect('ffa');
-  expect(scoreIn.value).toBe('20');
-  expect(menu.querySelector('.mm-scoreField .mm-label')?.textContent).toBe('KILLS TO WIN');
-  picker.config.onSelect('ffa'); // same mode: no change
-  picker.config.onSelect('bomb');
-  expect(menu.querySelector<HTMLElement>('.mm-scoreField')?.hidden).toBe(true);
-  expect(menu.querySelector<HTMLElement>('.mm-roundsHint')?.hidden).toBe(false);
   clickButton(menu, 'ONLINE');
   vi.mocked(createRoom).mockRejectedValueOnce(new Error('x'));
   press('create');
@@ -426,7 +467,7 @@ it('creates a match with clamped settings, mode-aware score field and visibility
   expect(createRoom).toHaveBeenLastCalledWith(
     'internet',
     'Ace',
-    expect.objectContaining({ mode: 'bomb', visibility: 'public' }),
+    expect.objectContaining({ mode: 'tdm', visibility: 'public' }),
   );
   press('back');
   expect(title()).toBe('MULTIPLAYER');
