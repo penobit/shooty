@@ -70,29 +70,30 @@ afterEach(() => {
 it('routes team and all voice only to consenting recipients and stops the mic on mute', async () => {
   const { voice, peer, stop } = setup();
   peer.controls.forEach((c) => c.emit('data', { muted: false }));
-  voice.cycle();
-  await Promise.resolve();
+  await voice.cycle();
   expect(peer.calls.map((c) => c.peer)).toEqual(['b']);
-  voice.cycle();
+  await voice.cycle();
   expect(peer.calls.map((c) => c.peer)).toEqual(['b', 'c']);
   voice.setMuted('b', true);
-  expect(peer.calls[0]?.close).toHaveBeenCalled();
+  expect(peer.calls[0]?.close).not.toHaveBeenCalled();
   peer.controls[1]?.emit('data', { muted: true });
   expect(peer.calls[1]?.close).toHaveBeenCalled();
+  expect(stop).not.toHaveBeenCalled();
+  await voice.cycle();
   expect(stop).toHaveBeenCalled();
   voice.dispose();
 });
 
-it('prevents mic activation when all players are muted and rejects muted audio', () => {
+it('allows mic activation when all players are muted and rejects muted audio', async () => {
   const { voice, peer, notify, getUserMedia } = setup();
   voice.setAllMuted(true);
-  voice.cycle();
-  expect(voice.mode).toBe('mute');
-  expect(notify).toHaveBeenCalledWith('VOICE: UNMUTE A PLAYER FIRST');
+  await voice.cycle();
+  expect(voice.mode).toBe('team');
+  expect(notify).toHaveBeenCalledWith('VOICE: TEAM ONLY');
   const call = new Call('b');
   peer.emit('call', call);
   expect(call.close).toHaveBeenCalled();
-  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(getUserMedia).toHaveBeenCalledOnce();
   voice.dispose();
 });
 
@@ -121,12 +122,21 @@ it('stops a microphone permission result that arrives after muting', async () =>
     }),
   );
   peer.controls.forEach((c) => c.emit('data', { muted: false }));
-  voice.cycle();
-  voice.setAllMuted(true);
+  void voice.cycle();
+  void voice.cycle();
   resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream);
   await Promise.resolve();
   expect(stop).toHaveBeenCalledOnce();
   expect(peer.calls).toHaveLength(0);
+  voice.dispose();
+});
+
+it('remains muted when microphone permission is denied', async () => {
+  const { voice, notify, getUserMedia } = setup();
+  getUserMedia.mockRejectedValueOnce(new Error('denied'));
+  await voice.cycle();
+  expect(voice.mode).toBe('mute');
+  expect(notify).toHaveBeenCalledWith('VOICE: MICROPHONE ACCESS FAILED');
   voice.dispose();
 });
 

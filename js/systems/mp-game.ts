@@ -127,7 +127,7 @@ export function getVoiceChat(): VoiceChat | null {
   return voice;
 }
 export function cycleVoiceChat(): void {
-  voice?.cycle();
+  void voice?.cycle();
 }
 let unsubs: (() => void)[] = [];
 let myTeam: TeamId = 0;

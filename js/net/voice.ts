@@ -59,15 +59,43 @@ export class VoiceChat {
     this.sync();
   }
 
-  cycle(): void {
+  cycle(): Promise<void> {
+    if (this.requesting) {
+      this.generation++;
+      this.requesting = false;
+      return Promise.resolve();
+    }
     const next = this.mode === 'mute' ? 'team' : this.mode === 'team' ? 'all' : 'mute';
-    if (next !== 'mute' && !this.players().some((p) => !this.muted.has(p.id))) {
-      this.notify('VOICE: UNMUTE A PLAYER FIRST');
-      return;
+    if (this.mode === 'mute') {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        this.notify('VOICE: MICROPHONE UNAVAILABLE');
+        return Promise.resolve();
+      }
+      const generation = ++this.generation;
+      this.requesting = true;
+      return navigator.mediaDevices
+        .getUserMedia({ audio: true })
+        .then((stream) => {
+          if (this.disposed || generation !== this.generation) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          this.requesting = false;
+          this.stream = stream;
+          this.mode = next;
+          this.notify('VOICE: TEAM ONLY');
+          this.sync();
+        })
+        .catch(() => {
+          if (this.disposed || generation !== this.generation) return;
+          this.requesting = false;
+          this.notify('VOICE: MICROPHONE ACCESS FAILED');
+        });
     }
     this.mode = next;
     this.notify(`VOICE: ${next === 'team' ? 'TEAM ONLY' : next.toUpperCase()}`);
     this.sync();
+    return Promise.resolve();
   }
 
   private eligible(id: string): boolean {
@@ -75,7 +103,6 @@ export class VoiceChat {
     const me = this.session.lobby.players.find((p) => p.id === this.session.myId);
     return (
       !!player &&
-      !this.muted.has(id) &&
       this.remoteMuted.get(id) === false &&
       (this.mode === 'all' ||
         (this.mode === 'team' &&
@@ -199,10 +226,6 @@ export class VoiceChat {
         );
       }
     }
-    if (this.mode !== 'mute' && !this.players().some((p) => !this.muted.has(p.id))) {
-      this.mode = 'mute';
-      this.notify('VOICE: MUTE');
-    }
     this.syncMedia();
   }
 
@@ -214,41 +237,12 @@ export class VoiceChat {
         call.close();
       }
     }
-    if (!targets.length) {
-      this.generation++;
-      this.requesting = false;
+    if (this.mode === 'mute') {
       this.stream?.getTracks().forEach((track) => track.stop());
       this.stream = null;
       return;
     }
-    if (!this.stream) {
-      if (this.requesting) return;
-      const generation = ++this.generation;
-      if (!navigator.mediaDevices?.getUserMedia) {
-        this.mode = 'mute';
-        this.notify('VOICE: MICROPHONE UNAVAILABLE');
-        return;
-      }
-      this.requesting = true;
-      void navigator.mediaDevices
-        .getUserMedia({ audio: true })
-        .then((stream) => {
-          if (this.disposed || generation !== this.generation) {
-            stream.getTracks().forEach((track) => track.stop());
-            return;
-          }
-          this.requesting = false;
-          this.stream = stream;
-          this.syncMedia();
-        })
-        .catch(() => {
-          if (generation !== this.generation || this.disposed) return;
-          this.requesting = false;
-          this.mode = 'mute';
-          this.notify('VOICE: MICROPHONE ACCESS FAILED');
-        });
-      return;
-    }
+    if (!this.stream) return;
     for (const target of targets) {
       if (!this.outgoing.has(target.id) && this.peer) {
         const call = this.peer.call(target.id, this.stream);

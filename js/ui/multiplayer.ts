@@ -858,7 +858,7 @@ function lobbyActions(): MenuAction[] {
       label: 'VOICE: ' + voice.mode.toUpperCase(),
       key: 'K',
       onSelect: () => {
-        voice.cycle();
+        void Promise.resolve(voice.cycle()).then(refreshActions);
         refreshActions();
       },
     });
@@ -1068,7 +1068,7 @@ function buildVoicePanel(refresh: () => void): HTMLElement {
       ),
     );
     const mode = button('CHANGE', 'mm-btn mm-voiceButton', () => {
-      voice.cycle();
+      void Promise.resolve(voice.cycle()).then(refresh);
       refresh();
     });
     mode.setAttribute('aria-label', `Change voice channel, currently ${voice.mode}`);
@@ -1311,10 +1311,14 @@ function setScoreboard(visible: boolean): void {
 
 document.addEventListener('keydown', (e: KeyboardEvent) => {
   if (screen === 'ended' && !e.repeat && e.code === 'KeyK') {
-    getVoiceChat()?.cycle();
+    const change = getVoiceChat()?.cycle();
     const voiceButton = endEl?.querySelector<HTMLButtonElement>('.mm-aarVoice');
     if (voiceButton)
       voiceButton.textContent = `VOICE: ${getVoiceChat()?.mode.toUpperCase() ?? 'MUTE'} (K)`;
+    void Promise.resolve(change).then(() => {
+      if (voiceButton)
+        voiceButton.textContent = `VOICE: ${getVoiceChat()?.mode.toUpperCase() ?? 'MUTE'} (K)`;
+    });
     return;
   }
   if (e.key !== 'Tab') return;
@@ -1440,7 +1444,9 @@ window.addEventListener('mp:end', (e: Event) => {
       `VOICE: ${voice.mode.toUpperCase()} (K)`,
       'mpBtn mm-aarVoice',
       () => {
-        voice.cycle();
+        void Promise.resolve(voice.cycle()).then(() => {
+          voiceButton.textContent = `VOICE: ${voice.mode.toUpperCase()} (K)`;
+        });
         voiceButton.textContent = `VOICE: ${voice.mode.toUpperCase()} (K)`;
       },
     );
