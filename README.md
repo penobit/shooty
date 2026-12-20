@@ -19,6 +19,7 @@ Shooty is a browser-based, 3D first-person shooter built with Three.js and TypeS
 ### Requirements
 
 - [Bun](https://bun.sh/)
+- [Go](https://go.dev/) 1.22 or later (for the multiplayer server)
 - A modern desktop browser with WebGL support
 
 ### Install and run
@@ -30,23 +31,24 @@ bun run dev
 
 Open the local URL printed by Vite (usually `http://localhost:5173`). Click **Start** to enter a match. The browser will capture the mouse; press **Esc** to release it and return to the menu.
 
+Development builds and starts the Go multiplayer server automatically. Vite proxies `/lan` and `/net` to it; restart `bun run dev` after changing Go server code. Set `LAN_PORT` to choose the Go server port, or leave it unset to use an available port.
+
 ### Production build
 
 ```sh
-bun run build
 bun start
 ```
 
-The production files are generated in `dist/`. `bun start` serves that build and the multiplayer service directly with Bun.
+`bun start` builds the frontend, compiles the Go multiplayer server with the production assets embedded, and runs the resulting `dist/shooty` executable.
 
-To package the game and multiplayer server into a single executable for the current platform:
+To package the game and multiplayer server into a single executable for the current platform without starting it:
 
 ```sh
 bun run compile
 ./dist/shooty
 ```
 
-The executable embeds the production assets and does not require Bun or `dist/` at runtime. Use `./dist/shooty --port 1234` or set `PORT` to change the default port (5173); the flag takes precedence. On Windows, the native build is named `dist/shooty.exe`.
+The executable embeds the production assets and does not require Bun, Go, or `dist/` at runtime. Use `./dist/shooty --port 1234` or set `PORT` to change the default port (5173); the flag takes precedence. On Windows, the native build is named `dist/shooty.exe`.
 
 To cross-compile a Windows x64 executable from another platform:
 
@@ -54,7 +56,7 @@ To cross-compile a Windows x64 executable from another platform:
 bun run compile:windows
 ```
 
-This produces `dist/shooty.exe`. Bun may need network access to download its Windows runtime when cross-compiling. Run it on Windows with `shooty.exe --port 1234`.
+This produces `dist/shooty.exe`. Run it on Windows with `shooty.exe --port 1234`.
 
 ## Controls
 
@@ -88,7 +90,7 @@ This produces `dist/shooty.exe`. Bun may need network access to download its Win
 
 The host starts the game with `bun run dev` or `bun start`. On startup, the terminal prints a `LAN multiplayer: http://<ip>:<port>` address for each available network interface. Share the appropriate address with players on the same LAN or Wi-Fi. In the multiplayer menu, host a room or join a listed room/code. When creating a room, the host chooses the camera mode: **free** (players switch with `Z`), **third person**, or **first person**.
 
-Both LAN and Online gameplay use WebSocket connections to the authoritative Bun server. Every player must open the same game server URL, and Online players join with a room code. To share the game across the internet, make the `bun start` URL reachable to players. PeerJS signalling remains for direct WebRTC voice only; no public PeerJS, STUN, or TURN services are configured, so voice may fail behind restrictive NATs even when gameplay works. If the room owner leaves, ownership transfers to another player while the server continues the match. Rooms live in memory and disappear when the server restarts. For setup details and troubleshooting, see [MULTIPLAYER.md](MULTIPLAYER.md).
+Both LAN and Online gameplay use WebSocket connections to the authoritative Go server. Every player must open the same game server URL, and Online players join with a room code. To share the game across the internet, make the `bun start` URL reachable to players. PeerJS signalling remains for direct WebRTC voice only; no public PeerJS, STUN, or TURN services are configured, so voice may fail behind restrictive NATs even when gameplay works. If the room owner leaves, ownership transfers to another player while the server continues the match. Rooms live in memory and disappear when the server restarts. For setup details and troubleshooting, see [MULTIPLAYER.md](MULTIPLAYER.md).
 
 ## Development
 
@@ -122,7 +124,8 @@ The project uses strict TypeScript. UI is built with Web Components, and Vitest 
 | `js/net/`      | Multiplayer protocol, host/client sessions, and transport                    |
 | `js/ui/`       | HUD, menus, map picker, multiplayer UI, and Web Components                   |
 | `js/audio/`    | Sound effects and spatial audio                                              |
-| `server/`      | Authoritative multiplayer service and voice signalling                       |
+| `server/`      | Development launcher for the Go server and voice signalling                  |
+| `server/go/`   | Authoritative Go multiplayer server and production asset embedding           |
 | `assets/`      | Styles, textures, audio, and model assets; see the READMEs in this directory |
 
 ## Technology
