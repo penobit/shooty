@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { scene } from '../core/scene.ts';
-import { LAMPS, setLampRing } from '../core/lighting.ts';
+import { LAMPS, setLampRing, setNightLighting } from '../core/lighting.ts';
 import { WALL_H } from '../config/constants.ts';
 import {
   makeConcreteFloorMaps,
@@ -123,6 +123,23 @@ const trashLidMat = new THREE.MeshStandardMaterial({
 });
 const postMat = new THREE.MeshStandardMaterial({ color: 0x2d3138, roughness: 0.6, metalness: 0.7 });
 const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe0a0 });
+const snowMat = new THREE.MeshStandardMaterial({ color: 0xe6f3ff, roughness: 1 });
+const pineMat = new THREE.MeshStandardMaterial({
+  color: 0x174d37,
+  roughness: 1,
+  flatShading: true,
+});
+const ornamentMats = [0xe33c42, 0xffce55, 0xba6cdb, 0x83d8c8].map(
+  (color) =>
+    new THREE.MeshStandardMaterial({
+      color,
+      metalness: 0.55,
+      roughness: 0.24,
+      emissive: color,
+      emissiveIntensity: 0.15,
+    }),
+);
+const starMat = new THREE.MeshBasicMaterial({ color: 0xffd66b });
 
 const decalMats = [makeStainTexture(3), makeStainTexture(7)].map(
   (map) =>
@@ -453,7 +470,8 @@ function clearGroup(group: THREE.Group): void {
     group.remove(child);
     child.traverse((o: THREE.Object3D) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) mesh.geometry.dispose();
+      if (mesh.isMesh || (o as THREE.Points).isPoints) mesh.geometry.dispose();
+      if (o.userData.snowfall) ((o as THREE.Points).material as THREE.Material).dispose();
     });
   }
 }
@@ -661,6 +679,14 @@ function buildWalls(): void {
     mesh.receiveShadow = true;
     wallGroup.add(mesh);
     mapColliders.push(mesh);
+    if (activeMap.style === 'jungle') {
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.08, 0.12 + (Math.abs(x + z) % 3) * 0.04, d + 0.08),
+        snowMat,
+      );
+      cap.position.set(x, y1 + 0.04, z);
+      decorGroup.add(cap);
+    }
   }
 }
 
@@ -813,6 +839,44 @@ function addProp(p: PropDef): void {
       trunk.position.y = 1.4;
       root.add(trunk);
       mapColliders.push(trunk);
+      if (activeMap.style === 'jungle') {
+        for (let tier = 0; tier < 4; tier++) {
+          const radius = 1.35 - tier * 0.24;
+          const y = 1.65 + tier * 0.65;
+          const branches = new THREE.Mesh(new THREE.ConeGeometry(radius, 1.35, 9), pineMat);
+          branches.position.y = y;
+          root.add(branches);
+          mapColliders.push(branches);
+          const snow = new THREE.Mesh(
+            new THREE.ConeGeometry(
+              radius * (0.73 + ((Math.abs(p.x + p.z) + tier) % 3) * 0.05),
+              0.55,
+              9,
+            ),
+            snowMat,
+          );
+          snow.position.y = y + 0.42;
+          root.add(snow);
+        }
+        for (let i = 0; i < 18; i++) {
+          const angle = i * 2.4 + p.x;
+          const y = 1.25 + i * 0.16;
+          const radius = 1.18 - (y - 1.25) * 0.29;
+          const bauble = new THREE.Mesh(
+            new THREE.SphereGeometry(0.09, 8, 6),
+            ornamentMats[i % ornamentMats.length]!,
+          );
+          bauble.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+          root.add(bauble);
+        }
+        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), starMat);
+        star.scale.set(1, 1.5, 0.4);
+        star.position.y = 4.43;
+        root.add(star);
+        const baseY = p.y ?? 0;
+        propCylinders.push({ x: p.x, z: p.z, radius: 0.35 * s, y0: baseY, y1: baseY + 2.8 * s });
+        break;
+      }
       const crowns: [number, number, number, number][] = [
         [0, 3.2, 0, 1.25],
         [-0.7, 2.8, 0.3, 0.9],
@@ -842,6 +906,12 @@ function addProp(p: PropDef): void {
       rock.scale.set(1.25, 0.75, 1.05);
       rock.position.y = 0.55;
       root.add(rock);
+      if (activeMap.style === 'jungle') {
+        const snow = new THREE.Mesh(new THREE.IcosahedronGeometry(0.82, 1), snowMat);
+        snow.scale.set(1.25, 0.24 + (Math.abs(p.x) % 3) * 0.04, 1.05);
+        snow.position.set(0.08, 1.04, -0.05);
+        root.add(snow);
+      }
       mapColliders.push(rock);
       const baseY = p.y ?? 0;
       propCylinders.push({
@@ -860,6 +930,17 @@ function addProp(p: PropDef): void {
       const b2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.4, 0), leafMat);
       b2.position.set(0.45, 0.5, 0.2);
       root.add(b1, b2);
+      if (activeMap.style === 'jungle') {
+        for (const [x, y, z, size] of [
+          [-0.1, 0.68, 0, 0.48],
+          [0.45, 0.78, 0.2, 0.3],
+        ] as [number, number, number, number][]) {
+          const snow = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 1), snowMat);
+          snow.scale.y = 0.28 + (Math.abs(p.z) % 3) * 0.05;
+          snow.position.set(x, y, z);
+          root.add(snow);
+        }
+      }
       mapColliders.push(b1, b2);
       const baseY = p.y ?? 0;
       propCylinders.push({
@@ -1016,6 +1097,31 @@ function buildDecor(): void {
   const half = getMapHalf();
   const INNER = half - 1; // inner face of the outer border walls
   const style = activeMap.style;
+
+  if (style === 'jungle') {
+    const positions = new Float32Array(900 * 3);
+    for (let i = 0; i < positions.length; i += 3) {
+      positions[i] = Math.random() * half * 2 - half;
+      positions[i + 1] = Math.random() * 18;
+      positions[i + 2] = Math.random() * half * 2 - half;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { time: { value: 0 } },
+      vertexShader: `uniform float time; void main() { vec3 p = position; p.y = mod(p.y - time * 1.4, 18.0); p.x += sin(time + position.z) * 0.25; vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_PointSize = clamp(35.0 / -mv.z, 1.5, 5.0); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(0.9, 0.96, 1.0, smoothstep(0.5, 0.15, d)); }`,
+    });
+    const snow = new THREE.Points(geometry, material);
+    snow.frustumCulled = false;
+    snow.onBeforeRender = () => {
+      material.uniforms['time']!.value = performance.now() / 1000;
+    };
+    snow.userData.snowfall = true;
+    decorGroup.add(snow);
+  }
 
   if (style !== 'jungle') {
     // Baseboard trim along the base of every wall, on both faces. Merged into one mesh.
@@ -1187,6 +1293,7 @@ function applyAtmosphere(): void {
 // Build (or rebuild) the arena for `key`. Defaults to the persisted menu selection.
 export function applyMap(key: MapKey = getSelectedMapKey()): void {
   activeMap = getMapDefinition(key);
+  setNightLighting(activeMap.style === 'jungle');
   const half = getMapHalf();
   setLampRing(half);
   setArenaHalf(half);

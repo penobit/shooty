@@ -1560,7 +1560,7 @@
   "jungle": {
     "id": "jungle",
     "name": "JUNGLE",
-    "desc": "Overgrown ruins, dense trees and moss-covered rocks",
+    "desc": "Snow-covered ruins and Christmas trees on a winter night",
     "style": "jungle",
     "size": 48,
     "walls": [
@@ -1625,12 +1625,12 @@
       { "kind": "bush", "x": 4, "z": -9, "scale": 1 }
     ],
     "theme": {
-      "floor": 4676661,
-      "wall": 5988935,
-      "accent": 10474607,
-      "fog": 6715989,
-      "skyHorizon": 11123083,
-      "skyTop": 2906738
+      "floor": 13952495,
+      "wall": 6584195,
+      "accent": 12180716,
+      "fog": 2506328,
+      "skyHorizon": 3493483,
+      "skyTop": 726827
     }
   }
 }

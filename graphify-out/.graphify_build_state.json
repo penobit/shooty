@@ -1,0 +1,17 @@
+{
+  "ambiguous_scale": "",
+  "code_only": false,
+  "epoch": "v0.9.131-s68-g65ae2ecd6b46",
+  "excludes": [],
+  "follow_symlinks": false,
+  "full_clean": false,
+  "gitignore": true,
+  "graph_mtime_ns": 1797806066140897394,
+  "graph_size": 3931218,
+  "html_present": true,
+  "no_cluster": false,
+  "rcfile": "",
+  "scan_digest": "1dd1d3783552f3659aba3c936d846211",
+  "scan_root": "/var/www/html/game",
+  "viz_node_limit": ""
+}

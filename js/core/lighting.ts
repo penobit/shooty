@@ -17,7 +17,8 @@ export const LAMPS: LampFixture[] = [
 ];
 
 // Cool sky fill from above, warm bounce from the ground.
-scene.add(new THREE.HemisphereLight(0xb4c4e0, 0x3b322c, 0.9));
+const ambient = new THREE.HemisphereLight(0xb4c4e0, 0x3b322c, 0.9);
+scene.add(ambient);
 
 // Warm low sun. Map size, shadow frustum and normal bias come from the quality preset
 // (applied by registerRenderTargets below). The frustum covers the 48 m arena.
@@ -25,6 +26,12 @@ const sun = new THREE.DirectionalLight(0xffd8ae, 2.2);
 sun.position.copy(SUN_DIR).multiplyScalar(50);
 sun.shadow.bias = -0.0004;
 scene.add(sun);
+
+export function setNightLighting(night: boolean): void {
+  sun.color.setHex(night ? 0x9bbbe8 : 0xffd8ae);
+  sun.intensity = night ? 0.85 : 2.2;
+  ambient.intensity = night ? 0.6 : 0.9;
+}
 
 // Warm practical lamps on the walls. No shadows (cheap), just atmosphere.
 // Only the first N are visible; N comes from the quality preset (see settings/quality.js).

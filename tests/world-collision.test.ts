@@ -2,7 +2,11 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import * as THREE from 'three';
 
 vi.mock('../js/core/scene.ts', () => ({ scene: new THREE.Scene() }));
-vi.mock('../js/core/lighting.ts', () => ({ LAMPS: [], setLampRing: () => {} }));
+vi.mock('../js/core/lighting.ts', () => ({
+  LAMPS: [],
+  setLampRing: () => {},
+  setNightLighting: () => {},
+}));
 vi.mock('../js/settings/quality.ts', () => ({ applyQuality: () => {}, setArenaHalf: () => {} }));
 vi.mock('../js/maps/selection.ts', () => ({ getSelectedMapKey: () => 'downtown' }));
 vi.mock('three/examples/jsm/utils/BufferGeometryUtils.js', () => ({

@@ -2,7 +2,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 
 vi.mock('../core/scene.ts', () => ({ scene: new THREE.Scene() }));
-vi.mock('../core/lighting.ts', () => ({ LAMPS: [], setLampRing: () => undefined }));
+vi.mock('../core/lighting.ts', () => ({
+  LAMPS: [],
+  setLampRing: () => undefined,
+  setNightLighting: () => undefined,
+}));
 vi.mock('../settings/quality.ts', () => ({
   applyQuality: () => undefined,
   setArenaHalf: () => undefined,

@@ -63,7 +63,7 @@ const JUNGLE_PROPS: PropDef[] = [
 export const JUNGLE: MapDefinition = {
   id: 'jungle',
   name: 'JUNGLE',
-  desc: 'Overgrown ruins, dense trees and moss-covered rocks',
+  desc: 'Snow-covered ruins and Christmas trees on a winter night',
   style: 'jungle',
   size: 48,
   walls: JUNGLE_WALLS,
@@ -73,11 +73,11 @@ export const JUNGLE: MapDefinition = {
   windows: [],
   props: JUNGLE_PROPS,
   theme: {
-    floor: 0x475c35,
-    wall: 0x5b6247,
-    accent: 0x9fd46f,
-    fog: 0x667a55,
-    skyHorizon: 0xa9b98b,
-    skyTop: 0x2c5a72,
+    floor: 0xd4e5ef,
+    wall: 0x647783,
+    accent: 0xb9dcec,
+    fog: 0x263e58,
+    skyHorizon: 0x354e6b,
+    skyTop: 0x0b172b,
   },
 };

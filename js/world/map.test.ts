@@ -8,6 +8,7 @@ vi.mock('../core/lighting.ts', () => ({
     { mount: [0, 2, 0], dir: [0, 0, 1] },
   ],
   setLampRing: vi.fn(),
+  setNightLighting: vi.fn(),
 }));
 vi.mock('../settings/quality.ts', () => ({ applyQuality: vi.fn(), setArenaHalf: vi.fn() }));
 vi.mock('../maps/selection.ts', () => ({ getSelectedMapKey: () => 'foundry' }));
@@ -25,6 +26,7 @@ vi.mock('../utils/textures.ts', () => ({
 
 import { MAP_KEYS, MAPS, type MapDefinition } from '../maps/definitions.ts';
 import { scene } from '../core/scene.ts';
+import { setNightLighting } from '../core/lighting.ts';
 import {
   applyMap,
   collidesWithPlatform,
@@ -75,6 +77,19 @@ it('rebuilds each arena and its collision geometry', () => {
 
 it('falls back to the foundry definition for unknown keys', () => {
   expect(getMapDefinition('missing' as never)).toBe(MAPS.foundry);
+});
+
+it('adds snowfall and night lighting only for the jungle and cleans them up on switching maps', () => {
+  applyMap('jungle');
+  let snowfall: THREE.Object3D | undefined;
+  scene.traverse((object) => {
+    if (object.userData.snowfall) snowfall = object;
+  });
+  expect(snowfall).toBeDefined();
+  expect(setNightLighting).toHaveBeenLastCalledWith(true);
+  applyMap('foundry');
+  expect(snowfall?.parent).toBeNull();
+  expect(setNightLighting).toHaveBeenLastCalledWith(false);
 });
 
 it('keeps static wall transforms and raycasts correct after rebuilding maps', () => {
