@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import { readdir, readFile } from 'node:fs/promises';
-import { lanUrls, startLanServer } from './server/lan-server.ts';
+import { networkInterfaces } from 'node:os';
+import { startGoServer } from './server/dev-go.ts';
 import { isTestFile } from './server/dev-file.ts';
 
 const lanPort = Number(process.env.LAN_PORT ?? 0);
@@ -9,31 +10,37 @@ const multiplayerProxy = {
   '/lan': { target: 'http://127.0.0.1:0', ws: true },
   '/net': { target: 'http://127.0.0.1:0', ws: true },
 };
-const startProxiedLan = () => {
-  const lan = startLanServer({ port: lanPort, announce: false });
+const startProxiedLan = async () => {
+  const lan = await startGoServer(lanPort);
   multiplayerProxy['/lan'].target = `http://127.0.0.1:${lan.port}`;
   multiplayerProxy['/net'].target = `http://127.0.0.1:${lan.port}`;
   return lan;
 };
 const lanPlugin = (): Plugin => ({
   name: 'tfps-lan',
-  configureServer(server) {
-    const lan = startProxiedLan();
-    server.httpServer?.once('close', () => lan.stop(true));
+  async configureServer(server) {
+    const lan = await startProxiedLan();
+    server.httpServer?.once('close', () => lan.stop());
     server.httpServer?.once('listening', () => {
       const address = server.httpServer?.address();
       if (address && typeof address !== 'string') {
-        for (const url of lanUrls(address.port)) console.log(`  LAN multiplayer: ${url}`);
+        for (const infos of Object.values(networkInterfaces()))
+          for (const info of infos ?? [])
+            if (info.family === 'IPv4' && !info.internal)
+              console.log(`  LAN multiplayer: http://${info.address}:${address.port}`);
       }
     });
   },
-  configurePreviewServer(server) {
-    const lan = startProxiedLan();
-    server.httpServer?.once('close', () => lan.stop(true));
+  async configurePreviewServer(server) {
+    const lan = await startProxiedLan();
+    server.httpServer?.once('close', () => lan.stop());
     server.httpServer?.once('listening', () => {
       const address = server.httpServer?.address();
       if (address && typeof address !== 'string') {
-        for (const url of lanUrls(address.port)) console.log(`  LAN multiplayer: ${url}`);
+        for (const infos of Object.values(networkInterfaces()))
+          for (const info of infos ?? [])
+            if (info.family === 'IPv4' && !info.internal)
+              console.log(`  LAN multiplayer: http://${info.address}:${address.port}`);
       }
     });
   },

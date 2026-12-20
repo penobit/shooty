@@ -1,0 +1,30 @@
+package main
+
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gorilla/websocket"
+)
+
+func TestGameSocketCreate(t *testing.T) {
+	rooms := newGameRooms()
+	server := httptest.NewServer(newGameSocketHandler(rooms))
+	defer server.Close()
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.WriteJSON(map[string]any{"type": "create", "mode": "lan", "name": "A", "voiceId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}}); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := conn.ReadJSON(&response); err != nil || response["type"] != "created" {
+		t.Fatal(response, err)
+	}
+	if err := conn.ReadJSON(&response); err != nil || response["type"] != "game" {
+		t.Fatal(response, err)
+	}
+}

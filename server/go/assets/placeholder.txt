@@ -1,0 +1,1 @@
+Production frontend assets are copied here in a temporary build directory.
