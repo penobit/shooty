@@ -7,7 +7,7 @@ import { join } from 'node:path';
 export async function startGoServer(port: number): Promise<{ port: number; stop(): void }> {
   const directory = await mkdtemp(join(tmpdir(), 'shooty-dev-'));
   const binary = join(directory, process.platform === 'win32' ? 'shooty.exe' : 'shooty');
-  const build = spawn('go', ['build', '-o', binary, '.'], { cwd: 'server/go', stdio: 'inherit' });
+  const build = spawn('go', ['build', '-o', binary, '.'], { cwd: 'server', stdio: 'inherit' });
   try {
     await new Promise<void>((resolve, reject) => {
       build.once('error', reject);
@@ -20,7 +20,7 @@ export async function startGoServer(port: number): Promise<{ port: number; stop(
     throw error;
   }
   const child: ChildProcess = spawn(binary, ['--port', String(port)], {
-    cwd: 'server/go',
+    cwd: 'server',
     env: { ...process.env, SHOOTY_DEV: '1' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });

@@ -11,9 +11,9 @@ const windows = args.includes('--windows');
 const root = process.cwd();
 const temp = await mkdtemp(resolve(tmpdir(), 'shooty-go-build-'));
 try {
-  await cp(resolve(root, 'server/go'), temp, { recursive: true });
-  // The destination is newly created by mkdtemp and contains only our copied build inputs.
-  await rm(resolve(temp, 'assets'), { recursive: true, force: true });
+  for (const entry of ['go.mod', 'go.sum', 'main.go', 'internal']) {
+    await cp(resolve(root, 'server', entry), resolve(temp, entry), { recursive: true });
+  }
   await cp(resolve(root, 'dist'), resolve(temp, 'assets'), {
     recursive: true,
     filter: (source) => !['shooty', 'shooty.exe', 'compile-entry.ts'].includes(basename(source)),

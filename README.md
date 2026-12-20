@@ -124,8 +124,10 @@ The project uses strict TypeScript. UI is built with Web Components, and Vitest 
 | `js/net/`      | Multiplayer protocol, host/client sessions, and transport                    |
 | `js/ui/`       | HUD, menus, map picker, multiplayer UI, and Web Components                   |
 | `js/audio/`    | Sound effects and spatial audio                                              |
-| `server/`      | Development launcher for the Go server and voice signalling                  |
-| `server/go/`   | Authoritative Go multiplayer server and production asset embedding           |
+| `server/`                    | Go multiplayer server (`main.go`), development launcher, and voice signalling |
+| `server/internal/maps/`      | Map definitions, geometry, and spawn data for the Go server                   |
+| `server/internal/game/`      | Room, match, round, combat, and weapon simulation                             |
+| `server/internal/transport/` | HTTP, WebSocket, peer signalling, and static asset serving                    |
 | `assets/`      | Styles, textures, audio, and model assets; see the READMEs in this directory |
 
 ## Technology
