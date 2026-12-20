@@ -1,4 +1,4 @@
-// Lazily loads the multiplayer menus (and, through them, the PeerJS transport stack).
+// Lazily loads the multiplayer menus.
 // The menu actions are supplied here immediately, so the start screen looks unchanged;
 // the heavy module is fetched on first use or during idle time in the background.
 import { msgEl, registerMenuHooks, showMenu } from './hud.ts';
@@ -78,7 +78,7 @@ registerMenuHooks(() => false, multiplayerMenuActions);
 registerTabHandler('multiplayer', () => void openMultiplayer(getPrefs().netMode));
 
 // Fetch the multiplayer menu chunk while the player is idle on the start screen. This is
-// deliberately after the first frames and does not include PeerJS (loaded on connect).
+// deliberately after the first frames.
 export function prefetchMultiplayer(): void {
   const run = (): void => {
     void ensureLoaded().catch((error: unknown) => {

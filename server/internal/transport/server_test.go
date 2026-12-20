@@ -15,13 +15,13 @@ import (
 )
 
 func TestServerRoutes(t *testing.T) {
-	h := NewServerHandler(fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("index")}}, game.NewGameRooms(), NewPeerDirectory())
+	h := NewServerHandler(fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("index")}}, game.NewGameRooms())
 	for _, c := range []struct {
 		path   string
 		status int
 		body   string
 	}{
-		{"/", 200, "index"}, {"/lan/rooms", 200, "[]"}, {"/net/peerjs/peers", 200, "[]"},
+		{"/", 200, "index"}, {"/lan/rooms", 200, "[]"},
 	} {
 		r := httptest.NewRecorder()
 		h.ServeHTTP(r, httptest.NewRequest(http.MethodGet, c.path, nil))
@@ -33,7 +33,7 @@ func TestServerRoutes(t *testing.T) {
 
 func TestServerGameLifecycle(t *testing.T) {
 	rooms := game.NewGameRooms()
-	server := httptest.NewServer(NewServerHandler(fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("index")}}, rooms, NewPeerDirectory()))
+	server := httptest.NewServer(NewServerHandler(fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("index")}}, rooms))
 	defer server.Close()
 	connect := func() *websocket.Conn {
 		conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/net/game", nil)
@@ -45,7 +45,7 @@ func TestServerGameLifecycle(t *testing.T) {
 	owner, guest := connect(), connect()
 	defer owner.Close()
 	defer guest.Close()
-	if err := owner.WriteJSON(map[string]any{"type": "create", "mode": "lan", "name": "Owner", "voiceId": "owner", "config": map[string]any{"name": "Room", "mode": "tdm", "maxScore": 1, "maxPlayers": 4, "map": "foundry"}}); err != nil {
+	if err := owner.WriteJSON(map[string]any{"type": "create", "mode": "lan", "name": "Owner", "playerId": "owner", "config": map[string]any{"name": "Room", "mode": "tdm", "maxScore": 1, "maxPlayers": 4, "map": "foundry"}}); err != nil {
 		t.Fatal(err)
 	}
 	readType := func(conn *websocket.Conn, typ string) map[string]any {
@@ -63,7 +63,7 @@ func TestServerGameLifecycle(t *testing.T) {
 	}
 	created := readType(owner, "created")
 	code := created["code"].(string)
-	if err := guest.WriteJSON(map[string]any{"type": "join", "mode": "lan", "name": "Guest", "voiceId": "guest", "code": code}); err != nil {
+	if err := guest.WriteJSON(map[string]any{"type": "join", "mode": "lan", "name": "Guest", "playerId": "guest", "code": code}); err != nil {
 		t.Fatal(err)
 	}
 	readType(guest, "joined")

@@ -23,7 +23,7 @@ func TestGameRoomCreateJoinAndOwnerTransfer(t *testing.T) {
 	g := NewGameRooms()
 	g.Random = strings.NewReader("abcd")
 	a, b := &fakeGameSocket{}, &fakeGameSocket{}
-	sendGame(t, g, a, map[string]any{"type": "create", "mode": "lan", "name": "A", "voiceId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}})
+	sendGame(t, g, a, map[string]any{"type": "create", "mode": "lan", "name": "A", "playerId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}})
 	if len(a.messages) != 2 || a.messages[0]["type"] != "created" {
 		t.Fatal(a.messages)
 	}
@@ -34,7 +34,7 @@ func TestGameRoomCreateJoinAndOwnerTransfer(t *testing.T) {
 	if listings := g.Listings("internet"); len(listings) != 0 {
 		t.Fatal(listings)
 	}
-	sendGame(t, g, b, map[string]any{"type": "join", "mode": "lan", "name": "B", "voiceId": "b", "code": code})
+	sendGame(t, g, b, map[string]any{"type": "join", "mode": "lan", "name": "B", "playerId": "b", "code": code})
 	if len(b.messages) != 3 || b.messages[0]["type"] != "joined" {
 		t.Fatal(b.messages)
 	}
@@ -55,7 +55,7 @@ func TestGameRoomRejectsDuplicateIdentity(t *testing.T) {
 	g := NewGameRooms()
 	g.Random = strings.NewReader("abcd")
 	a, b := &fakeGameSocket{}, &fakeGameSocket{}
-	create := map[string]any{"type": "create", "mode": "lan", "name": "A", "voiceId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}}
+	create := map[string]any{"type": "create", "mode": "lan", "name": "A", "playerId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}}
 	sendGame(t, g, a, create)
 	sendGame(t, g, b, create)
 	if b.messages[0]["message"] != "Player ID already in use" {
@@ -67,9 +67,9 @@ func TestGameRoomLobbyControls(t *testing.T) {
 	g := NewGameRooms()
 	g.Random = strings.NewReader("abcd")
 	a, b := &fakeGameSocket{}, &fakeGameSocket{}
-	sendGame(t, g, a, map[string]any{"type": "create", "mode": "lan", "name": "A", "voiceId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}})
+	sendGame(t, g, a, map[string]any{"type": "create", "mode": "lan", "name": "A", "playerId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}})
 	code := a.messages[0]["code"].(string)
-	sendGame(t, g, b, map[string]any{"type": "join", "mode": "lan", "name": "B", "voiceId": "b", "code": code})
+	sendGame(t, g, b, map[string]any{"type": "join", "mode": "lan", "name": "B", "playerId": "b", "code": code})
 	sendGame(t, g, b, map[string]any{"type": "game", "message": map[string]any{"t": "ready", "ready": true}})
 	if !g.rooms[code].players[1].info.Ready {
 		t.Fatal("ready not set")

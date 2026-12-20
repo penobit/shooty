@@ -12,9 +12,9 @@ func TestMatchStartAndPoseRelay(t *testing.T) {
 	g := NewGameRooms()
 	g.Random = strings.NewReader("abcd")
 	a, b := &fakeGameSocket{}, &fakeGameSocket{}
-	sendGame(t, g, a, map[string]any{"type": "create", "mode": "lan", "name": "A", "voiceId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}})
+	sendGame(t, g, a, map[string]any{"type": "create", "mode": "lan", "name": "A", "playerId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}})
 	code := a.messages[0]["code"].(string)
-	sendGame(t, g, b, map[string]any{"type": "join", "mode": "lan", "name": "B", "voiceId": "b", "code": code})
+	sendGame(t, g, b, map[string]any{"type": "join", "mode": "lan", "name": "B", "playerId": "b", "code": code})
 	sendGame(t, g, a, map[string]any{"type": "command", "command": "startMatch"})
 	if g.rooms[code].phase != "lobby" {
 		t.Fatal("unready match started")
@@ -40,9 +40,9 @@ func TestCombatDamageAndScore(t *testing.T) {
 	g := NewGameRooms()
 	g.Random = strings.NewReader("abcd")
 	a, b := &fakeGameSocket{}, &fakeGameSocket{}
-	sendGame(t, g, a, map[string]any{"type": "create", "mode": "lan", "name": "A", "voiceId": "a", "config": map[string]any{"name": "Room", "maxScore": 1, "maxPlayers": 8}})
+	sendGame(t, g, a, map[string]any{"type": "create", "mode": "lan", "name": "A", "playerId": "a", "config": map[string]any{"name": "Room", "maxScore": 1, "maxPlayers": 8}})
 	code := a.messages[0]["code"].(string)
-	sendGame(t, g, b, map[string]any{"type": "join", "mode": "lan", "name": "B", "voiceId": "b", "code": code})
+	sendGame(t, g, b, map[string]any{"type": "join", "mode": "lan", "name": "B", "playerId": "b", "code": code})
 	sendGame(t, g, b, map[string]any{"type": "game", "message": map[string]any{"t": "ready", "ready": true}})
 	sendGame(t, g, a, map[string]any{"type": "command", "command": "startMatch"})
 	sendGame(t, g, a, map[string]any{"type": "game", "message": map[string]any{"t": "hit", "target": "b", "damage": 120}})

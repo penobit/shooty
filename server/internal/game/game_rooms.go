@@ -40,6 +40,8 @@ type gameRoom struct {
 type gameMember struct {
 	id                     string
 	socket                 gameSocket
+	voiceToken             string
+	voice                  *voiceMember
 	info                   playerInfo
 	hp, armor              float64
 	plates                 int
@@ -63,12 +65,13 @@ type gameMember struct {
 }
 
 type GameRooms struct {
-	mu      sync.Mutex
-	rooms   map[string]*gameRoom
-	members map[gameSocket]*gameRoom
-	ids     map[string]bool
-	Random  io.Reader
-	maps    map[string]maps.MapDefinition
+	mu          sync.Mutex
+	rooms       map[string]*gameRoom
+	members     map[gameSocket]*gameRoom
+	ids         map[string]bool
+	voiceTokens map[string]gameSocket
+	Random      io.Reader
+	maps        map[string]maps.MapDefinition
 }
 
 func NewGameRooms() *GameRooms {
@@ -76,7 +79,7 @@ func NewGameRooms() *GameRooms {
 	if err != nil {
 		panic(err)
 	}
-	return &GameRooms{rooms: make(map[string]*gameRoom), members: make(map[gameSocket]*gameRoom), ids: make(map[string]bool), Random: rand.Reader, maps: maps}
+	return &GameRooms{rooms: make(map[string]*gameRoom), members: make(map[gameSocket]*gameRoom), ids: make(map[string]bool), voiceTokens: make(map[string]gameSocket), Random: rand.Reader, maps: maps}
 }
 
 func (r *gameRoom) lobby() lobbyState {
@@ -144,13 +147,18 @@ func (g *GameRooms) Message(socket gameSocket, raw []byte) {
 	typ, _ := m["type"].(string)
 	mode, _ := m["mode"].(string)
 	name, nameOK := m["name"].(string)
-	id, idOK := m["voiceId"].(string)
+	id, idOK := m["playerId"].(string)
 	if (typ != "create" && typ != "join") || (mode != "lan" && mode != "internet") || !nameOK || !idOK || !playerIDPattern.MatchString(id) || strings.HasPrefix(id, "bot-") {
 		GameError(socket, "Invalid join request")
 		return
 	}
 	if g.ids[id] {
 		GameError(socket, "Player ID already in use")
+		return
+	}
+	voiceToken, err := newVoiceToken()
+	if err != nil {
+		GameError(socket, "Could not initialize room connection")
 		return
 	}
 	var room *gameRoom
@@ -191,13 +199,14 @@ func (g *GameRooms) Message(socket gameSocket, raw []byte) {
 		}
 	}
 	team := pickTeam(room.lobby().Players, nil)
-	room.players = append(room.players, gameMember{id: id, socket: socket, info: playerInfo{ID: id, Name: cleanName(name), Team: team, Alive: true}, hp: 100, armor: 100, plates: 2})
+	room.players = append(room.players, gameMember{id: id, socket: socket, voiceToken: voiceToken, info: playerInfo{ID: id, Name: cleanName(name), Team: team, Alive: true}, hp: 100, armor: 100, plates: 2})
 	g.members[socket] = room
 	g.ids[id] = true
+	g.voiceTokens[voiceToken] = socket
 	if typ == "create" {
-		socket.Send(map[string]any{"type": "created", "code": room.code, "id": id, "ownerId": room.owner})
+		socket.Send(map[string]any{"type": "created", "code": room.code, "id": id, "ownerId": room.owner, "voiceToken": voiceToken})
 	} else {
-		socket.Send(map[string]any{"type": "joined", "code": room.code, "id": id, "ownerId": room.owner})
+		socket.Send(map[string]any{"type": "joined", "code": room.code, "id": id, "ownerId": room.owner, "voiceToken": voiceToken})
 	}
 	socket.Send(map[string]any{"type": "game", "message": map[string]any{"t": "welcome", "you": id, "lobby": room.lobby()}})
 	if typ == "join" {
@@ -404,6 +413,10 @@ func (g *GameRooms) Close(socket gameSocket) {
 			continue
 		}
 		delete(g.ids, player.id)
+		delete(g.voiceTokens, player.voiceToken)
+		if player.voice != nil {
+			player.voice.socket.Close()
+		}
 		roundNow := time.Now()
 		room.cancelAction(&room.players[i], roundNow, true)
 		for j := range room.players {

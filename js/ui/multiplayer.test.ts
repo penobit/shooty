@@ -136,7 +136,6 @@ vi.mock('../audio/audio.ts', () => ({
   playGunshot: vi.fn(),
 }));
 vi.mock('../audio/sounds.ts', () => ({ sounds: new Proxy({}, { get: () => vi.fn() }) }));
-vi.mock('../net/transport.ts', () => ({ preloadPeer: vi.fn() }));
 vi.mock('../net/session.ts', () => ({
   createRoom: vi.fn(),
   joinRoom: vi.fn(),

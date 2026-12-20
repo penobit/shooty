@@ -47,7 +47,7 @@ func TestRoomDirectoryIncludesGameRoomsAndProtectsTheirCodes(t *testing.T) {
 	games := game.NewGameRooms()
 	games.Random = strings.NewReader("abcd")
 	socket := &fakeGameSocket{}
-	sendGame(t, games, socket, map[string]any{"type": "create", "mode": "lan", "name": "A", "voiceId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}})
+	sendGame(t, games, socket, map[string]any{"type": "create", "mode": "lan", "name": "A", "playerId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}})
 	code := socket.messages[0]["code"].(string)
 	directory := newRoomDirectory()
 	directory.games = games

@@ -93,7 +93,7 @@ Choose your execution in **Settings → Controls**.
 
 The host starts the game with `bun run dev` or `bun start`. On startup, the terminal prints a `LAN multiplayer: http://<ip>:<port>` address for each available network interface. Share the appropriate address with players on the same LAN or Wi-Fi. In the multiplayer menu, host a room or join a listed room/code. When creating a room, the host chooses the camera mode: **free** (players switch with `Z`), **third person**, or **first person**.
 
-Both LAN and Online gameplay use WebSocket connections to the authoritative Go server. Every player must open the same game server URL, and Online players join with a room code. To share the game across the internet, make the `bun start` URL reachable to players. PeerJS signalling remains for direct WebRTC voice only; no public PeerJS, STUN, or TURN services are configured, so voice may fail behind restrictive NATs even when gameplay works. If the room owner leaves, ownership transfers to another player while the server continues the match. Rooms live in memory and disappear when the server restarts. For setup details and troubleshooting, see [MULTIPLAYER.md](MULTIPLAYER.md).
+Both LAN and Online gameplay use WebSocket connections to the authoritative Go server. Every player must open the same game server URL, and Online players join with a room code. To share the game across the internet, make the `bun start` URL reachable to players. Voice uses a separate WebSocket on the same server; use HTTPS for microphone access outside localhost. If the room owner leaves, ownership transfers to another player while the server continues the match. Rooms live in memory and disappear when the server restarts. For setup details and troubleshooting, see [MULTIPLAYER.md](MULTIPLAYER.md).
 
 ## Development
 
@@ -138,5 +138,5 @@ The project uses strict TypeScript. UI is built with Web Components, and Vitest 
 - [Three.js](https://threejs.org/) 0.160
 - TypeScript
 - [Vite](https://vite.dev/)
-- WebSockets for authoritative gameplay; [PeerJS](https://peerjs.com/) and WebRTC for voice
+- WebSockets for authoritative gameplay and room voice, with [Opus](https://opus-codec.org/) audio
 - Bun and Vitest

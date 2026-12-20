@@ -40,21 +40,17 @@ func main() {
 	if _, err = fs.Stat(assets, "index.html"); err != nil && !dev {
 		log.Fatal("frontend assets missing; use the Go compile script")
 	}
-	rooms, peers := game.NewGameRooms(), transport.NewPeerDirectory()
-	server := &http.Server{Addr: fmt.Sprintf(":%d", port), Handler: transport.NewServerHandler(assets, rooms, peers), ReadHeaderTimeout: 10 * time.Second}
+	rooms := game.NewGameRooms()
+	server := &http.Server{Addr: fmt.Sprintf(":%d", port), Handler: transport.NewServerHandler(assets, rooms), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {
 		tick := time.NewTicker(50 * time.Millisecond)
-		sweep := time.NewTicker(2 * time.Second)
 		defer tick.Stop()
-		defer sweep.Stop()
 		for {
 			select {
 			case now := <-tick.C:
 				rooms.Tick(now)
-			case now := <-sweep.C:
-				peers.Sweep(now)
 			case <-ctx.Done():
 				return
 			}

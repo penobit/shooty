@@ -3,11 +3,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { LobbyState, RoomConfig } from './protocol.ts';
 import { createRoom, joinRoom } from './session.ts';
 
-vi.mock('./transport.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./transport.ts')>();
-  return { ...original, createPeer: vi.fn().mockRejectedValue(new Error('voice unavailable')) };
-});
-
 class FakeSocket {
   static OPEN = 1;
   static instances: FakeSocket[] = [];
@@ -57,7 +52,7 @@ it('creates a room over WebSocket and routes owner commands to the server', asyn
     mode: 'lan',
     name: 'Host',
     config,
-    voiceId: expect.any(String),
+    playerId: expect.any(String),
   });
   socket.receive({ type: 'created', id: 'host', ownerId: 'host', code: 'ABCD' });
   socket.receive({ type: 'game', message: { t: 'welcome', you: 'host', lobby } });
@@ -89,7 +84,7 @@ it('updates ownership and command permissions when the server transfers ownershi
     mode: 'internet',
     name: 'Guest',
     code: 'ABCD',
-    voiceId: expect.any(String),
+    playerId: expect.any(String),
   });
   socket.receive({ type: 'joined', id: 'guest', ownerId: 'host', code: 'ABCD' });
   socket.receive({ type: 'game', message: { t: 'welcome', you: 'guest', lobby } });

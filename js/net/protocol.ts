@@ -1,4 +1,4 @@
-// Shared multiplayer gameplay contract. The server is authoritative; PeerJS carries voice only.
+// Shared multiplayer gameplay contract. The server is authoritative.
 
 import type { MapKey } from '../maps/definitions.ts';
 import type { DroppedWeapon, FirearmLoadout, WeaponSlots } from '../weapons/inventory.ts';
@@ -132,7 +132,7 @@ export interface RoomConfig {
 }
 
 export interface PlayerInfo {
-  id: string; // game player id (also used as the voice peer id)
+  id: string; // game player id
   name: string;
   team: TeamId;
   kills: number;
@@ -402,8 +402,8 @@ export interface SessionEvents {
 export interface Session {
   /** Latest application-level round-trip time to the game server, in milliseconds. */
   readonly latencyMs?: number | null;
-  /** Existing signaling peer, used for direct voice connections. */
-  readonly voicePeer?: import('peerjs').default | null;
+  /** Credential for the room's separate WebSocket voice relay. */
+  readonly voiceToken?: string | null;
   readonly mode: NetMode;
   readonly isHost: boolean;
   readonly ownerId?: string; // current room owner; may change when a player leaves
@@ -443,5 +443,5 @@ export interface Session {
 // Multiplayer server contract (same origin; Vite proxies /net and /lan in development):
 //   WebSocket /net/game carries room creation, joining, gameplay and owner commands.
 //   The server hosts gameplay and transfers ownership when the current owner leaves.
-//   PeerJS signalling at /net is optional and used only for direct voice connections.
+//   WebSocket /net/voice relays voice within the authenticated player's room.
 //   GET /lan/rooms?net=lan|internet lists public rooms; private rooms join by code only.

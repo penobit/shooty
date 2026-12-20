@@ -1,134 +1,141 @@
 // @vitest-environment jsdom
-import { EventEmitter } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
-import type Peer from 'peerjs';
 import type { Session } from './protocol.ts';
 import { VoiceChat } from './voice.ts';
 
-class Connection extends EventEmitter {
-  open = true;
-  metadata = { kind: 'voice-control' };
+const audio = vi.hoisted(() => ({
+  unlock: vi.fn(async () => true),
+  capture:
+    vi.fn<
+      (
+        stream: MediaStream,
+        active: () => boolean,
+        send: (packet: Uint8Array<ArrayBuffer>) => void,
+      ) => Promise<boolean>
+    >(),
+  stopCapture: vi.fn(),
+  play: vi.fn(),
+  removeSpeaker: vi.fn(),
+  clearSpeakers: vi.fn(),
+  keepSpeakers: vi.fn(),
+  dispose: vi.fn(),
+}));
+
+vi.mock('./voice-audio.ts', () => ({
+  VoiceAudio: class {
+    constructor() {
+      return audio;
+    }
+  },
+  MAX_VOICE_PACKET: 256,
+}));
+
+class Socket {
+  static OPEN = 1;
+  static latest: Socket;
+  readyState = Socket.OPEN;
+  bufferedAmount = 0;
+  onopen?: () => void;
+  onmessage?: (event: { data: unknown }) => void;
+  onclose?: (event: { code: number }) => void;
   send = vi.fn();
-  close = vi.fn(() => this.emit('close'));
-  constructor(readonly peer: string) {
-    super();
+  close = vi.fn();
+  constructor(readonly url: string) {
+    Socket.latest = this;
+  }
+  handshake(): void {
+    this.onopen?.();
+    this.onmessage?.({ data: '{"type":"ready"}' });
   }
 }
-class Call extends EventEmitter {
-  close = vi.fn(() => this.emit('close'));
-  answer = vi.fn();
-  constructor(readonly peer: string) {
-    super();
-  }
-}
-class FakePeer extends EventEmitter {
-  controls: Connection[] = [];
-  calls: Call[] = [];
-  connect(id: string): Connection {
-    const c = new Connection(id);
-    this.controls.push(c);
-    return c;
-  }
-  call(id: string): Call {
-    const c = new Call(id);
-    this.calls.push(c);
-    return c;
-  }
-}
+
+let current: VoiceChat;
 function setup(): {
   voice: VoiceChat;
-  peer: FakePeer;
   stop: ReturnType<typeof vi.fn>;
-  notify: ReturnType<typeof vi.fn>;
   getUserMedia: ReturnType<typeof vi.fn>;
+  notify: ReturnType<typeof vi.fn>;
 } {
-  const peer = new FakePeer();
+  vi.stubGlobal('WebSocket', Socket);
   const stop = vi.fn();
   const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] });
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } });
-  const session = {
-    myId: 'a',
-    voicePeer: peer as unknown as Peer,
-    lobby: {
-      config: { mode: 'tdm' },
-      players: [
-        { id: 'a', team: 0 },
-        { id: 'b', team: 0 },
-        { id: 'c', team: 1 },
-      ],
-    },
-    on: () => () => undefined,
-  } as unknown as Session;
+  audio.capture.mockResolvedValue(true);
   const notify = vi.fn();
-  return { voice: new VoiceChat(session, notify), peer, stop, notify, getUserMedia };
+  current = new VoiceChat(
+    {
+      myId: 'a',
+      voiceToken: 'credential',
+      lobby: { players: [{ id: 'a' }, { id: 'b' }, { id: 'bot', bot: true }] },
+      on: () => () => undefined,
+    } as unknown as Session,
+    notify,
+  );
+  return { voice: current, stop, getUserMedia, notify };
 }
+
 afterEach(() => {
+  current.dispose();
   vi.unstubAllGlobals();
-  document.body.replaceChildren();
+  vi.clearAllMocks();
+  vi.useRealTimers();
 });
 
-it('routes team and all voice only to consenting recipients and stops the mic on mute', async () => {
-  const { voice, peer, stop } = setup();
-  peer.controls.forEach((c) => c.emit('data', { muted: false }));
+it('authenticates, publishes voice modes and drops media when congested', async () => {
+  const { voice } = setup();
+  const socket = Socket.latest;
+  expect(socket.url).toMatch(/\/net\/voice$/);
+  socket.handshake();
+  expect(socket.send).toHaveBeenNthCalledWith(1, '{"token":"credential"}');
+  expect(socket.send).toHaveBeenNthCalledWith(2, '{"mode":"mute","muted":[]}');
   await voice.cycle();
-  expect(peer.calls.map((c) => c.peer)).toEqual(['b']);
+  expect(socket.send).toHaveBeenLastCalledWith('{"mode":"team","muted":[]}');
+  const send = audio.capture.mock.calls[0]![2];
+  const packet = Uint8Array.of(42);
+  send(packet);
+  expect(socket.send).toHaveBeenLastCalledWith(packet);
+  socket.bufferedAmount = 1024;
+  send(packet);
+  expect(socket.send).toHaveBeenCalledTimes(4);
   await voice.cycle();
-  expect(peer.calls.map((c) => c.peer)).toEqual(['b', 'c']);
-  voice.setMuted('b', true);
-  expect(peer.calls[0]?.close).not.toHaveBeenCalled();
-  peer.controls[1]?.emit('data', { muted: true });
-  expect(peer.calls[1]?.close).toHaveBeenCalled();
-  expect(stop).not.toHaveBeenCalled();
+  expect(socket.send).toHaveBeenLastCalledWith('{"mode":"all","muted":[]}');
   await voice.cycle();
-  expect(stop).toHaveBeenCalled();
-  voice.dispose();
+  expect(socket.send).toHaveBeenLastCalledWith('{"mode":"mute","muted":[]}');
+  expect(audio.stopCapture).toHaveBeenCalledOnce();
 });
 
-it('allows mic activation when all players are muted and rejects muted audio', async () => {
-  const { voice, peer, notify, getUserMedia } = setup();
+it('receives voice while the microphone is muted and immediately silences muted players', () => {
+  const { voice, getUserMedia } = setup();
+  const socket = Socket.latest;
+  socket.handshake();
+  const frame = Uint8Array.of(1, 98, 42).buffer;
+  socket.onmessage?.({ data: frame });
+  socket.onmessage?.({ data: Uint8Array.of(1, 120, 42).buffer }); // not in the roster
+  socket.onmessage?.({ data: Uint8Array.of(55, 98, 42).buffer }); // invalid ID length
+  expect(audio.play).toHaveBeenCalledExactlyOnceWith('b', Uint8Array.of(42));
   voice.setAllMuted(true);
-  await voice.cycle();
-  expect(voice.mode).toBe('team');
-  expect(notify).toHaveBeenCalledWith('VOICE: TEAM ONLY');
-  const call = new Call('b');
-  peer.emit('call', call);
-  expect(call.close).toHaveBeenCalled();
-  expect(getUserMedia).toHaveBeenCalledOnce();
-  voice.dispose();
+  expect(socket.send).toHaveBeenLastCalledWith('{"mode":"mute","muted":["b"]}');
+  expect(audio.clearSpeakers).toHaveBeenCalledOnce();
+  socket.onmessage?.({ data: frame });
+  expect(audio.play).toHaveBeenCalledOnce();
+  expect(getUserMedia).not.toHaveBeenCalled();
 });
 
-it('creates and removes hidden audio elements for incoming streams', () => {
-  const { voice, peer } = setup();
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
-  const call = new Call('b');
-  peer.emit('call', call);
-  const stream = {};
-  call.emit('stream', stream);
-  const audio = document.querySelector('audio');
-  expect(audio?.hidden).toBe(true);
-  expect(audio?.srcObject).toBe(stream);
-  voice.setMuted('b', true);
-  expect(document.querySelector('audio')).toBeNull();
-  voice.dispose();
-  vi.restoreAllMocks();
-});
-
-it('stops a microphone permission result that arrives after muting', async () => {
-  const { voice, peer, stop, getUserMedia } = setup();
-  let resolve: (stream: MediaStream) => void = () => undefined;
+it('stops a late microphone permission result after canceling', async () => {
+  const { voice, stop, getUserMedia } = setup();
+  let resolve!: (stream: unknown) => void;
   getUserMedia.mockReturnValueOnce(
     new Promise((done) => {
       resolve = done;
     }),
   );
-  peer.controls.forEach((c) => c.emit('data', { muted: false }));
-  void voice.cycle();
-  void voice.cycle();
-  resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream);
-  await Promise.resolve();
+  const pending = voice.cycle();
+  await voice.cycle();
+  resolve({ getTracks: () => [{ stop }] });
+  await pending;
   expect(stop).toHaveBeenCalledOnce();
-  expect(peer.calls).toHaveLength(0);
-  voice.dispose();
+  expect(audio.capture).not.toHaveBeenCalled();
+  expect(voice.mode).toBe('mute');
 });
 
 it('remains muted when microphone permission is denied', async () => {
@@ -137,30 +144,23 @@ it('remains muted when microphone permission is denied', async () => {
   await voice.cycle();
   expect(voice.mode).toBe('mute');
   expect(notify).toHaveBeenCalledWith('VOICE: MICROPHONE ACCESS FAILED');
-  voice.dispose();
 });
 
-it('attaches a voice peer that becomes available after the session starts', () => {
+it('resends mode and mutes on reconnect and stops retrying on dispose', async () => {
   vi.useFakeTimers();
-  const peer = new FakePeer();
-  const session = {
-    myId: 'a',
-    voicePeer: null as Peer | null,
-    lobby: {
-      config: { mode: 'tdm' },
-      players: [
-        { id: 'a', team: 0 },
-        { id: 'b', team: 0 },
-      ],
-    },
-    on: () => () => undefined,
-  };
-  const voice = new VoiceChat(session as unknown as Session, vi.fn());
-  session.voicePeer = peer as unknown as Peer;
-  vi.advanceTimersByTime(5000);
-  expect(peer.controls.map((control) => control.peer)).toEqual(['b']);
-  expect(peer.listenerCount('call')).toBe(1);
+  const { voice } = setup();
+  const first = Socket.latest;
+  first.handshake();
+  voice.setMuted('b', true);
+  await voice.cycle();
+  first.onclose?.({ code: 1006 });
+  vi.advanceTimersByTime(1000);
+  const next = Socket.latest;
+  expect(next).not.toBe(first);
+  next.handshake();
+  expect(next.send).toHaveBeenLastCalledWith('{"mode":"team","muted":["b"]}');
+  next.onclose?.({ code: 1006 });
   voice.dispose();
-  expect(peer.listenerCount('call')).toBe(0);
-  vi.useRealTimers();
+  vi.advanceTimersByTime(10_000);
+  expect(Socket.latest).toBe(next);
 });

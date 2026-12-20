@@ -1,40 +1,35 @@
-import type { DataConnection, MediaConnection, default as Peer } from 'peerjs';
 import type { PlayerInfo, Session } from './protocol.ts';
+import { websocketUrl } from './transport.ts';
+import { VoiceAudio, MAX_VOICE_PACKET } from './voice-audio.ts';
 
 export type VoiceMode = 'mute' | 'team' | 'all';
 
-/** Voice media flows directly between players; control channels exchange mutual mute state. */
+// The mic is muted by default; listening is independent of the send mode.
 export class VoiceChat {
   mode: VoiceMode = 'mute';
   private readonly muted = new Set<string>();
-  private readonly controls = new Map<string, DataConnection>();
-  private readonly remoteMuted = new Map<string, boolean>();
-  private readonly outgoing = new Map<string, MediaConnection>();
-  private readonly incoming = new Map<string, MediaConnection>();
-  private readonly audio = new Map<string, HTMLAudioElement>();
-  private stream: MediaStream | null = null;
+  private readonly audio = new VoiceAudio();
+  private socket: WebSocket | null = null;
+  private ready = false;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private retryDelay = 1000;
   private requesting = false;
-  private readonly retry: ReturnType<typeof setInterval>;
   private generation = 0;
   private disposed = false;
-  private peer: Peer | null = null;
   private readonly offLobby: () => void;
+  private readonly offClosed: () => void;
 
   constructor(
     private readonly session: Session,
     private readonly notify: (message: string) => void,
   ) {
-    this.offLobby = session.on('lobby', () => this.sync());
-    this.sync();
-    this.retry = setInterval(() => {
-      for (const [id, control] of this.controls) {
-        if (!this.remoteMuted.has(id)) {
-          this.controls.delete(id);
-          control.close();
-        }
-      }
-      this.sync();
-    }, 5000);
+    this.offLobby = session.on('lobby', () => this.syncRoster());
+    this.offClosed = session.on('closed', () => this.dispose());
+    if (session.voiceToken) {
+      window.addEventListener('pointerdown', this.unlockAudio, true);
+      window.addEventListener('keydown', this.unlockAudio, true);
+      this.connect();
+    }
   }
 
   players(): PlayerInfo[] {
@@ -46,228 +41,216 @@ export class VoiceChat {
   }
 
   setMuted(id: string, muted: boolean): void {
-    if (muted) this.muted.add(id);
-    else this.muted.delete(id);
-    this.sync();
+    if (muted && this.players().some((p) => p.id === id)) {
+      this.muted.add(id);
+      this.audio.removeSpeaker(id);
+    } else this.muted.delete(id);
+    this.sendState();
   }
 
   setAllMuted(muted: boolean): void {
-    for (const player of this.players()) {
-      if (muted) this.muted.add(player.id);
-      else this.muted.delete(player.id);
+    this.muted.clear();
+    if (muted) {
+      for (const player of this.players()) this.muted.add(player.id);
+      this.audio.clearSpeakers();
     }
-    this.sync();
+    this.sendState();
   }
 
-  cycle(): Promise<void> {
-    if (this.requesting) {
-      this.generation++;
-      this.requesting = false;
-      return Promise.resolve();
-    }
-    const next = this.mode === 'mute' ? 'team' : this.mode === 'team' ? 'all' : 'mute';
-    if (this.mode === 'mute') {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        this.notify('VOICE: MICROPHONE UNAVAILABLE');
-        return Promise.resolve();
-      }
-      const generation = ++this.generation;
-      this.requesting = true;
-      return navigator.mediaDevices
-        .getUserMedia({ audio: true })
-        .then((stream) => {
-          if (this.disposed || generation !== this.generation) {
-            stream.getTracks().forEach((track) => track.stop());
-            return;
-          }
-          this.requesting = false;
-          this.stream = stream;
-          this.mode = next;
-          this.notify('VOICE: TEAM ONLY');
-          this.sync();
-        })
-        .catch(() => {
-          if (this.disposed || generation !== this.generation) return;
-          this.requesting = false;
-          this.notify('VOICE: MICROPHONE ACCESS FAILED');
-        });
-    }
-    this.mode = next;
-    this.notify(`VOICE: ${next === 'team' ? 'TEAM ONLY' : next.toUpperCase()}`);
-    this.sync();
-    return Promise.resolve();
-  }
-
-  private eligible(id: string): boolean {
-    const player = this.players().find((p) => p.id === id);
-    const me = this.session.lobby.players.find((p) => p.id === this.session.myId);
-    return (
-      !!player &&
-      this.remoteMuted.get(id) === false &&
-      (this.mode === 'all' ||
-        (this.mode === 'team' &&
-          this.session.lobby.config.mode !== 'ffa' &&
-          player.team === me?.team))
-    );
-  }
-
-  private onConnection = (connection: DataConnection): void => {
-    if (connection.metadata?.kind !== 'voice-control') return;
-    if (
-      !this.players().some((p) => p.id === connection.peer) ||
-      this.controls.has(connection.peer)
-    ) {
-      connection.close();
-      return;
-    }
-    this.attach(connection);
-  };
-
-  private attach(connection: DataConnection): void {
-    const id = connection.peer;
-    this.controls.set(id, connection);
-    connection.on('open', () => this.sendMute(connection));
-    connection.on('data', (data: unknown) => {
-      if (
-        typeof data !== 'object' ||
-        data === null ||
-        !('muted' in data) ||
-        typeof data.muted !== 'boolean'
-      )
-        return;
-      this.remoteMuted.set(id, data.muted);
-      this.syncMedia();
-    });
-    const close = (): void => {
-      if (this.controls.get(id) !== connection) return;
-      this.controls.delete(id);
-      this.remoteMuted.delete(id);
-      this.syncMedia();
-    };
-    connection.on('close', close);
-    connection.on('error', close);
-    if (connection.open) this.sendMute(connection);
-  }
-
-  private sendMute(connection: DataConnection): void {
-    if (connection.open) void connection.send({ muted: this.muted.has(connection.peer) });
-  }
-
-  private onCall = (call: MediaConnection): void => {
-    const id = call.peer;
-    if (!this.players().some((p) => p.id === id) || this.muted.has(id) || !this.controls.has(id)) {
-      call.close();
-      return;
-    }
-    this.incoming.get(id)?.close();
-    this.incoming.set(id, call);
-    call.on('stream', (stream: MediaStream) => {
-      if (this.disposed || this.incoming.get(id) !== call || this.muted.has(id)) return;
-      this.removeAudio(id);
-      const audio = document.createElement('audio');
-      audio.autoplay = true;
-      audio.hidden = true;
-      audio.srcObject = stream;
-      document.body.appendChild(audio);
-      this.audio.set(id, audio);
-      void audio.play().catch(() => undefined);
-    });
-    call.on('close', () => {
-      if (this.incoming.get(id) !== call) return;
-      this.incoming.delete(id);
-      this.removeAudio(id);
-    });
-    call.on('error', () => call.close());
-    call.answer();
-  };
-
-  private removeAudio(id: string): void {
-    const audio = this.audio.get(id);
-    if (audio) {
-      audio.srcObject = null;
-      audio.remove();
-      this.audio.delete(id);
-    }
-  }
-
-  private sync(): void {
+  async cycle(): Promise<void> {
     if (this.disposed) return;
-    const peer = this.session.voicePeer ?? null;
-    if (peer !== this.peer) {
-      this.peer?.off('connection', this.onConnection);
-      this.peer?.off('call', this.onCall);
-      this.peer = peer;
-      this.peer?.on('connection', this.onConnection);
-      this.peer?.on('call', this.onCall);
-    }
-    const ids = new Set(this.players().map((p) => p.id));
-    for (const [id, control] of this.controls) {
-      if (!ids.has(id)) {
-        this.controls.delete(id);
-        this.remoteMuted.delete(id);
-        control.close();
-      } else this.sendMute(control);
-    }
-    for (const [id, call] of this.incoming) {
-      if (!ids.has(id) || this.muted.has(id)) {
-        this.incoming.delete(id);
-        call.close();
-        this.removeAudio(id);
-      }
-    }
-    for (const id of ids) {
-      if (this.peer && this.session.myId < id && !this.controls.has(id)) {
-        this.attach(
-          this.peer.connect(id, {
-            metadata: { kind: 'voice-control' },
-            serialization: 'json',
-            reliable: true,
-          }),
-        );
-      }
-    }
-    this.syncMedia();
-  }
-
-  private syncMedia(): void {
-    const targets = this.players().filter((p) => this.eligible(p.id));
-    for (const [id, call] of this.outgoing) {
-      if (!targets.some((p) => p.id === id)) {
-        this.outgoing.delete(id);
-        call.close();
-      }
-    }
-    if (this.mode === 'mute') {
-      this.stream?.getTracks().forEach((track) => track.stop());
-      this.stream = null;
+    if (this.requesting) {
+      this.stopMic();
       return;
     }
-    if (!this.stream) return;
-    for (const target of targets) {
-      if (!this.outgoing.has(target.id) && this.peer) {
-        const call = this.peer.call(target.id, this.stream);
-        if (!call) continue;
-        this.outgoing.set(target.id, call);
-        call.on('close', () => {
-          if (this.outgoing.get(target.id) === call) this.outgoing.delete(target.id);
-        });
-        call.on('error', () => call.close());
-      }
+    if (this.mode !== 'mute') {
+      if (this.mode === 'team') this.mode = 'all';
+      else this.stopMic();
+      this.sendState();
+      this.notify(`VOICE: ${this.mode.toUpperCase()}`);
+      return;
     }
+    if (!this.session.voiceToken) {
+      this.notify('VOICE: SERVER UNAVAILABLE');
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.notify('VOICE: MICROPHONE UNAVAILABLE (HTTPS REQUIRED)');
+      return;
+    }
+
+    this.unlockAudio();
+    const generation = ++this.generation;
+    this.requesting = true;
+    const active = (): boolean => !this.disposed && this.generation === generation;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      if (!active()) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      try {
+        if (!(await this.audio.capture(stream, active, this.sendPacket, () => this.failMic())))
+          return;
+      } catch {
+        if (active()) {
+          this.stopMic();
+          this.notify('VOICE: AUDIO CAPTURE UNAVAILABLE');
+        }
+        return;
+      }
+      if (!active()) return;
+      this.mode = 'team';
+      this.sendState();
+      this.notify('VOICE: TEAM ONLY');
+    } catch {
+      if (active()) this.notify('VOICE: MICROPHONE ACCESS FAILED');
+    } finally {
+      if (active()) this.requesting = false;
+    }
+  }
+
+  private stopMic(): void {
+    this.generation++;
+    this.requesting = false;
+    this.mode = 'mute';
+    this.audio.stopCapture();
+  }
+
+  private failMic(): void {
+    this.stopMic();
+    this.sendState();
+    this.notify('VOICE: MICROPHONE DISCONNECTED');
+  }
+
+  private unlockAudio = (): void => {
+    void this.audio.unlock().then((unlocked) => {
+      if (unlocked) this.removeUnlockListeners();
+    });
+  };
+
+  private removeUnlockListeners(): void {
+    window.removeEventListener('pointerdown', this.unlockAudio, true);
+    window.removeEventListener('keydown', this.unlockAudio, true);
+  }
+
+  private connect(): void {
+    const token = this.session.voiceToken;
+    if (this.disposed || !token) return;
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(websocketUrl('/net/voice'));
+    } catch {
+      this.scheduleReconnect();
+      return;
+    }
+    this.socket = socket;
+    socket.binaryType = 'arraybuffer';
+    socket.onopen = () => {
+      if (this.socket === socket) this.sendControl({ token });
+    };
+    socket.onmessage = ({ data }: MessageEvent<unknown>) => {
+      if (this.socket !== socket) return;
+      if (typeof data === 'string') {
+        let control: unknown;
+        try {
+          control = JSON.parse(data);
+        } catch {
+          return;
+        }
+        if (
+          control &&
+          typeof control === 'object' &&
+          'type' in control &&
+          control.type === 'ready'
+        ) {
+          this.ready = true;
+          this.retryDelay = 1000;
+          this.sendState();
+        }
+      } else if (this.ready && data instanceof ArrayBuffer) this.receive(data);
+    };
+    socket.onclose = ({ code }) => {
+      if (this.socket !== socket) return;
+      this.socket = null;
+      this.ready = false;
+      this.audio.clearSpeakers();
+      if (code !== 1008) this.scheduleReconnect();
+      else {
+        this.stopMic();
+        this.notify('VOICE: SERVER UNAVAILABLE');
+      }
+    };
+  }
+
+  private scheduleReconnect(): void {
+    this.retry = setTimeout(() => {
+      this.retry = null;
+      this.connect();
+    }, this.retryDelay);
+    this.retryDelay = Math.min(this.retryDelay * 2, 10_000);
+  }
+
+  private sendControl(message: object): void {
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+  }
+
+  private sendState(): void {
+    if (this.ready) this.sendControl({ mode: this.mode, muted: [...this.muted] });
+  }
+
+  private sendPacket = (packet: Uint8Array<ArrayBuffer>): void => {
+    if (
+      this.ready &&
+      this.mode !== 'mute' &&
+      this.socket?.readyState === WebSocket.OPEN &&
+      this.socket.bufferedAmount < 1024
+    )
+      this.socket.send(packet);
+  };
+
+  private receive(data: ArrayBuffer): void {
+    const frame = new Uint8Array(data);
+    const idLength = frame[0] ?? 0;
+    const packetOffset = 1 + idLength;
+    if (
+      !idLength ||
+      idLength > 128 ||
+      frame.length <= packetOffset ||
+      frame.length - packetOffset > MAX_VOICE_PACKET
+    )
+      return;
+    const id = String.fromCharCode(...frame.subarray(1, packetOffset));
+    if (!this.muted.has(id) && this.players().some((p) => p.id === id)) {
+      this.audio.play(id, frame.subarray(packetOffset));
+    }
+  }
+
+  private syncRoster(): void {
+    const ids = new Set(this.players().map((p) => p.id));
+    for (const id of this.muted) if (!ids.has(id)) this.muted.delete(id);
+    this.audio.keepSpeakers(ids);
+    this.sendState();
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
-    clearInterval(this.retry);
-    this.generation++;
     this.offLobby();
-    this.peer?.off('connection', this.onConnection);
-    this.peer?.off('call', this.onCall);
-    for (const call of this.outgoing.values()) call.close();
-    for (const call of this.incoming.values()) call.close();
-    for (const control of this.controls.values()) control.close();
-    for (const id of this.audio.keys()) this.removeAudio(id);
-    this.stream?.getTracks().forEach((track) => track.stop());
-    this.stream = null;
+    this.offClosed();
+    this.removeUnlockListeners();
+    if (this.retry !== null) clearTimeout(this.retry);
+    const socket = this.socket;
+    this.socket = null;
+    socket?.close();
+    this.stopMic();
+    this.audio.dispose();
   }
 }

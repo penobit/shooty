@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "dexie": "^4.4.7",
-    "peerjs": "^1.5.5",
+    "libopus-wasm": "^0.5.1",
     "three": "0.160.0"
   },
   "devDependencies": {

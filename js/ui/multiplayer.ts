@@ -30,7 +30,6 @@ import type {
 } from '../net/protocol.ts';
 import { createRoom, joinRoom, listRooms } from '../net/session.ts';
 import { findMatch, type MatchSearch, type MatchmakingStatus } from '../net/matchmaking.ts';
-import { preloadPeer } from '../net/transport.ts';
 import { getLoadout, getPrefs, getProfile, updatePrefs } from '../storage/store.ts';
 import {
   leaveMultiplayer,
@@ -331,12 +330,10 @@ function backToMainMenu(): void {
 }
 
 // Entry point used by the lazy loader / multiplayer tab. The module is only downloaded when
-// the player opens the multiplayer menus, so solo play never pays for PeerJS.
+// the player opens the multiplayer menus.
 export function openMultiplayerMode(m?: NetMode): void {
   if (session) return; // already in a lobby / match
   if (m && m !== netMode()) updatePrefs({ netMode: m });
-  // Warm the transport while the player looks at the hub.
-  preloadPeer();
   renderHub();
 }
 

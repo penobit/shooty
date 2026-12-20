@@ -19,7 +19,7 @@ func TestGameSocketCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if err := conn.WriteJSON(map[string]any{"type": "create", "mode": "lan", "name": "A", "voiceId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}}); err != nil {
+	if err := conn.WriteJSON(map[string]any{"type": "create", "mode": "lan", "name": "A", "playerId": "a", "config": map[string]any{"name": "Room", "maxScore": 30, "maxPlayers": 8}}); err != nil {
 		t.Fatal(err)
 	}
 	var response map[string]any

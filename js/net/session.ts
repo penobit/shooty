@@ -1,7 +1,6 @@
 // Session implementations + entry points (createRoom / joinRoom / listRooms).
 import type { Loadout } from '../weapons/loadout.ts';
 import type { SkinKey } from '../skins/definitions.ts';
-import type Peer from 'peerjs';
 import { Client } from './client.ts';
 import { DEFAULT_GAME_MODE, isCameraMode, isGameMode } from './protocol.ts';
 import { DEFAULT_MAP, isMapKey } from '../maps/definitions.ts';
@@ -56,8 +55,8 @@ class ClientSession implements Session {
   get ownerId(): string {
     return this.client.ownerId;
   }
-  get voicePeer(): Peer | null {
-    return this.client.voicePeer;
+  get voiceToken(): string | null {
+    return this.client.voiceToken;
   }
   get code(): string {
     return this.client.code;

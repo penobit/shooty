@@ -1,23 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Client } from './client.ts';
-import { createPeer, waitPeerOpen } from './transport.ts';
-import type Peer from 'peerjs';
-
-vi.mock('./transport.ts', () => ({
-  createPeer: vi.fn(async () => {
-    throw new Error('voice unavailable');
-  }),
-  waitPeerOpen: vi.fn(),
-  NET_TIMEOUT_MS: 10000,
-  NetError: class NetError extends Error {
-    constructor(
-      message: string,
-      readonly kind: string,
-    ) {
-      super(message);
-    }
-  },
-}));
 
 class FakeSocket {
   static OPEN = 1;
@@ -73,7 +55,7 @@ it.each(['lan', 'internet'] as const)(
   },
 );
 
-it('joins over WebSocket despite voice failure and handles ownership and gameplay', async () => {
+it('joins over WebSocket and handles ownership and gameplay', async () => {
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('location', { protocol: 'https:', host: 'game.example' });
   vi.stubGlobal('crypto', { randomUUID: () => '550e8400-e29b-41d4-a716-446655440000' });
@@ -87,13 +69,14 @@ it('joins over WebSocket despite voice failure and handles ownership and gamepla
     mode: 'internet',
     name: 'Alice',
     code: 'ABCD',
-    voiceId: '550e8400-e29b-41d4-a716-446655440000',
+    playerId: '550e8400-e29b-41d4-a716-446655440000',
   });
   socket.receive({
     type: 'joined',
     code: 'ABCD',
     id: '550e8400-e29b-41d4-a716-446655440000',
     ownerId: 'other',
+    voiceToken: 'voice-credential',
   });
   socket.receive({
     type: 'game',
@@ -116,6 +99,7 @@ it('joins over WebSocket despite voice failure and handles ownership and gamepla
     },
   });
   await pending;
+  expect(client.voiceToken).toBe('voice-credential');
   expect(client.isHost).toBe(false);
   const start = vi.fn();
   client.events.on('start', start);
@@ -135,6 +119,7 @@ it('joins over WebSocket despite voice failure and handles ownership and gamepla
     team: 1,
   });
   client.leave();
+  expect(client.voiceToken).toBeNull();
 });
 
 it('rejects a server error during creation', async () => {
@@ -243,46 +228,6 @@ it('drops stale poses under backpressure but preserves game actions', async () =
   client.leave();
 });
 
-it('exposes voice only after opening and destroys pending voice on leave', async () => {
-  setupSocket();
-  let finishOpen: (value: string) => void = () => undefined;
-  const peer = { on: vi.fn(), destroy: vi.fn(), destroyed: false, reconnect: vi.fn() };
-  vi.mocked(createPeer).mockResolvedValueOnce(peer as unknown as Peer);
-  vi.mocked(waitPeerOpen).mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        finishOpen = resolve;
-      }),
-  );
-  const client = new Client('lan', 'ABCD');
-  const pending = client.connect('Alice');
-  welcome(FakeSocket.latest);
-  await pending;
-  expect(client.voicePeer).toBeNull();
-  finishOpen('alice');
-  await vi.waitFor(() => expect(client.voicePeer).toBe(peer));
-  client.leave();
-  expect(peer.destroy).toHaveBeenCalledOnce();
-
-  const pendingPeer = { on: vi.fn(), destroy: vi.fn(), destroyed: false, reconnect: vi.fn() };
-  vi.mocked(createPeer).mockResolvedValueOnce(pendingPeer as unknown as Peer);
-  vi.mocked(waitPeerOpen).mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        finishOpen = resolve;
-      }),
-  );
-  const second = new Client('lan', 'ABCD');
-  const joining = second.connect('Alice');
-  welcome(FakeSocket.latest);
-  await joining;
-  second.leave();
-  expect(pendingPeer.destroy).toHaveBeenCalledOnce();
-  finishOpen('alice');
-  await Promise.resolve();
-  expect(second.voicePeer).toBeNull();
-});
-
 it('creates a safe player id on HTTP LAN without randomUUID', async () => {
   setupSocket();
   vi.stubGlobal('crypto', { getRandomValues: (bytes: Uint8Array) => bytes.fill(171) });
@@ -290,7 +235,7 @@ it('creates a safe player id on HTTP LAN without randomUUID', async () => {
   const pending = client.connect('Alice');
   const socket = FakeSocket.latest;
   socket.onopen?.();
-  expect(JSON.parse(socket.send.mock.calls[0]![0] as string).voiceId).toBe('ab'.repeat(16));
+  expect(JSON.parse(socket.send.mock.calls[0]![0] as string).playerId).toBe('ab'.repeat(16));
   welcome(socket);
   await pending;
   client.leave();

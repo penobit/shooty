@@ -6,7 +6,7 @@
 - Public rooms appear in the server browser; private rooms require a code. Rooms are held in memory and disappear when the server restarts. Matches already in progress are not joinable until they return to the lobby.
 - Quick Match searches public LAN rooms on the shared server first, then its Online rooms, regardless of the selected network mode. If no match is available, it creates a public room in the selected mode. This does not discover separate game servers on the network.
 - For internet play, expose the game server URL and allow HTTP and WebSocket traffic through the server's firewall or reverse proxy. LAN players must be able to reach the server; allow inbound connections on its printed port (5173 by default). Development starts a Go listener for the Vite proxy; `LAN_PORT` selects its port. Go source changes restart the development server automatically.
-- PeerJS signalling at `/net/peerjs` is retained only for direct WebRTC voice chat, not gameplay. No public PeerJS server or third-party STUN/TURN service is configured. Restrictive NATs, VPNs or client isolation can therefore prevent voice connections even when gameplay over WebSocket works; no TURN relay is included.
+- Voice is relayed by the same server on a separate `/net/voice` WebSocket. Allow WebSocket upgrades for both `/net/game` and `/net/voice` on your reverse proxy. Voice uses 20 ms mono Opus packets at a target bitrate of 24 kbps. Use HTTPS for microphone access, including on LAN; browsers generally also allow it on `localhost`. Click or press a key in the game to enable playback. The mic starts muted; press **K** to cycle Team, All, and Mute. In Free For All, use All to speak to the room.
 
 ## Lobby and match flow
 

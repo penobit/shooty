@@ -94,7 +94,6 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('node_modules/three/examples/')) return 'three-addons';
           if (id.includes('node_modules/three')) return 'three';
-          if (id.includes('node_modules/peerjs')) return 'peerjs';
           if (id.includes('/js/maps/')) return 'maps';
           return undefined;
         },

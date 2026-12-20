@@ -3,11 +3,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { LobbyState, RoomConfig } from './protocol.ts';
 import { createRoom, joinRoom } from './session.ts';
 
-vi.mock('./transport.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./transport.ts')>();
-  return { ...original, createPeer: vi.fn().mockRejectedValue(new Error('voice unavailable')) };
-});
-
 class FakeSocket {
   static OPEN = 1;
   static current: FakeSocket;
@@ -64,7 +59,7 @@ it.each(['public', 'private'] as const)(
       mode: 'internet',
       name: 'Host',
       config: roomConfig,
-      voiceId: expect.any(String),
+      playerId: expect.any(String),
     });
     socket.receive({ type: 'created', id: 'host', ownerId: 'host', code: 'ABCD' });
     socket.game({ t: 'welcome', you: 'host', lobby: { ...lobby, config: roomConfig } });

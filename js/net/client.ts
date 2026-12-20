@@ -1,7 +1,6 @@
-// Browser gameplay uses WebSocket; PeerJS is used only for voice.
-import type Peer from 'peerjs';
+// Browser gameplay uses the server's authoritative WebSocket.
 import { Emitter } from './emitter.ts';
-import { createPeer, NET_TIMEOUT_MS, NetError, waitPeerOpen } from './transport.ts';
+import { NET_TIMEOUT_MS, NetError, websocketUrl } from './transport.ts';
 import { parseHostMsg } from './validate.ts';
 import type {
   ClientMsg,
@@ -30,11 +29,7 @@ export class Client {
     scores: [0, 0],
     phase: 'lobby',
   };
-  private peer: Peer | null = null;
-  private pendingPeer: Peer | null = null;
-  get voicePeer(): Peer | null {
-    return this.peer;
-  }
+  voiceToken: string | null = null;
   private socket: WebSocket | null = null;
   latencyMs: number | null = null;
   private probeTimer: ReturnType<typeof setInterval> | null = null;
@@ -66,13 +61,10 @@ export class Client {
       | { type: 'join'; mode: NetMode; name: string; code: string }
       | { type: 'create'; mode: NetMode; name: string; config: RoomConfig },
   ): Promise<void> {
-    const voiceId = newPlayerId();
-    // Do not wait for signalling: voice is optional and must not delay gameplay.
-    void this.openVoice(voiceId);
+    const playerId = newPlayerId();
     try {
       await new Promise<void>((resolve, reject) => {
-        const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const socket = new WebSocket(`${scheme}//${location.host}/net/game`);
+        const socket = new WebSocket(websocketUrl('/net/game'));
         this.socket = socket;
         let settled = false;
         let acknowledged = false;
@@ -94,7 +86,7 @@ export class Client {
           clearTimeout(timer);
           reject(error);
         };
-        socket.onopen = () => socket.send(JSON.stringify({ ...request, voiceId }));
+        socket.onopen = () => socket.send(JSON.stringify({ ...request, playerId }));
         socket.onerror = () => {
           if (!settled) fail(new NetError('Cannot reach the game server', 'network'));
           else this.emitClosed('Connection to game server lost');
@@ -121,6 +113,7 @@ export class Client {
             typeof msg.code === 'string' &&
             typeof msg.ownerId === 'string'
           ) {
+            this.voiceToken = typeof msg.voiceToken === 'string' ? msg.voiceToken : null;
             this.myId = msg.id;
             this.code = msg.code;
             this.ownerId = msg.ownerId;
@@ -163,30 +156,6 @@ export class Client {
     this.probeTimer = setInterval(probe, 2000);
   }
 
-  private async openVoice(id: string): Promise<void> {
-    let peer: Peer | null = null;
-    try {
-      peer = await createPeer(this.mode, id);
-      if (this.leaving) {
-        peer.destroy();
-        return;
-      }
-      this.pendingPeer = peer;
-      peer.on('error', () => {
-        /* Voice errors never terminate gameplay. */
-      });
-      peer.on('disconnected', () => {
-        if (!this.leaving && peer && !peer.destroyed) peer.reconnect();
-      });
-      await waitPeerOpen(peer);
-      if (!this.leaving) this.peer = peer;
-    } catch {
-      peer?.destroy();
-    } finally {
-      if (this.pendingPeer === peer) this.pendingPeer = null;
-    }
-  }
-
   send(message: ClientMsg): void {
     if (message.t === 'pose' && (this.socket?.bufferedAmount ?? 0) >= MAX_POSE_BUFFERED_BYTES)
       return;
@@ -217,18 +186,9 @@ export class Client {
     if (this.probeTimer !== null) clearInterval(this.probeTimer);
     this.probeTimer = null;
     this.latencyMs = null;
+    this.voiceToken = null;
     try {
       this.socket?.close();
-    } catch {
-      /* ignore */
-    }
-    try {
-      this.peer?.destroy();
-    } catch {
-      /* ignore */
-    }
-    try {
-      this.pendingPeer?.destroy();
     } catch {
       /* ignore */
     }
