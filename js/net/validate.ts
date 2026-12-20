@@ -49,6 +49,15 @@ export function num(v: unknown, lim = COORD_LIMIT): number | null {
   return Math.max(-lim, Math.min(lim, v));
 }
 
+function parseExecutionAnchor(value: unknown): import('./protocol.ts').ExecutionAnchor | null {
+  if (!isRecord(value)) return null;
+  const x = num(value.x),
+    y = num(value.y),
+    z = num(value.z),
+    yaw = num(value.yaw);
+  return x === null || y === null || z === null || yaw === null ? null : { x, y, z, yaw };
+}
+
 export function parseTeam(v: unknown): TeamId | null {
   return v === 0 || v === 1 ? v : null;
 }
@@ -351,6 +360,13 @@ export function parseClientMsg(raw: unknown): ClientMsg | null {
         ...(raw.grenade === true ? { grenade: true as const } : {}),
       };
     }
+    case 'execute': {
+      const target = str(raw.target, 64);
+      const kind = raw.kind;
+      return target && (kind === 'neck-snap' || kind === 'kick-pistol' || kind === 'knife')
+        ? { t: 'execute', target, kind }
+        : null;
+    }
     case 'grenade': {
       const grenade = parseGrenadeThrow(raw);
       return grenade ? { t: 'grenade', ...grenade } : null;
@@ -615,6 +631,30 @@ export function parseHostMsg(raw: unknown): HostMsg | null {
       const loadout = parseLoadout(raw.loadout);
       if (!nonnegativeInt(raw.revision) || !loadout) return null;
       return { t: 'loadoutChange', revision: raw.revision, loadout };
+    }
+    case 'execution': {
+      const attacker = str(raw.attacker, 64);
+      const target = str(raw.target, 64);
+      const kind = raw.kind;
+      if (
+        !attacker ||
+        !target ||
+        attacker === target ||
+        (kind !== 'neck-snap' && kind !== 'kick-pistol' && kind !== 'knife')
+      )
+        return null;
+      if (raw.start === undefined) return { t: 'execution', attacker, target, kind };
+      if (!isRecord(raw.start)) return null;
+      const attackerStart = parseExecutionAnchor(raw.start.attacker);
+      const targetStart = parseExecutionAnchor(raw.start.target);
+      if (!attackerStart || !targetStart) return null;
+      return {
+        t: 'execution',
+        attacker,
+        target,
+        kind,
+        start: { attacker: attackerStart, target: targetStart },
+      };
     }
     case 'shot': {
       const id = str(raw.id, 64);

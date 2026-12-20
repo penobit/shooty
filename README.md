@@ -79,12 +79,15 @@ This produces `dist/shooty.exe`. Run it on Windows with `shooty.exe --port 1234`
 | `B`                       | Open the weapon buy menu during the buy period                 |
 | `F`                       | Pick up or interact with a nearby dropped weapon               |
 | `G`                       | Drop your current firearm                                      |
+| `V`                       | Execute a nearby enemy from behind                             |
 | `E`                       | Inspect your current weapon                                    |
 | `H`                       | Switch weapon hand                                             |
 | `Z`                       | Switch between first and third person (free camera rooms/solo) |
 | Middle mouse button       | Ping the location at the crosshair (multiplayer)               |
 | `Tab`                     | Show/hide the multiplayer scoreboard                           |
 | `Esc`                     | Release pointer lock and open the menu                         |
+
+Choose your execution in **Settings → Controls**.
 
 ## Multiplayer
 

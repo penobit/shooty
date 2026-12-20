@@ -29,6 +29,7 @@ import type { TraversalKind } from '../systems/traversal.ts';
 import { DEFAULT_SKIN, type SkinKey } from '../skins/definitions.ts';
 import { applyDownedPose, applyRevivePose } from '../systems/downed-pose.ts';
 import { castImpactRay, getImpactTargets } from '../core/raycaster.ts';
+import { getExecutionActor, poseExecutionActor } from '../systems/execution-coordinator.ts';
 
 // One avatar per remote player. Poses arrive at ~20 Hz and are rendered INTERP_DELAY seconds
 // in the past so there are normally two snapshots to interpolate between.
@@ -366,6 +367,10 @@ export function teleportAvatar(
   av.group.position.set(x, y, z);
   av.group.rotation.y = yaw + Math.PI;
   av.speed = 0;
+  av.sprinting = false;
+  av.crouchBlend = 0;
+  av.proneBlend = 0;
+  av.slideBlend = 0;
   av.lastWeapon = weapon;
   av.knifeSwing = 0;
   av.firingHand = undefined;
@@ -377,6 +382,18 @@ export function teleportAvatar(
   av.downed = false;
   av.downedBlend = 0;
   av.actionBlend = 0;
+  av.body.position.set(0, 0, 0);
+  av.body.rotation.set(0, 0, 0);
+  av.body.scale.set(1, 1, 1);
+  const rig = av.body.userData as EnemyUserData;
+  rig.upper.position.set(0, 0, 0);
+  rig.upper.rotation.set(0, 0, 0);
+  rig.hips.position.set(0, 0, 0);
+  rig.hips.rotation.set(0, 0, 0);
+  for (const joint of [rig.legL, rig.legR, rig.kneeL, rig.kneeR, rig.footL, rig.footR]) {
+    joint.rotation.set(0, 0, 0);
+  }
+  rig.walkW = 0;
   av.group.visible = true;
   av.tag.visible = false;
 }
@@ -597,7 +614,8 @@ export function updateAvatars(dt: number): void {
   const rt = now() - INTERP_DELAY;
   for (const av of avatars.values()) {
     const g = av.group;
-    if (av.dead) {
+    const execution = getExecutionActor(av.id);
+    if (av.dead && !execution) {
       g.visible = false;
       continue;
     }
@@ -628,6 +646,7 @@ export function updateAvatars(dt: number): void {
       av.sprinting = pose.sprinting;
       av.lastWeapon = pose.weapon;
     }
+    if (execution) g.visible = true;
     if (!g.visible) continue;
 
     const body = av.body;
@@ -664,7 +683,7 @@ export function updateAvatars(dt: number): void {
     const unarmed = av.lastWeapon === 'unarmed';
     const holdingKnife = av.lastWeapon === 'knife';
     u.gun.visible = !unarmed && !holdingKnife && !handsBusy;
-    if (!holdingKnife && isWeaponKey(av.lastWeapon) && av.lastWeapon !== 'knife') {
+    if (!execution && !holdingKnife && isWeaponKey(av.lastWeapon) && av.lastWeapon !== 'knife') {
       displayHeldFirearm(u.gun, av.lastWeapon, pose?.customization);
       if (av.lastWeapon === 'elites' && u.flashT > 0 && av.firingHand) {
         selectWorldPistolMuzzle(u.gun, av.firingHand);
@@ -704,7 +723,8 @@ export function updateAvatars(dt: number): void {
     u.kneeR.rotation.x += crouchPose * 1.05;
     u.footL.rotation.x += crouchPose * -0.55;
     u.footR.rotation.x += crouchPose * -0.55;
-    u.upper.position.y = -crouchPose * 0.16;
+    // Special poses offset the torso around the waist. Rebuild the base pose every frame.
+    u.upper.position.set(0, u.hips.position.y + crouchPose * 0.02, 0);
     u.upper.rotation.x += crouchPose * 0.08;
     u.hips.position.y = THREE.MathUtils.lerp(u.hips.position.y, -0.48, slidePose);
     u.upper.position.y = THREE.MathUtils.lerp(u.upper.position.y, -0.48, slidePose);
@@ -724,7 +744,20 @@ export function updateAvatars(dt: number): void {
     applyDownedPose(u, body, av.downedBlend, av.animTime, av.speed > 0 ? 1 : 0);
     if (av.actionBlend > 0) applyRevivePose(u, body, av.actionBlend, av.animTime, pose?.action);
 
-    u.muzzleFlash.visible = u.flashT > 0;
+    if (execution) {
+      g.position.copy(execution.position);
+      g.rotation.y = execution.yaw + Math.PI;
+      body.rotation.set(0, 0, 0);
+      body.rotation.x = execution.bodyPitch;
+      body.position.set(0, 0, 0);
+      body.scale.set(1, 1, 1);
+      u.gun.visible = execution.pistolVisible;
+      av.knife.visible = execution.role === 'attacker' && execution.style === 'knife';
+      if (u.gun.visible) displayHeldFirearm(u.gun, 'pistol');
+      poseExecutionActor(u, execution);
+    }
+
+    u.muzzleFlash.visible = execution ? execution.pistolFlash : u.flashT > 0;
     if (u.muzzleFlash.visible) u.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.4);
 
     if (av.hitFlash > 0) {

@@ -12,6 +12,7 @@ import {
 import { DEFAULT_MAP, MAPS, isMapKey } from '../maps/definitions.ts';
 import { getBombSites } from '../maps/bomb-sites.ts';
 import { applyDamage, applyDownedDamage, applyPlate, regenerate } from '../systems/vitals.ts';
+import { executionPositionValid } from '../systems/execution-geometry.ts';
 import { loadoutWeapons, sameLoadout, type Loadout } from '../weapons/loadout.ts';
 import { isSkinKey, type SkinKey } from '../skins/definitions.ts';
 import { WEAPON_MAG_SIZE, type WeaponKey } from '../weapons/types.ts';
@@ -421,6 +422,9 @@ export class Host {
         break;
       case 'hit':
         this.hit(id, msg.target, msg.damage, msg.headshot === true, msg.grenade === true);
+        break;
+      case 'execute':
+        this.execute(id, msg.target, msg.kind);
         break;
       case 'grenade':
         this.grenade(id, msg);
@@ -865,6 +869,43 @@ export class Host {
       vz: g.vz,
     };
     for (const other of this.players.values()) if (other !== p) this.sendTo(other, out);
+  }
+
+  execute(id: string, targetId: string, kind: import('./protocol.ts').ExecutionKind): void {
+    const attacker = this.players.get(id);
+    const target = this.players.get(targetId);
+    if (
+      this.phase !== 'playing' ||
+      this.round?.phase === 'pre' ||
+      !attacker ||
+      !target ||
+      attacker === target ||
+      !attacker.info.alive ||
+      attacker.info.downed ||
+      attacker.action ||
+      !target.info.alive ||
+      target.info.downed ||
+      (this.config.mode !== 'ffa' && attacker.info.team === target.info.team) ||
+      !attacker.pose ||
+      !target.pose
+    )
+      return;
+    if (!executionPositionValid(attacker.pose, target.pose)) return;
+    const anchor = ({ x, y, z, yaw }: import('./protocol.ts').ExecutionAnchor) => ({
+      x,
+      y,
+      z,
+      yaw,
+    });
+    this.broadcast({
+      t: 'execution',
+      attacker: id,
+      target: targetId,
+      kind,
+      start: { attacker: anchor(attacker.pose), target: anchor(target.pose) },
+    });
+    this.die(target, id, this.now());
+    this.checkElimination(this.now());
   }
 
   hit(
@@ -1766,6 +1807,9 @@ export class Host {
         break;
       case 'shot':
         e.emit('shot', m);
+        break;
+      case 'execution':
+        e.emit('execution', m);
         break;
       case 'damage':
         e.emit('damage', m);

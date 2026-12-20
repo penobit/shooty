@@ -13,6 +13,53 @@ func (r *gameRoom) broadcastExcept(id string, message any) {
 	}
 }
 
+func executionPositionValid(attacker, target map[string]any) bool {
+	if attacker == nil || target == nil {
+		return false
+	}
+	ax, aok := attacker["x"].(float64)
+	ay, byok := attacker["y"].(float64)
+	az, azok := attacker["z"].(float64)
+	aw, awok := attacker["yaw"].(float64)
+	tx, tok := target["x"].(float64)
+	ty, tyok := target["y"].(float64)
+	tz, tzok := target["z"].(float64)
+	tw, twok := target["yaw"].(float64)
+	if !aok || !byok || !azok || !awok || !tok || !tyok || !tzok || !twok {
+		return false
+	}
+	dx, dz := ax-tx, az-tz
+	distance := math.Hypot(dx, dz)
+	return distance >= .1 && distance <= 1.8 && math.Abs(ay-ty) <= 1 &&
+		(dx*math.Sin(tw)+dz*math.Cos(tw))/distance >= .5 &&
+		(dx*math.Sin(aw)+dz*math.Cos(aw))/distance >= .5
+}
+
+func (r *gameRoom) execute(attacker *gameMember, message map[string]any, now time.Time) {
+	if r.phase != "playing" || (r.round != nil && r.round.phase == "pre") || !attacker.info.Alive || attacker.info.Downed || attacker.action != nil {
+		return
+	}
+	id, ok := message["target"].(string)
+	if !ok {
+		return
+	}
+	kind, ok := message["kind"].(string)
+	if !ok || (kind != "neck-snap" && kind != "kick-pistol" && kind != "knife") {
+		return
+	}
+	target := r.member(id)
+	if target == nil || target == attacker || !target.info.Alive || target.info.Downed || (r.config.Mode != "ffa" && target.info.Team == attacker.info.Team) || !executionPositionValid(attacker.pose, target.pose) {
+		return
+	}
+	anchor := func(p map[string]any) map[string]any {
+		return map[string]any{"x": p["x"], "y": p["y"], "z": p["z"], "yaw": p["yaw"]}
+	}
+	r.broadcast(map[string]any{"t": "execution", "attacker": attacker.id, "target": target.id, "kind": kind,
+		"start": map[string]any{"attacker": anchor(attacker.pose), "target": anchor(target.pose)}})
+	r.die(target, attacker, now, false)
+	r.checkElimination(now)
+}
+
 func (r *gameRoom) shot(player *gameMember, message map[string]any) {
 	if r.phase != "playing" || !player.info.Alive || player.info.Downed {
 		return

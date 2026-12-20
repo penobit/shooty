@@ -13,7 +13,12 @@ import { updateArmor } from './armor.ts';
 import { updateLocalRegen } from './player-vitals.ts';
 import { updateDeathSequence } from './game-flow.ts';
 import { isDeathCamComplete } from './death-cam.ts';
-import { updateMultiplayer, isLocalDead, isRoundFrozen } from './mp-game.ts';
+import {
+  updateMultiplayer,
+  isLocalDead,
+  isRoundFrozen,
+  flushMatchEndAfterExecution,
+} from './mp-game.ts';
 import {
   updateSoloWeaponDrops,
   updateWeaponDropVisuals,
@@ -24,6 +29,13 @@ import { updatePings } from './pings.ts';
 import { hideThirdPersonAvatar, updateThirdPersonAvatar } from './third-person-avatar.ts';
 import { updateGrenades } from './grenades.ts';
 import { updateGrenadeDrops } from './grenade-drops.ts';
+import {
+  getLocalExecutionActor,
+  isExecutionPresentationActive,
+  updateExecutionPresentation,
+  cancelExecutionPresentation,
+  poseSoloExecutionTarget,
+} from './execution-coordinator.ts';
 
 // Bomb pre-round countdown: the player may look around and switch weapons, but movement,
 // jumping, stance changes and firing are held back until the round goes live.
@@ -44,19 +56,26 @@ function updateMp(dt: number): void {
   // network time never pauses: remote avatars and pose sending run even while ESC is held.
   // Only the local player's own input is frozen (mouse released, dead, or match over).
   let localSprinting = false;
+  const executing = getLocalExecutionActor() !== null;
   if (input.pointerLocked && !isLocalDead()) {
-    const { moving, sprinting } = isRoundFrozen() ? updateFrozenPlayer(dt) : updatePlayer(dt);
+    const { moving, sprinting } =
+      isRoundFrozen() || executing ? updateFrozenPlayer(dt) : updatePlayer(dt);
     localSprinting = sprinting;
     updateWeapon(dt, moving, sprinting);
     updateThirdPersonAvatar(dt, moving, sprinting);
     updateArmor(dt);
   } else if (isLocalDead()) {
-    hideThirdPersonAvatar();
+    if (executing) updateThirdPersonAvatar(dt, false, false);
+    else hideThirdPersonAvatar();
+  } else if (executing) {
+    updateThirdPersonAvatar(dt, false, false);
   }
   updateImpacts(dt);
   updateGlass(dt);
   updateGrenades(dt);
   updateMultiplayer(dt, localSprinting);
+  updateExecutionPresentation(dt);
+  flushMatchEndAfterExecution();
   const isPlaying = input.pointerLocked && !isLocalDead() && !game.gameOver;
   updateWeaponPickupPrompt(isPlaying);
   updateGrenadeDrops(dt, isPlaying && !isRoundFrozen());
@@ -67,16 +86,25 @@ function updateMp(dt: number): void {
 
 export function update(dt: number): void {
   updatePings();
-  if (!game.started) return;
+  if (!game.started) {
+    cancelExecutionPresentation();
+    return;
+  }
   if (game.mode === 'mp') {
     // after the match ended the world is frozen
     updateWeaponDropVisuals(dt);
-    if (!game.gameOver) updateMp(dt);
+    if (!game.gameOver || isExecutionPresentationActive()) updateMp(dt);
+    else {
+      cancelExecutionPresentation();
+      flushMatchEndAfterExecution();
+      hideThirdPersonAvatar();
+    }
     return;
   }
 
   // world is frozen on the start screen, after game over, and while the mouse is released (ESC)
   if (game.gameOver) {
+    cancelExecutionPresentation();
     cancelWeaponInspect();
     updateWeaponPickupPrompt(false);
     hideThirdPersonAvatar();
@@ -94,6 +122,17 @@ export function update(dt: number): void {
     return;
   }
   if (!input.pointerLocked) return;
+
+  if (getLocalExecutionActor()) {
+    input.mouseDown = false;
+    input.secondaryDown = false;
+    input.adsHeld = false;
+    updateThirdPersonAvatar(dt, false, false);
+    poseSoloExecutionTarget();
+    updateExecutionPresentation(dt);
+    updateHUD();
+    return;
+  }
 
   const { moving, sprinting } = updatePlayer(dt);
   updateSoloWeaponDrops(dt);

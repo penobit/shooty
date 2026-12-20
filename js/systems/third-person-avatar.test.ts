@@ -416,3 +416,4 @@ describe('local third-person avatar', () => {
     resetHoldActions();
   });
 });
+vi.mock('./execution-coordinator.ts', () => ({ getLocalExecutionActor: () => null }));

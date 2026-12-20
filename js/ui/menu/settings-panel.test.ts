@@ -21,6 +21,7 @@ beforeEach(() => {
   localStorage.clear();
   store.setSetting('fps.quality', 'medium');
   store.setSetting('fps.showFps', false);
+  store.setSetting('fps.executionType', 'neck-snap');
 });
 
 afterEach(() => {
@@ -125,6 +126,29 @@ describe('settings panel', () => {
     );
     reload?.dispatchEvent(new Event('focusin'));
     expect(panel.querySelector('.setInfoText')?.textContent).toBe('Bound to R.');
+  });
+
+  it('selects and synchronizes the execution preference', () => {
+    const panel = mount('controls');
+    const row = panel.querySelector<HTMLElement>('[data-setting="execution"]');
+    expect([...row!.querySelectorAll('.setOpt')].map((button) => button.textContent)).toEqual([
+      'NECK SNAP',
+      'KICK AND PISTOL',
+      'SLIT THROAT',
+    ]);
+    expect(activeValue(panel, 'execution')).toBe('neck-snap');
+    row?.querySelector<HTMLButtonElement>('[data-value="kick-pistol"]')?.click();
+    expect(activeValue(panel, 'execution')).toBe('kick-pistol');
+    expect(
+      store.getSetting('fps.executionType', (v): v is string => typeof v === 'string', ''),
+    ).toBe('kick-pistol');
+    row
+      ?.querySelector('.setSeg')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(activeValue(panel, 'execution')).toBe('knife');
+    expect(row?.querySelector('[data-value="knife"]')?.getAttribute('aria-checked')).toBe('true');
+    store.setSetting('fps.executionType', 'neck-snap');
+    expect(activeValue(panel, 'execution')).toBe('neck-snap');
   });
 
   it('toggles the FPS counter from the interface category', () => {

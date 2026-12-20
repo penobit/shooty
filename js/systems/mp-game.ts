@@ -1,4 +1,12 @@
 import { requestGameControl, exitGameControl } from './touch-session.ts';
+import {
+  startExecutionPresentation,
+  cancelExecutionPresentation,
+  getLocalExecutionActor,
+  cancelExecutionActor,
+  isExecutionPresentationActive,
+} from './execution-coordinator.ts';
+import { executionPositionValid } from './execution-geometry.ts';
 import * as THREE from 'three';
 import { scene, camera } from '../core/scene.ts';
 import { player } from '../entities/player.ts';
@@ -41,6 +49,7 @@ import {
   START_PLATES,
   TEAM_SPAWNS,
   type GameMode,
+  type HostMsg,
   type PoseState,
   type RoundState,
   type Session,
@@ -58,6 +67,7 @@ import {
   avatarShot,
   avatarDamaged,
   getAvatarPosition,
+  getAvatarPose,
   getAvatarWeapon,
   getAvatarTeam,
   setTeammateTagsVisible,
@@ -114,6 +124,8 @@ const MOVE_EPS = 0.5; // m/s of horizontal travel that counts as "moving"
 const WEAPON_REQUEST_TIMEOUT = 1500;
 
 let session: Session | null = null;
+let pendingMatchEnd: Extract<HostMsg, { t: 'end' }> | null = null;
+let pendingExecutionDeath: { killerId?: string } | null = null;
 let voice: VoiceChat | null = null;
 export function startRoomVoice(s: Session): void {
   stopRoomVoice();
@@ -190,6 +202,28 @@ export function isFriendly(id: string): boolean {
 
 export function sendMultiplayerPing(target: PingTarget): void {
   if (session && !dead && !game.gameOver) session.sendPing(target);
+}
+
+export function mpExecute(kind: import('../net/protocol.ts').ExecutionKind): void {
+  if (!session || dead || isRoundFrozen() || !session.sendExecution) return;
+  const from = {
+    x: player.pos.x,
+    y: player.pos.y - player.stanceHeight,
+    z: player.pos.z,
+    yaw: player.yaw,
+  };
+  const target = session.lobby.players
+    .filter((p) => p.id !== session?.myId && p.alive && !p.downed && !isFriendlyTeam(p.team))
+    .map((p) => ({ id: p.id, pose: getAvatarPose(p.id) }))
+    .filter((p) => p.pose && executionPositionValid(from, p.pose))
+    .sort(
+      (a, b) =>
+        Math.hypot(from.x - a.pose!.x, from.z - a.pose!.z) -
+        Math.hypot(from.x - b.pose!.x, from.z - b.pose!.z),
+    )[0];
+  if (!target) return;
+  sendLocalPose(session);
+  session.sendExecution(target.id, kind);
 }
 
 export function getMultiplayerEnemyTargets(): { id: string; pos: THREE.Vector3 }[] {
@@ -477,8 +511,14 @@ function setDead(killerId?: string): void {
   input.secondaryDown = false;
   input.adsHeld = false;
   cancelArmorUse();
-  // Detach at the death spot, then let the death camera find the killer. The respawn
-  // countdown only appears once that reveal is over.
+  if (getLocalExecutionActor()?.role === 'victim') {
+    pendingExecutionDeath = { killerId };
+  } else {
+    beginDeathCamera(killerId);
+  }
+}
+
+function beginDeathCamera(killerId?: string): void {
   const killer = killerId ? session?.lobby.players.find((p) => p.id === killerId) : undefined;
   startDeathCam(killer ? getAvatarPosition(killer.id) : undefined, killer?.name);
 }
@@ -567,6 +607,10 @@ function bind(s: Session): void {
     // downed/revive wiring (systems/downed.ts); its unsubscribe resets the downed state
     bindDowned(s, getMyTeam, () => s.lobby.config.mode === 'bomb'),
     s.on('lobby', () => syncAvatars(s)),
+    s.on('execution', (event) => {
+      syncAvatars(s);
+      startExecutionPresentation(event, s.myId);
+    }),
     s.on('poses', (poses) => {
       // unknown ids (late joiner) get an avatar from the roster before the pose is buffered
       syncAvatars(s);
@@ -657,7 +701,9 @@ function bind(s: Session): void {
       emit('mp:ping', m);
     }),
     s.on('respawn', (m) => {
+      cancelExecutionActor(m.id);
       if (m.id === s.myId) {
+        pendingExecutionDeath = null;
         dead = false;
         leaveSpectate();
         hideDeathOverlay();
@@ -685,9 +731,12 @@ function bind(s: Session): void {
       leaveSpectate();
       freezeWorld();
       updateHUD();
-      emit('mp:end', m);
+      if (isExecutionPresentationActive()) pendingMatchEnd = m;
+      else emit('mp:end', m);
     }),
     s.on('closed', (reason) => {
+      pendingMatchEnd = null;
+      cancelExecutionPresentation();
       stopLoadoutWindow(false);
       freezeWorld();
       emit('mp:closed', reason);
@@ -789,6 +838,9 @@ export function startMultiplayerMatch(s: Session): void {
 // Detach from the session and tear down the match world. Mode stays 'mp' (frozen) until
 // leaveMultiplayer(); calling this twice is harmless.
 export function stopMultiplayerMatch(): void {
+  pendingMatchEnd = null;
+  pendingExecutionDeath = null;
+  cancelExecutionPresentation();
   resetGrenades();
   stopLoadoutWindow(false);
   for (const off of unsubs) off();
@@ -808,6 +860,13 @@ export function stopMultiplayerMatch(): void {
   if (game.mode === 'mp' && session) freezeWorld();
   session = null;
   matchMode = null;
+}
+
+export function flushMatchEndAfterExecution(): void {
+  if (!pendingMatchEnd || isExecutionPresentationActive()) return;
+  const end = pendingMatchEnd;
+  pendingMatchEnd = null;
+  emit('mp:end', end);
 }
 
 // Leave the match: back to the solo start menu.
@@ -852,7 +911,11 @@ export function updateMultiplayer(dt: number, localSprinting: boolean): void {
   lastX = player.pos.x;
   lastZ = player.pos.z;
 
-  if (dead) {
+  if (dead && !game.gameOver && !getLocalExecutionActor()) {
+    if (pendingExecutionDeath) {
+      beginDeathCamera(pendingExecutionDeath.killerId);
+      pendingExecutionDeath = null;
+    }
     updateDeathCam(dt);
     if (isDeathCamComplete()) {
       showDeathOverlay();

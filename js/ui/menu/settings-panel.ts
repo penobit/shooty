@@ -15,6 +15,7 @@ import {
   type QualityPreset,
 } from '../../settings/quality.ts';
 import { onStoreChange } from '../../storage/store.ts';
+import { getExecutionType, setExecutionType } from '../../settings/execution.ts';
 import { KEYBIND_GROUPS } from './settings-keybinds.ts';
 
 export type SettingsCategory = 'graphics' | 'controls' | 'interface';
@@ -38,7 +39,7 @@ const CATEGORY_INFO: Record<SettingsCategory, InfoContent> = {
   },
   controls: {
     title: 'CONTROLS',
-    text: 'Keyboard and mouse bindings. Bindings are fixed in this build.',
+    text: 'Execution preference and keyboard and mouse bindings. Bindings are fixed in this build.',
   },
   interface: {
     title: 'INTERFACE',
@@ -89,6 +90,10 @@ const QUALITY_INFO: InfoContent = {
 const FPS_INFO: InfoContent = {
   title: 'SHOW FPS COUNTER',
   text: 'Shows the current frame rate in the corner of the screen.',
+};
+const EXECUTION_INFO: InfoContent = {
+  title: 'EXECUTION TYPE',
+  text: 'Choose the execution performed against a downed opponent.',
 };
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -155,9 +160,17 @@ export class SettingsPanelElement extends HTMLElement {
     if (!this.built) return;
     const quality = getQualityName();
     const fps = onOff(isFpsShown()).toLowerCase();
+    const execution = getExecutionType();
     for (const b of this.querySelectorAll<HTMLButtonElement>('.setOpt')) {
       const group = b.closest<HTMLElement>('[data-setting]')?.dataset.setting;
-      const current = group === 'quality' ? quality : group === 'fps' ? fps : null;
+      const current =
+        group === 'quality'
+          ? quality
+          : group === 'fps'
+            ? fps
+            : group === 'execution'
+              ? execution
+              : null;
       const on = b.dataset.value === current;
       b.classList.toggle('active', on);
       b.setAttribute('aria-checked', String(on));
@@ -254,6 +267,19 @@ export class SettingsPanelElement extends HTMLElement {
         ),
       );
     } else {
+      body.append(
+        this.segRow(
+          'execution',
+          'EXECUTION TYPE',
+          EXECUTION_INFO,
+          [
+            { value: 'neck-snap', label: 'NECK SNAP' },
+            { value: 'kick-pistol', label: 'KICK AND PISTOL' },
+            { value: 'knife', label: 'SLIT THROAT' },
+          ],
+          setExecutionType,
+        ),
+      );
       const groups = el('div', 'setBindGroups');
       for (const group of KEYBIND_GROUPS) {
         const section = el('section', 'setBindGroup');

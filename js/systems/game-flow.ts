@@ -23,6 +23,7 @@ import { resetLocalVitals } from './player-vitals.ts';
 import { resetVitalsEffects, setLocalDownedVisual } from '../ui/vitals-overlay.ts';
 import { START_PLATES } from '../net/protocol.ts';
 import { cancelGrenadeThrow, resetGrenades } from './grenades.ts';
+import { cancelExecutionPresentation } from './execution-coordinator.ts';
 
 const DEATH_MENU_DELAY = 5; // safety stop if the death camera never completes
 let deathTimer = -1; // < 0 when not dying
@@ -75,6 +76,7 @@ export function updateDeathSequence(dt: number): void {
 }
 
 export function resetGame(): void {
+  cancelExecutionPresentation();
   deathTimer = -1;
   resetDeathCam();
   hideSlideLegs();

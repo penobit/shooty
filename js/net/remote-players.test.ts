@@ -199,6 +199,29 @@ it('tracks poses, deaths, teleports, tags, and collision bodies', () => {
   expect(avatar.group.visible).toBe(true);
 });
 
+it('clears stale body and waist offsets on respawn and regular posing', () => {
+  const avatar = ensureAvatar({ id: 'bob', name: 'Bob', team: 1 });
+  const { hips, upper, kneeL } = avatar.body.userData;
+  avatar.proneBlend = 1;
+  avatar.crouchBlend = 1;
+  avatar.slideBlend = 1;
+  avatar.body.rotation.x = 1.42;
+  hips.position.y = -0.5;
+  kneeL.rotation.x = 1.3;
+  upper.position.set(0.2, 0.5, -0.8);
+  teleportAvatar('bob', 4, 2, 6, 0);
+  expect(avatar.body.rotation.x).toBe(0);
+  expect(avatar.proneBlend + avatar.crouchBlend + avatar.slideBlend).toBe(0);
+  expect(upper.position.toArray()).toEqual([0, 0, 0]);
+  expect(hips.position.y).toBe(0);
+  expect(kneeL.rotation.x).toBe(0);
+
+  upper.position.z = -0.8;
+  hips.position.y = -0.08;
+  updateAvatars(0.016);
+  expect(upper.position.toArray()).toEqual([0, -0.08, 0]);
+});
+
 it('draws name tags with a 2d canvas context', () => {
   const ctx = {
     fillStyle: '',
@@ -507,3 +530,4 @@ it('renders everyone as an enemy in free for all', () => {
   clearAvatars();
   expect(isFfaMode()).toBe(false);
 });
+vi.mock('../systems/execution-coordinator.ts', () => ({ getExecutionActor: () => null }));

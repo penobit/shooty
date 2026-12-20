@@ -227,3 +227,4 @@ describe('solo game flow', () => {
     expect(msgEl.classList.contains('hidden')).toBe(true);
   });
 });
+vi.mock('./execution-coordinator.ts', () => ({ cancelExecutionPresentation: vi.fn() }));

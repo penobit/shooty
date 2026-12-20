@@ -326,6 +326,124 @@ describe('model construction and lifecycle', () => {
     }
   });
 
+  it('keeps the neck-snap hands on the animated victim through the grab', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const { applyExecutionPose, applyNeckSnapGrip } =
+      await import('../systems/execution-presentation.ts');
+    const victim = buildEnemyModel();
+    victim.position.set(6, 1, -3);
+    const yaw = 0.75;
+    victim.rotation.y = yaw + Math.PI;
+    for (const skin of ['soldier', 'pouria-vali'] as const) {
+      const attacker = buildEnemyModel(skin);
+      attacker.position
+        .copy(victim.position)
+        .add(new THREE.Vector3(Math.sin(yaw) * 0.43, 0, Math.cos(yaw) * 0.43));
+      attacker.rotation.y = victim.rotation.y;
+      for (const progress of [0.36, 0.54, 0.63]) {
+        applyExecutionPose(
+          victim.userData as import('../systems/enemy-ai.ts').EnemyUserData,
+          'neck-snap',
+          'victim',
+          progress,
+        );
+        const rig = attacker.userData as import('../systems/enemy-ai.ts').EnemyUserData;
+        applyExecutionPose(rig, 'neck-snap', 'attacker', progress);
+        applyNeckSnapGrip(rig, progress, victim.position, yaw);
+        const head = victim.userData.head as THREE.Group;
+        for (const [side, hand] of [
+          [1, rig.handL],
+          [-1, rig.handR],
+        ] as const) {
+          const contact = head.localToWorld(new THREE.Vector3(side * 0.11, 0.14, -0.015));
+          expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(contact)).toBeLessThan(
+            0.025,
+          );
+        }
+      }
+      disposeEnemyModel(attacker);
+    }
+    disposeEnemyModel(victim);
+  });
+
+  it('holds the victim and draws the blade across the front of the rig', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const { applyExecutionPose, applySlitThroatGrip } =
+      await import('../systems/execution-presentation.ts');
+    const victim = buildEnemyModel();
+    const attacker = buildEnemyModel('pouria-vali');
+    attacker.position.z = 0.35;
+    victim.rotation.y = attacker.rotation.y = Math.PI;
+    const leftContact = new THREE.Vector3(0.1, 0.16, -0.02);
+    for (const [progress, bladeX] of [
+      [0.48, 0.075],
+      [0.64, -0.075],
+    ] as const) {
+      applyExecutionPose(
+        victim.userData as import('../systems/enemy-ai.ts').EnemyUserData,
+        'knife',
+        'victim',
+        progress,
+      );
+      const rig = attacker.userData as import('../systems/enemy-ai.ts').EnemyUserData;
+      applyExecutionPose(rig, 'knife', 'attacker', progress);
+      applySlitThroatGrip(rig, progress, victim.position, 0);
+      const head = victim.userData.head as THREE.Group;
+      expect(
+        rig.handL
+          .getWorldPosition(new THREE.Vector3())
+          .distanceTo(head.localToWorld(leftContact.clone())),
+      ).toBeLessThan(0.025);
+      const blade = new THREE.Vector3(0, 0, 0.22)
+        .applyQuaternion(rig.handR.getWorldQuaternion(new THREE.Quaternion()))
+        .add(rig.handR.getWorldPosition(new THREE.Vector3()));
+      expect(
+        blade.distanceTo(head.localToWorld(new THREE.Vector3(bladeX, 0.055, 0.065))),
+      ).toBeLessThan(0.035);
+    }
+    disposeEnemyModel(victim);
+    disposeEnemyModel(attacker);
+  });
+
+  it('places the pistol in the hand with the muzzle aimed at the grounded avatar', async () => {
+    const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
+    const { displayHeldFirearm } = await import('./weapons/firearms.ts');
+    const {
+      applyExecutionPose,
+      applyExecutionPistol,
+      executionVictimPosition,
+      executionHeadPoint,
+      EXECUTION_PISTOL_SHOT,
+    } = await import('../systems/execution-presentation.ts');
+    const attacker = buildEnemyModel();
+    const rig = attacker.userData as import('../systems/enemy-ai.ts').EnemyUserData;
+    const progress = EXECUTION_PISTOL_SHOT;
+    const victimPosition = executionVictimPosition('kick-pistol', progress, new THREE.Vector3(), 0);
+    const target = executionHeadPoint(
+      'kick-pistol',
+      progress,
+      victimPosition,
+      0,
+      new THREE.Vector3(0, 0.16, 0),
+    );
+    attacker.position.set(target.x - 0.55, 0, target.z + 0.28);
+    attacker.rotation.y = Math.atan2(-0.55, 0.28) + Math.PI;
+    displayHeldFirearm(rig.gun, 'pistol');
+    applyExecutionPose(rig, 'kick-pistol', 'attacker', progress);
+    applyExecutionPistol(rig, progress, victimPosition, 0);
+    const origin = rig.muzzle.getWorldPosition(new THREE.Vector3());
+    const direction = rig.muzzle.getWorldDirection(new THREE.Vector3());
+    const toTarget = target.clone().sub(origin);
+    expect(direction.dot(toTarget)).toBeGreaterThan(0);
+    expect(toTarget.cross(direction).length()).toBeLessThan(0.025);
+    expect(
+      rig.gripR
+        .getWorldPosition(new THREE.Vector3())
+        .distanceTo(rig.handR.getWorldPosition(new THREE.Vector3())),
+    ).toBeLessThan(0.01);
+    disposeEnemyModel(attacker);
+  });
+
   it('only gives the default soldier helmet straps over the ears', async () => {
     const { buildEnemyModel, disposeEnemyModel } = await import('./characters/enemy.ts');
     const { SKIN_KEYS, DEFAULT_SKIN } = await import('../skins/definitions.ts');

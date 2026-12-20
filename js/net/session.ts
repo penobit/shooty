@@ -102,6 +102,9 @@ class ClientSession implements Session {
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void {
     if (this.playing) this.client.send({ t: 'shot', ...m });
   }
+  sendExecution(target: string, kind: import('./protocol.ts').ExecutionKind): void {
+    if (this.playing) this.client.send({ t: 'execute', target, kind });
+  }
   sendHit(target: string, damage: number, headshot = false): void {
     if (this.playing)
       this.client.send({ t: 'hit', target, damage, ...(headshot ? { headshot } : {}) });

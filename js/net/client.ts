@@ -286,6 +286,9 @@ export class Client {
       case 'shot':
         this.events.emit('shot', m);
         break;
+      case 'execution':
+        this.events.emit('execution', m);
+        break;
       case 'damage':
         this.events.emit('damage', m);
         break;

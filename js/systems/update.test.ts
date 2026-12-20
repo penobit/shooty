@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./grenade-drops.ts', () => ({ updateGrenadeDrops: vi.fn() }));
 vi.mock('./grenades.ts', () => ({ updateGrenades: vi.fn() }));
+vi.mock('./execution-coordinator.ts', () => ({
+  getLocalExecutionActor: () => null,
+  isExecutionPresentationActive: () => false,
+  updateExecutionPresentation: vi.fn(),
+  cancelExecutionPresentation: vi.fn(),
+  poseSoloExecutionTarget: vi.fn(),
+}));
 
 const f = vi.hoisted(() => ({
   player: vi.fn(() => ({ moving: true, sprinting: true })),
@@ -53,6 +60,7 @@ vi.mock('./mp-game.ts', () => ({
   updateMultiplayer: f.multiplayer,
   isLocalDead: f.dead,
   isRoundFrozen: f.frozen,
+  flushMatchEndAfterExecution: vi.fn(),
 }));
 vi.mock('./weapon-drops.ts', () => ({
   updateSoloWeaponDrops: f.drops,

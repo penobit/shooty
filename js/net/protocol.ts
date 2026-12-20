@@ -235,6 +235,9 @@ export interface GrenadeDrop {
   z: number;
 }
 
+export type ExecutionKind = 'neck-snap' | 'kick-pistol' | 'knife';
+export type ExecutionAnchor = Pick<PoseState, 'x' | 'y' | 'z' | 'yaw'>;
+
 export type ClientMsg =
   | { t: 'join'; name: string; team?: TeamId }
   | { t: 'setTeam'; team: TeamId }
@@ -256,6 +259,7 @@ export type ClientMsg =
       dz: number;
     } // cosmetic fire event
   | { t: 'hit'; target: string; damage: number; headshot?: boolean; grenade?: true }
+  | { t: 'execute'; target: string; kind: ExecutionKind }
   | ({ t: 'grenade' } & GrenadeThrow)
   | { t: 'grenadePickup'; id: number; automatic: boolean }
   | { t: 'ping'; target: PingTarget }
@@ -266,6 +270,13 @@ export type ClientMsg =
 
 // host -> client(s)
 export type HostMsg =
+  | {
+      t: 'execution';
+      attacker: string;
+      target: string;
+      kind: ExecutionKind;
+      start?: { attacker: ExecutionAnchor; target: ExecutionAnchor };
+    }
   | { t: 'welcome'; you: string; lobby: LobbyState }
   | { t: 'lobby'; lobby: LobbyState }
   | { t: 'readyNotice'; message: string }
@@ -363,6 +374,7 @@ export interface RoomListing {
 }
 
 export interface SessionEvents {
+  execution: (m: Extract<HostMsg, { t: 'execution' }>) => void;
   lobby: (l: LobbyState) => void; // any lobby/roster change (also fired after join)
   readyNotice: (message: string) => void;
   start: () => void; // match begins -> gameplay must spawn local player + remote players
@@ -411,6 +423,7 @@ export interface Session {
   sendPose(s: PoseState, weapons: WeaponPose): void; // call at STATE_HZ while playing
   sendWeaponAction(revision: number, action: WeaponAction): void;
   sendShot(m: Omit<Extract<ClientMsg, { t: 'shot' }>, 't'>): void;
+  sendExecution?(target: string, kind: ExecutionKind): void;
   sendHit(target: string, damage: number, headshot?: boolean): void; // damage already includes headshot multiplier
   sendGrenade(g: GrenadeThrow): void;
   sendGrenadePickup?(id: number, automatic: boolean): void;

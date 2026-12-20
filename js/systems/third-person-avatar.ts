@@ -16,6 +16,7 @@ import { isThirdPerson, onViewModeChange } from './view-mode.ts';
 import { isLocalDowned } from './downed-state.ts';
 import { getActiveHoldAction } from './hold-action.ts';
 import { applyDownedPose, applyRevivePose } from './downed-pose.ts';
+import { getLocalExecutionActor, poseExecutionActor } from './execution-coordinator.ts';
 import type { LocalAvatar } from './third-person-avatar-types.ts';
 import {
   KNIFE_SWING_TIME,
@@ -95,7 +96,8 @@ export function getThirdPersonAvatarState(): ThirdPersonAvatarState | null {
 }
 
 export function updateThirdPersonAvatar(dt: number, _moving: boolean, sprinting: boolean): void {
-  if (!isThirdPerson()) {
+  const execution = getLocalExecutionActor();
+  if (!isThirdPerson() && !execution) {
     hideThirdPersonAvatar();
     return;
   }
@@ -108,9 +110,10 @@ export function updateThirdPersonAvatar(dt: number, _moving: boolean, sprinting:
   const holdingKnife = equipped === 'knife';
   const side = getWeaponHandSide();
 
-  syncAvatarWeapon(av, equipped, game.weaponCustomizations ?? {});
+  if (execution?.pistolVisible) syncAvatarWeapon(av, 'pistol', {});
+  else syncAvatarWeapon(av, equipped, game.weaponCustomizations ?? {});
   setThirdPersonAvatarOpacity(
-    1 - THREE.MathUtils.clamp((getThirdPersonCameraCloseness() - 0.4) / 0.5, 0, 1),
+    execution ? 1 : 1 - THREE.MathUtils.clamp((getThirdPersonCameraCloseness() - 0.4) / 0.5, 0, 1),
   );
 
   const downed = isLocalDowned();
@@ -342,7 +345,21 @@ export function updateThirdPersonAvatar(dt: number, _moving: boolean, sprinting:
   applyDownedPose(u, body, av.downedBlend, av.animTime, Math.min(1, hSpeed / 0.4));
   if (av.actionBlend > 0) applyRevivePose(u, body, av.actionBlend, av.animTime, actionKind);
 
-  u.muzzleFlash.visible = u.flashT > 0;
+  if (execution) {
+    g.visible = true;
+    g.position.copy(execution.position);
+    g.rotation.y = execution.yaw + Math.PI;
+    body.rotation.set(0, 0, 0);
+    body.rotation.x = execution.bodyPitch;
+    body.position.set(0, 0, 0);
+    body.scale.set(1, 1, 1);
+    u.gun.visible = execution.pistolVisible;
+    av.knife.visible = execution.role === 'attacker' && execution.style === 'knife';
+    av.plate.visible = false;
+    poseExecutionActor(u, execution);
+  }
+
+  u.muzzleFlash.visible = execution ? execution.pistolFlash : u.flashT > 0;
   if (u.muzzleFlash.visible) u.muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.4);
 }
 

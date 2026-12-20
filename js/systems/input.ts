@@ -14,7 +14,10 @@ import {
   isMultiplayerWeaponActionPending,
   mpInteractWithDroppedWeapon,
   cycleVoiceChat,
+  mpExecute,
 } from './mp-game.ts';
+import { getExecutionType } from '../settings/execution.ts';
+import { trySoloExecution } from './execution.ts';
 import { msgEl, showMenu, flashMessage } from '../ui/hud.ts';
 import { useArmor } from './armor.ts';
 import { camera } from '../core/scene.ts';
@@ -168,6 +171,11 @@ document.addEventListener('keydown', (e: KeyboardEvent): void => {
   }
   // Downed or busy with a hold action: no pickups, drops, switching, reloads, plates or inspect.
   if (isLocalDowned() || isHoldActionActive()) return;
+  if (!e.repeat && e.code === 'KeyV') {
+    if (game.mode === 'mp') mpExecute(getExecutionType());
+    else trySoloExecution();
+    return;
+  }
   if (!e.repeat && (e.code === 'KeyE' || e.code === 'KeyT')) {
     prepareGrenade(e.code === 'KeyE' ? 'explosive' : (game.loadout.grenade ?? 'flash'));
     return;

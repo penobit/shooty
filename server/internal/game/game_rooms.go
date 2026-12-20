@@ -315,6 +315,9 @@ func (g *GameRooms) handleMember(room *gameRoom, socket gameSocket, m map[string
 		case "hit":
 			room.hit(player, message, time.Now())
 			return
+		case "execute":
+			room.execute(player, message, time.Now())
+			return
 		case "weaponAction":
 			room.weaponAction(player, message)
 			return
