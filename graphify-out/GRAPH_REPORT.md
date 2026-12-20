@@ -1,901 +1,950 @@
-# Graph Report - game (2026-12-20)
+# Graph Report - shooty (2026-12-20)
 
 ## Corpus Check
 
-- 141 files · ~250,930 words
+- 133 files · ~280,682 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
 
-- 3339 nodes · 9393 edges · 160 communities (130 shown, 30 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 179 edges (avg confidence: 0.85)
+- 3741 nodes · 10315 edges · 169 communities (136 shown, 33 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 396 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Community Hubs (Navigation)
 
-- bomb-sites cluster
-- finishWeaponHandSwitch cluster
-- armor-plate cluster
-- Host cluster
-- setLampRing cluster
-- clearImpacts cluster
-- getWorldFirearmModel cluster
-- CameraMode cluster
-- toListenerSpace cluster
-- shatterGlassAt cluster
-- addHands cluster
-- enemy cluster
-- lineup cluster
-- raycaster cluster
-- impacts cluster
-- raycaster cluster
-- BOMB_ROUNDS cluster
-- CAMERA_MODES cluster
-- audio.test cluster
-- EnemyUserData cluster
-- armor-viewmodel cluster
-- .constructor cluster
-- enemies cluster
-- pickSpawn cluster
-- REVIVE_TIME_MS cluster
-- .clear cluster
-- bomb cluster
-- updateGlass cluster
-- hideArmorViewmodel cluster
-- getAvatarList cluster
-- corpses cluster
-- player cluster
-- client cluster
-- GAME_MODE_NAMES cluster
-- StageEnvironment cluster
-- GlassPane cluster
-- bunker cluster
-- matchmaking cluster
-- getQuality cluster
-- third-person-camera cluster
-- getSelectedMapKey cluster
-- setAvatarDowned cluster
-- buildHand cluster
-- animations cluster
-- AudioPosition cluster
-- EnemyUserData cluster
-- host-modes.test cluster
-- quality cluster
-- QualityName cluster
-- spatial cluster
-- hit-reactions cluster
-- currentLoadout cluster
-- loadout-panel cluster
-- player-card cluster
-- ui/hud cluster
-- hasTeam cluster
-- LineupMember cluster
-- glass cluster
-- hands cluster
-- emitter cluster
-- el cluster
-- enemies cluster
-- .setLoadout cluster
-- package.json cluster
-- tsconfig.json cluster
-- buildEnemyModel cluster
-- GameState cluster
-- MenuStageMode cluster
-- .send cluster
-- Client cluster
-- conn cluster
-- main cluster
-- traversal-hands cluster
-- session-lifecycle.test cluster
-- shooting.test cluster
-- lineup-environment cluster
-- ref_bun cluster
-- Session cluster
-- revive-markers cluster
-- audio cluster
-- maps/definitions cluster
-- lineup-slots cluster
-- el cluster
-- collision cluster
-- DOWNTOWN cluster
-- shell cluster
-- ui/scope cluster
-- materials cluster
-- LobbyState cluster
-- LOW_HEALTH_FRACTION cluster
-- session-host.test cluster
-- armIK cluster
-- loadout-preview cluster
-- armor-pickups cluster
-- Avatar cluster
-- lanUrls cluster
-- downed-pose cluster
-- recoil cluster
-- weapon-icon cluster
-- catalog cluster
-- killEnemy cluster
-- armor-meter cluster
-- dialog-picker cluster
-- getCorpseDebug cluster
-- .oxlintrc.json cluster
-- scripts cluster
-- ref_node_child_process cluster
-- glass.test cluster
-- shell.test cluster
-- constants cluster
-- HoldAction cluster
-- fakeLocalStorage cluster
-- ui/hud.test cluster
-- footsteps cluster
-- dependencies cluster
-- Runtime-generated textures cluster
-- toggleWeaponHand cluster
-- Multiplayer networking cluster
-- Five arenas cluster
-- Web Components UI cluster
-- conn cluster
-- Private rooms cluster
-- Lobby loadouts and spawn inventory cluster
-- Strict TypeScript cluster
-- Vitest tests for new behavior and bug fixes cluster
-- Audio files cluster
-- Character models cluster
-- Community 129
-- Community 130
-- Community 131
-- Community 132
-- Community 133
-- Community 134
-- Community 135
-- Community 136
-- Community 137
-- Community 138
-- Community 139
-- Community 140
-- Community 141
-- Community 142
-- Community 143
-- Community 144
-- Community 145
-- Community 146
-- Community 147
-- Community 148
-- Community 149
-- Community 150
-- Community 151
-- Community 152
-- Community 153
-- Community 154
-- Community 155
-- Community 159
+- Bomb
+- Protocol
+- Host
+- Animations
+- Firearms
+- Map
+- Weapon Actions
+- Weapon Drops
+- Grenades
+- Lineup Avatar
+- Grenade Effects
+- Third Person Aim
+- Mp Game
+- Multiplayer
+- Revive Hands
+- Quality
+- View Mode
+- Third Person Avatar Pose
+- Readme
+- Actions
+- Enemy Ai
+- Remote Players
+- Armor Viewmodel
+- Validate
+- Movement Physics
+- Loadout
+- Store
+- Traversal Pose
+- Rooms
+- Traversal
+- Audio.Test
+- Lobby View
+- Hud
+- Room Geometry
+- Third Person Camera
+- Game Rooms Test
+- Multiplayer 2
+- Death Cam
+- Transport
+- Map 2
+- Spectate
+- Textures
+- Menu Stage
+- Round Hud
+- Third Person Avatar
+- Lineup Slots
+- Loop
+- Armor
+- Package
+- Downed
+- Weapons
+- Pings
+- Downtown
+- Multiplayer.Test
+- Matchmaking
+- Corpses
+- Glass
+- Customization
+- Hit Reactions
+- Types
+- Session
+- Session Host.Test
+- Loadout Panel
+- Player Card
+- Player Vitals
+- Mp Game.Test
+- Inventory
+- Lineup Plate
+- Lineup
+- Shell
+- Maps
+- Lineup Avatar 2
+- Geometry
+- Audio
+- Lineup Stage
+- Lineup Environment
+- Loadout Panel 2
+- Lan Server
+- Game Rooms 2
+- Tsconfig
+- Game Rooms 3
+- Minimap
+- Validate 2
+- Map 3
+- Impacts
+- Client
+- Host Bomb.Test
+- Menu Stage 2
+- Bunker
+- Voice
+- Shell.Test
+- Types 2
+- Traversal Hands
+- Protocol 2
+- Compile Go
+- Store.Test
+- Session 2
+- Revive Markers
+- Vite.Config
+- Vitals
+- Armor Pickups
+- Corpses.Test
+- Loadout Preview
+- Settings Panel
+- Round Hud 2
+- Definitions
+- Downtown 2
+- Character Panel
+- Materials
+- Vitals Overlay
+- Downed 2
+- Voice.Test
+- Package 2
+- Lan Server.Test
+- Impacts 2
+- Weapon Icon
+- Room Browser
+- Multiplayer Loader
+- Host Extra.Test
+- Downed Pose
+- Hold Action Prompt
+- Compile
+- Impacts 3
+- Store 2
+- Enemy Rig
+- Armor Meter
+- Dialog Picker
+- Match Search
+- Impacts 4
+- Bomb Sites
+- Corpses 2
+- Traversal Path
+- Lobby View 2
+- .Oxlintrc
+- Lighting
+- Enemy
+- Corpses 3
+- Armor Bar
+- Toast
+- Jungle
+- Hud.Test
+- Multiplayer 3
+- Hold Action
+- Session Lifecycle.Test
+- Session Rooms.Test
+- Readme 2
+- Icons
+- Host.Test
+- Hello Kitty
+- Multiplayer 4
+- Agents
+- Agents 2
+- Agents 3
+- Readme 3
+- Batman
+- Link
+- Morty
+- Pouria Vali
+- Rick
+- Soldier
+- Spider Man
+- Readme 4
+- Readme 5
+- Readme 6
+- Go
 
 ## God Nodes (most connected - your core abstractions)
 
-1. `vitest` - 145 edges
-2. `three` - 122 edges
+1. `vitest` - 154 edges
+2. `three` - 128 edges
 3. `Host` - 105 edges
-4. `TeamId` - 54 edges
-5. `game` - 43 edges
-6. `Session` - 40 edges
-7. `bind()` - 40 edges
-8. `camera` - 36 edges
-9. `player` - 36 edges
-10. `getGroundHeight()` - 34 edges
+4. `TeamId` - 55 edges
+5. `gameRoom` - 50 edges
+6. `game` - 45 edges
+7. `Session` - 39 edges
+8. `player` - 38 edges
+9. `camera` - 37 edges
+10. `bind()` - 35 edges
 
 ## Surprising Connections (you probably didn't know these)
 
+- `Placeholder frontend assets file` --conceptually_related_to--> `Development Go multiplayer server` [AMBIGUOUS]
+  server/go/assets/placeholder.txt → README.md
 - `Entry` --references--> `RoomListing` [EXTRACTED]
   server/lan-server.ts → js/net/protocol.ts
-- `sanitizeListing()` --calls--> `isMapKey()` [EXTRACTED]
-  server/lan-server.ts → js/maps/definitions.ts
-- `SpectateCandidate` --references--> `TeamId` [EXTRACTED]
-  js/systems/spectate.ts → js/net/protocol.ts
-- `RoundHudView` --references--> `TeamId` [EXTRACTED]
-  js/ui/round-hud.ts → js/net/protocol.ts
-- `PlateInfo` --references--> `TeamId` [EXTRACTED]
-  js/ui/lobby/lineup-plate.ts → js/net/protocol.ts
+- `Room` --references--> `Host` [EXTRACTED]
+  server/game-rooms.ts → js/net/host.ts
+- `sanitizeListing()` --calls--> `isCameraMode()` [EXTRACTED]
+  server/lan-server.ts → js/net/protocol.ts
+- `sanitizeListing()` --calls--> `isGameMode()` [EXTRACTED]
+  server/lan-server.ts → js/net/protocol.ts
 
 ## Import Cycles
 
 - 2-file cycle: `js/systems/traversal-path.ts -> js/systems/traversal.ts -> js/systems/traversal-path.ts`
-- 2-file cycle: `js/systems/grenades.ts -> js/systems/input.ts -> js/systems/grenades.ts`
 - 2-file cycle: `js/systems/grenades.ts -> js/systems/mp-game.ts -> js/systems/grenades.ts`
-- 2-file cycle: `js/systems/grenades.ts -> js/systems/shooting.ts -> js/systems/grenades.ts`
-- 2-file cycle: `js/systems/mp-game.ts -> js/ui/hud.ts -> js/systems/mp-game.ts`
+- 2-file cycle: `js/systems/ads.ts -> js/systems/input.ts -> js/systems/ads.ts`
 - 2-file cycle: `js/systems/input.ts -> js/systems/mp-game.ts -> js/systems/input.ts`
 - 2-file cycle: `js/systems/input.ts -> js/systems/weapon-actions.ts -> js/systems/input.ts`
-- 2-file cycle: `js/systems/ads.ts -> js/systems/input.ts -> js/systems/ads.ts`
+- 2-file cycle: `js/systems/mp-game.ts -> js/systems/weapon-update.ts -> js/systems/mp-game.ts`
+- 2-file cycle: `js/systems/mp-game.ts -> js/ui/hud.ts -> js/systems/mp-game.ts`
 - 3-file cycle: `js/entities/glass.ts -> js/world/collision.ts -> js/world/map.ts -> js/entities/glass.ts`
-- 3-file cycle: `js/systems/grenades.ts -> js/systems/shooting.ts -> js/systems/mp-game.ts -> js/systems/grenades.ts`
-- 3-file cycle: `js/systems/ads.ts -> js/systems/input.ts -> js/systems/weapon-inspect.ts -> js/systems/ads.ts`
-- 3-file cycle: `js/systems/grenades.ts -> js/systems/mp-game.ts -> js/systems/input.ts -> js/systems/grenades.ts`
+- 3-file cycle: `js/systems/enemy-ai.ts -> js/systems/game-flow.ts -> js/systems/grenades.ts -> js/systems/enemy-ai.ts`
+- 3-file cycle: `js/systems/ads.ts -> js/systems/input.ts -> js/systems/mp-game.ts -> js/systems/ads.ts`
+- 3-file cycle: `js/systems/input.ts -> js/systems/mp-game.ts -> js/systems/weapon-actions.ts -> js/systems/input.ts`
 - 3-file cycle: `js/systems/downed.ts -> js/systems/input.ts -> js/systems/mp-game.ts -> js/systems/downed.ts`
 - 3-file cycle: `js/systems/grenades.ts -> js/systems/input.ts -> js/systems/mp-game.ts -> js/systems/grenades.ts`
-- 3-file cycle: `js/systems/input.ts -> js/systems/mp-game.ts -> js/systems/weapon-actions.ts -> js/systems/input.ts`
+- 3-file cycle: `js/systems/input.ts -> js/systems/mp-game.ts -> js/systems/weapon-update.ts -> js/systems/input.ts`
 - 3-file cycle: `js/systems/input.ts -> js/systems/weapon-drops.ts -> js/systems/weapon-actions.ts -> js/systems/input.ts`
+- 3-file cycle: `js/systems/ads.ts -> js/systems/input.ts -> js/systems/weapon-inspect.ts -> js/systems/ads.ts`
 - 3-file cycle: `js/systems/input.ts -> js/ui/hud.ts -> js/systems/mp-game.ts -> js/systems/input.ts`
-- 3-file cycle: `js/systems/enemy-ai.ts -> js/systems/game-flow.ts -> js/systems/grenades.ts -> js/systems/enemy-ai.ts`
-- 3-file cycle: `js/systems/grenades.ts -> js/ui/hud.ts -> js/systems/mp-game.ts -> js/systems/grenades.ts`
+- 3-file cycle: `js/systems/armor.ts -> js/ui/hud.ts -> js/systems/mp-game.ts -> js/systems/armor.ts`
 - 3-file cycle: `js/systems/mp-game.ts -> js/systems/weapon-actions.ts -> js/ui/hud.ts -> js/systems/mp-game.ts`
+- 3-file cycle: `js/systems/grenades.ts -> js/ui/hud.ts -> js/systems/mp-game.ts -> js/systems/grenades.ts`
 
 ## Hyperedges (group relationships)
 
-- **Lobby to match flow** — multiplayer_lobby_loadouts, multiplayer_lobby_countdown, multiplayer_bots, multiplayer_quick_match [EXTRACTED 1.00]
-- **Multiplayer network stack** — multiplayer_host_server, multiplayer_peerjs_signalling, multiplayer_star_topology, multiplayer_room_directory [EXTRACTED 1.00]
+- **Multiplayer session flow** — multiplayer_lobby_flow, multiplayer_room_owner, multiplayer_bots, multiplayer_quick_match [INFERRED 0.75]
 
-## Communities (160 total, 30 thin omitted)
+## Communities (169 total, 33 thin omitted)
 
-### Community 0 - "bomb-sites cluster"
-
-Cohesion: 0.04
-Nodes (58): clearGlass(), addMesh(), addProp(), addRotatedBoxCollider(), applyAtmosphere(), applyMap(), asphaltMat, barrierMat (+50 more)
-
-### Community 1 - "finishWeaponHandSwitch cluster"
-
-Cohesion: 0.04
-Nodes (67): getArmorUseProgress(), aimTmp, aimToBodyFrame(), AIR_FALL_EXT_L, AIR_FALL_EXT_R, AIR_FALL_L, AIR_FALL_R, AIR_RISE_L (+59 more)
-
-### Community 2 - "armor-plate cluster"
-
-Cohesion: 0.08
-Nodes (47): centroid(), getBombSites(), clamp(), site(), MapDefinition, base, LogConn, pose (+39 more)
-
-### Community 3 - "Host cluster"
-
-Cohesion: 0.07
-Nodes (50): CAMERA_MODES, getLoadout(), getVoiceChat(), startRoomVoice(), stopRoomVoice(), teamColor(), backToLobby(), buildOverlays() (+42 more)
-
-### Community 4 - "setLampRing cluster"
-
-Cohesion: 0.09
-Nodes (36): AudioPosition, ENEMY_STEP_PANNER_RANGE, ENEMY_STEP_RANGE, enemyStepVolume(), SoundBank, SoundCue, sounds, calls (+28 more)
-
-### Community 5 - "clearImpacts cluster"
-
-Cohesion: 0.07
-Nodes (39): DB_NAME, DEFAULT_EMBLEM, defaultPrefs(), defaultProfile(), emit(), flushStore(), isNetMode(), isRecord() (+31 more)
-
-### Community 6 - "getWorldFirearmModel cluster"
-
-Cohesion: 0.09
-Nodes (46): shatterGlassAt(), getEnemyRenderResources(), setEnemyHitFlash(), selectWorldPistolMuzzle(), TEAM_COLORS, advanceTraversal(), applyAvatarStyle(), avatarDamaged() (+38 more)
-
-### Community 7 - "CameraMode cluster"
+### Community 0 - "Bomb"
 
 Cohesion: 0.05
-Nodes (44): LEG, ASSAULT_DIR, ASSAULT_GRIP, ASSAULT_TOP, AvatarPose, AvatarState, _basis, _bx (+36 more)
+Nodes (64): _inverse, _offset, SpatialSource, toListenerSpace(), camera, FOG_COLOR, beepInterval(), bindBombHold() (+56 more)
 
-### Community 8 - "toListenerSpace cluster"
-
-Cohesion: 0.07
-Nodes (9): MatchSearch, Session, Call, Connection, FakePeer, setup(), VoiceChat, close() (+1 more)
-
-### Community 9 - "shatterGlassAt cluster"
-
-Cohesion: 0.08
-Nodes (19): LineupMember, BODY_CLASS, createMiniPlate(), FADE_MS, hasTeam(), isTeamLobby(), lobbyLayout(), lobbyTeam() (+11 more)
-
-### Community 10 - "addHands cluster"
-
-Cohesion: 0.12
-Nodes (36): finishWeaponHandSwitch(), gunGroup, toggleWeaponHand(), createMagAmmo(), createWeaponState(), game, getEquippedWeapon(), initialLoadout (+28 more)
-
-### Community 11 - "enemy cluster"
+### Community 1 - "Protocol"
 
 Cohesion: 0.06
-Nodes (40): animateWalk(), armIK(), AXIS_X, AXIS_Y, canSeePlayer(), clamp1(), _dir, EnemyEye (+32 more)
+Nodes (65): LogConn, pose, SITES, pose, room(), HostConn, HostOptions, conn() (+57 more)
 
-### Community 12 - "lineup cluster"
-
-Cohesion: 0.07
-Nodes (42): addSoloDrop(), aimAtDrop(), applyArrivalAnim(), arm, axis, canSeeDrop(), contactEnd(), contactVel (+34 more)
-
-### Community 13 - "raycaster cluster"
-
-Cohesion: 0.08
-Nodes (40): acquireParticle(), addDecal(), Decal, DECAL_CAP, DECAL_FADE, DECAL_LIFE, decalQuat, decalRoll (+32 more)
-
-### Community 14 - "impacts cluster"
-
-Cohesion: 0.09
-Nodes (29): GameMode, PlayerInfo, RoundState, SessionOptions, aliveCounts(), bombView(), team(), buildRoundHudView() (+21 more)
-
-### Community 15 - "raycaster cluster"
-
-Cohesion: 0.08
-Nodes (33): PlayerState, WindowDef, BODY_SAMPLES, bodyTopAt(), clamp01(), CLIMB_MAX_HEIGHT, detectTraversal(), farEnd() (+25 more)
-
-### Community 16 - "BOMB_ROUNDS cluster"
-
-Cohesion: 0.08
-Nodes (32): applyHeDamage(), aimDirection, beginSpectate(), getMpRoundRemainingMs(), getMultiplayerEnemyTargets(), getMyTeam(), getOverlay(), isFriendly() (+24 more)
-
-### Community 17 - "CAMERA_MODES cluster"
+### Community 2 - "Host"
 
 Cohesion: 0.07
-Nodes (35): EnemyUserData, applyTraversalPose(), blendLeg(), blendQuat(), clearRoll(), CLIMB_KEYS, eulerTmp, gripLedge() (+27 more)
+Nodes (3): Host, otherTeam(), ClientMsg
 
-### Community 18 - "audio.test cluster"
+### Community 3 - "Animations"
 
-Cohesion: 0.09
-Nodes (37): accelerateToward(), AIR_ACCEL, airAccelerate(), applyFriction(), applyLanding(), COYOTE_TIME, createLandingState(), GROUND_ACCEL_SPRINT (+29 more)
+Cohesion: 0.05
+Nodes (61): bodyOffset, ensureModel(), hideSlideLegs(), legs, pitchAxis, updateSlideLegs(), getDualPistols(), getWeaponRestPosition() (+53 more)
 
-### Community 19 - "EnemyUserData cluster"
-
-Cohesion: 0.06
-Nodes (37): _dir, _f, FINGER_LEN, _g, _gf, _gp, GRIP, GripSpec (+29 more)
-
-### Community 20 - "armor-viewmodel cluster"
-
-Cohesion: 0.09
-Nodes (22): fake, FakeConnection, FakePeer, lobby, Emitter, Events, createPeer(), describePeerError() (+14 more)
-
-### Community 22 - "enemies cluster"
-
-Cohesion: 0.13
-Nodes (36): playTone(), getAvatar(), setAvatarDowned(), expireStaleBombAction(), syncBombHoldAction(), bindDowned(), bleedLeft(), canActLocally() (+28 more)
-
-### Community 23 - "pickSpawn cluster"
-
-Cohesion: 0.18
-Nodes (33): cleanName(), isFirearmKey(), isHoldActionKind(), isRecord(), isRoundEndReason(), isRoundPhase(), isVisibility(), isWeaponKey() (+25 more)
-
-### Community 24 - "REVIVE_TIME_MS cluster"
-
-Cohesion: 0.08
-Nodes (4): canTargetDrop(), getPoseEyeY(), ClientMsg, HostSession
-
-### Community 25 - ".clear cluster"
-
-Cohesion: 0.06
-Nodes (22): LobbyState, PoseState, WeaponPose, Snapshot, config, fake, FakeConnection, FakePeer (+14 more)
-
-### Community 26 - "bomb cluster"
-
-Cohesion: 0.09
-Nodes (36): damagePlayer(), getMpGameMode(), getMultiplayerOpponents(), leaveMultiplayer(), ammoEl, armorBreakEl, clearDamageDirections(), crosshairEl (+28 more)
-
-### Community 27 - "updateGlass cluster"
-
-Cohesion: 0.13
-Nodes (30): findSpawnSpot(), createRoom(), pickSpawn(), spotIsClear(), getWeaponDropPositionAt(), blocksWorldMove(), collidesWithWall(), wallPenetration() (+22 more)
-
-### Community 28 - "hideArmorViewmodel cluster"
-
-Cohesion: 0.12
-Nodes (28): toListenerSpace(), beepInterval(), bindBombHold(), bombDisposables, bombHoldCandidate(), BombHoldState, buildBomb(), buildSite() (+20 more)
-
-### Community 29 - "getAvatarList cluster"
-
-Cohesion: 0.09
-Nodes (20): Client, connectedClient(), DEFAULT_GAME_MODE, GrenadeThrow, isCameraMode(), isGameMode(), WeaponAction, joinRoom() (+12 more)
-
-### Community 30 - "corpses cluster"
-
-Cohesion: 0.12
-Nodes (33): getProfile(), updatePrefs(), backToMainMenu(), buildCameraPicker(), buildGameModePicker(), button(), cancelQuickMatch(), clampInt() (+25 more)
-
-### Community 31 - "player cluster"
-
-Cohesion: 0.11
-Nodes (24): camera, DOWNED_SPEED_MUL, setLocalDownedFlag(), f, input, f, f, t (+16 more)
-
-### Community 32 - "client cluster"
-
-Cohesion: 0.09
-Nodes (29): damageGlass(), DualPistol, alertEnemiesNear(), alertEnemy(), isHoldActionActive(), castThroughGlass(), fireGun(), FlashMesh (+21 more)
-
-### Community 33 - "GAME_MODE_NAMES cluster"
-
-Cohesion: 0.12
-Nodes (27): isSkinKey(), bindArrowNavigation(), bindMatchNavigation(), choiceName(), closeDialog(), closeLoadoutDialog(), Inspect, KIT_ICON_PATHS (+19 more)
-
-### Community 34 - "StageEnvironment cluster"
-
-Cohesion: 0.13
-Nodes (24): LOBBY_COUNTDOWN_MS, CAMERA_LABELS, errText(), formatClock(), formatElapsed(), goalText(), modeOf(), netLabel() (+16 more)
-
-### Community 35 - "GlassPane cluster"
-
-Cohesion: 0.11
-Nodes (26): lookBy(), updatePlayer(), getRecoilKick(), getSpreadScale(), getViewAngles(), kickScale(), patternFor(), recordShot() (+18 more)
-
-### Community 36 - "bunker cluster"
-
-Cohesion: 0.09
-Nodes (22): ENEMY_COUNT, HALF, MAP_SIZE, WALL_H, LampFixture, LAMPS, pointLights, setLampRing() (+14 more)
-
-### Community 37 - "matchmaking cluster"
-
-Cohesion: 0.09
-Nodes (18): defaultDeps, MatchmakingDeps, MatchmakingStatus, QuickMatchPrefs, rankRooms(), SEARCH_CREATE_AFTER_MS, SEARCH_POLL_MS, deps() (+10 more)
-
-### Community 38 - "getQuality cluster"
-
-Cohesion: 0.12
-Nodes (20): addGrenade(), release(), spawnRemoteGrenade(), throwGrenade(), updateControl(), consumeLoadoutUnlock(), isLoadoutPickerOpen(), isLoadoutWindowOpen() (+12 more)
-
-### Community 39 - "third-person-camera cluster"
-
-Cohesion: 0.11
-Nodes (28): candidates(), cycleSpectateTarget(), desired, dir, getSpectateTargetId(), isSpectating(), lookAt, lookMatrix (+20 more)
-
-### Community 40 - "getSelectedMapKey cluster"
+### Community 4 - "Firearms"
 
 Cohesion: 0.10
-Nodes (26): adsSpring, approach(), boom, castDir, castFraction(), desired, forward, getThirdPersonCameraCloseness() (+18 more)
+Nodes (48): addHands(), at(), ball(), cyl(), rbox(), segment(), UP, buildAK47() (+40 more)
 
-### Community 41 - "setAvatarDowned cluster"
+### Community 5 - "Map"
 
-Cohesion: 0.08
-Nodes (24): addShard(), blastGlass(), buildFragments(), createGlassPane(), GLASS_GRAVITY, GlassPane, makeShardMaterial(), paneMat (+16 more)
+Cohesion: 0.04
+Nodes (60): getWeaponDropPositionAt(), addMesh(), addProp(), addRotatedBoxCollider(), applyAtmosphere(), applyMap(), asphaltMat, barrierMat (+52 more)
 
-### Community 42 - "buildHand cluster"
+### Community 6 - "Weapon Actions"
 
 Cohesion: 0.09
-Nodes (29): bone(), buildHand(), addBatmanGauntlet(), addHandDetails(), buildHand(), buildWeaponPalm(), buildArm(), buildHand() (+21 more)
+Nodes (48): finishWeaponHandSwitch(), createMagAmmo(), createWeaponState(), game, getEquippedWeapon(), initialLoadout, getAds(), HIP_FOV (+40 more)
 
-### Community 43 - "animations cluster"
+### Community 7 - "Weapon Drops"
+
+Cohesion: 0.06
+Nodes (52): isLoadoutWindowOpen(), openRespawnLoadout(), startLoadoutWindow(), stopLoadoutWindow(), tickLoadoutWindow(), exitGameControl(), isTouchDevice(), requestGameControl() (+44 more)
+
+### Community 8 - "Grenades"
+
+Cohesion: 0.07
+Nodes (46): updateGlass(), damagePlayer(), updateDeathSequence(), _a, addGrenade(), applyHeDamage(), arm, _b (+38 more)
+
+### Community 9 - "Lineup Avatar"
+
+Cohesion: 0.04
+Nodes (52): ARM, EnemyRenderResources, EnemyUserData, FLASH_FRONT_GEO, FLASH_SIDE_GEO, HitZone, LEG, renderResources (+44 more)
+
+### Community 10 - "Grenade Effects"
+
+Cohesion: 0.05
+Nodes (48): Blast, blasts, blindLocalPlayer(), canBodyGeo, clearGrenadeEffects(), cloudDensity(), clouds, fireballGeo (+40 more)
+
+### Community 11 - "Third Person Aim"
+
+Cohesion: 0.08
+Nodes (43): damageGlass(), alertEnemiesNear(), alertEnemy(), mpReportShot(), getRecoilKick(), getSpreadScale(), getViewAngles(), kickScale() (+35 more)
+
+### Community 12 - "Mp Game"
+
+Cohesion: 0.08
+Nodes (46): getWeaponHandScale(), getAvatarPosition(), onStoreChange(), clearGrenadeDrops(), setGrenadePickupSender(), syncGrenadeDrops(), f, cancelGrenadeThrow() (+38 more)
+
+### Community 13 - "Multiplayer"
+
+Cohesion: 0.09
+Nodes (48): CAMERA_MODES, getPrefs(), updatePrefs(), getVoiceChat(), openSettingsDialog(), backToMainMenu(), buildCameraPicker(), buildGameModePicker() (+40 more)
+
+### Community 14 - "Revive Hands"
+
+Cohesion: 0.06
+Nodes (42): addBatmanGauntlet(), addHandDetails(), buildHand(), AddHandsOptions, buildWeaponPalm(), handDetails, areReviveHandsVisible(), bomb (+34 more)
+
+### Community 15 - "Quality"
+
+Cohesion: 0.07
+Nodes (45): applyQuality(), applyStoredQuality(), applySun(), FPS_KEY, getQualityName(), isBoolean(), isFpsShown(), isQualityName() (+37 more)
+
+### Community 16 - "View Mode"
+
+Cohesion: 0.08
+Nodes (34): enemies, player, PlayerState, DOWNED_SPEED_MUL, setLocalDownedFlag(), addEnemy(), h, makeEnemy() (+26 more)
+
+### Community 17 - "Third Person Avatar Pose"
+
+Cohesion: 0.05
+Nodes (47): AIR_FALL_EXT_L, AIR_FALL_EXT_R, AIR_FALL_L, AIR_FALL_R, AIR_RISE_L, AIR_RISE_R, airJoint(), dqTmp (+39 more)
+
+### Community 18 - "Readme"
+
+Cohesion: 0.05
+Nodes (47): game-fps-counter element (hidden by default), game-hud element, game-menu element (id msg), Shooty game page (index.html), game-scope element, js/main.ts module entry point, assets/styles.css stylesheet, touch-controls element (+39 more)
+
+### Community 19 - "Actions"
+
+Cohesion: 0.19
+Nodes (6): gameMember, gameRoom, gameRound, holdAction, distance(), TestPlantAndDefuse()
+
+### Community 20 - "Enemy Ai"
+
+Cohesion: 0.07
+Nodes (41): raycaster, setEnemyHitFlash(), selectWorldPistolMuzzle(), animateWalk(), armIK(), AXIS_X, AXIS_Y, canSeePlayer() (+33 more)
+
+### Community 21 - "Remote Players"
+
+Cohesion: 0.10
+Nodes (40): scene, TEAM_COLORS, advanceTraversal(), applyAvatarStyle(), avatarDamaged(), avatars, avatarShot(), breakWindowIfReached() (+32 more)
+
+### Community 22 - "Armor Viewmodel"
+
+Cohesion: 0.05
+Nodes (40): bone(), buildHand(), _dir, _f, FINGER_LEN, _g, _gf, _gp (+32 more)
+
+### Community 23 - "Validate"
+
+Cohesion: 0.16
+Nodes (36): base, host(), cleanName(), isFirearmKey(), isHoldActionKind(), isRecord(), isRoundEndReason(), isRoundPhase() (+28 more)
+
+### Community 24 - "Movement Physics"
+
+Cohesion: 0.09
+Nodes (37): shatterGlassAt(), accelerateToward(), AIR_ACCEL, airAccelerate(), applyFriction(), applyLanding(), COYOTE_TIME, createLandingState() (+29 more)
+
+### Community 25 - "Loadout"
 
 Cohesion: 0.12
-Nodes (26): hideArmorViewmodel(), ARMOR_USE_TIME, ArmorPickup, cancelArmorUse(), canUseArmorPlate(), collectPickup(), cue, finishArmorUse() (+18 more)
+Nodes (29): storeState, loadoutWithKit(), StatDefinition, FIREARM_CATALOG, FIREARM_CATEGORIES, FIREARM_KEYS, FirearmCategory, FirearmEntry (+21 more)
 
-### Community 44 - "AudioPosition cluster"
+### Community 27 - "Store"
 
-Cohesion: 0.22
-Nodes (24): addHands(), at(), ball(), cyl(), buildAug(), olive, buildAR(), REST (+16 more)
+Cohesion: 0.08
+Nodes (35): CameraMode, currentStore(), freshQualityModule(), migrateLegacyCamos(), DEFAULT_EMBLEM, defaultProfile(), isNetMode(), isRecord() (+27 more)
 
-### Community 45 - "EnemyUserData cluster"
+### Community 28 - "Traversal Pose"
+
+Cohesion: 0.07
+Nodes (34): applyTraversalPose(), blendLeg(), blendQuat(), clearRoll(), CLIMB_KEYS, eulerTmp, gripLedge(), gripWeight() (+26 more)
+
+### Community 29 - "Rooms"
+
+Cohesion: 0.10
+Nodes (14): gameSocketHandler, peer, peerDirectory, queuedSignal, roomDirectory, roomEntry, roomListing, websocketGameSocket (+6 more)
+
+### Community 30 - "Traversal"
+
+Cohesion: 0.09
+Nodes (27): BODY_SAMPLES, bodyTopAt(), clamp01(), CLIMB_MAX_HEIGHT, detectTraversal(), farEnd(), free(), FeetPosition (+19 more)
+
+### Community 31 - "Audio.Test"
+
+Cohesion: 0.07
+Nodes (11): audio, calls, fixtures, setup, GameFpsCounterElement, GameHudElement, loaded, GameMenuElement (+3 more)
+
+### Community 32 - "Lobby View"
+
+Cohesion: 0.12
+Nodes (27): MAPS, GAME_MODE_NAMES, LOBBY_COUNTDOWN_MS, CAMERA_LABELS, errText(), formatClock(), formatElapsed(), goalText() (+19 more)
+
+### Community 33 - "Hud"
+
+Cohesion: 0.09
+Nodes (34): ammoEl, armorBreakEl, crosshairEl, dmgDirRoot, DmgMarker, dmgMarkers, enemyCountEl, hitMarkerEl (+26 more)
+
+### Community 34 - "Room Geometry"
+
+Cohesion: 0.11
+Nodes (14): Box, Cylinder, inside(), inSlab(), rampHeight(), Rect, RoomGeometry, add() (+6 more)
+
+### Community 35 - "Third Person Camera"
+
+Cohesion: 0.10
+Nodes (27): adsSpring, approach(), boom, castDir, castFraction(), desired, forward, getThirdPersonCameraCloseness() (+19 more)
+
+### Community 36 - "Game Rooms Test"
 
 Cohesion: 0.13
-Nodes (25): updateSlideLegs(), getDualPistols(), getWeaponRestPosition(), knifeViewmodel, models, poseKnifeHands(), requestedHand, setActiveWeaponModel() (+17 more)
+Nodes (26): fakeGameSocket, newGameRooms(), sendGame(), TestGameRoomCreateJoinAndOwnerTransfer(), TestGameRoomLobbyControls(), TestGameRoomRejectsDuplicateIdentity(), TestGameSocketCreate(), main() (+18 more)
 
-### Community 46 - "host-modes.test cluster"
+### Community 37 - "Multiplayer 2"
+
+Cohesion: 0.10
+Nodes (29): getLoadout(), startRoomVoice(), stopRoomVoice(), backToLobby(), buildOverlays(), clearLobbyWidgets(), connect(), copyInvite() (+21 more)
+
+### Community 38 - "Death Cam"
+
+Cohesion: 0.10
+Nodes (29): awayDir, isDeathCamActive(), isDeathCamComplete(), lookAt, Phase, resetDeathCam(), setKillerLabel(), smooth() (+21 more)
+
+### Community 39 - "Transport"
+
+Cohesion: 0.12
+Nodes (17): FakeSocket, welcome(), createPeer(), describePeerError(), errKind(), loadPeerModule(), NET_TIMEOUT_MS, NetError (+9 more)
+
+### Community 40 - "Map 2"
+
+Cohesion: 0.14
+Nodes (24): createEnemy(), ENEMY_ARMOR, findSpawnSpot(), SPAWN_DISTANCES, spawnEnemies(), SpawnSpot, displayHeldFirearm, world (+16 more)
+
+### Community 41 - "Spectate"
+
+Cohesion: 0.14
+Nodes (26): FirstPersonView, getAvatarList(), candidates(), cycleSpectateTarget(), desired, getSpectateTargetId(), lookAt, lookMatrix (+18 more)
+
+### Community 42 - "Textures"
 
 Cohesion: 0.16
 Nodes (23): getQuality(), buildMaps(), canvasOf(), clamp01(), fbm(), makeBrickTexture(), makeCheckerTexture(), makeConcreteFloorMaps() (+15 more)
 
-### Community 47 - "quality cluster"
+### Community 43 - "Menu Stage"
 
-Cohesion: 0.15
-Nodes (27): clearImpacts(), hideSlideLegs(), applyStoredLoadout(), setPlateAppliedHandler(), endGame(), resetGame(), startGame(), cancelGrenadeThrow() (+19 more)
+Cohesion: 0.12
+Nodes (8): createMiniPlate(), hasTeam(), isTeamLobby(), lobbyLayout(), lobbyTeam(), MenuStage, updateMiniPlate(), webglLikelyAvailable()
 
-### Community 48 - "QualityName cluster"
+### Community 44 - "Round Hud"
 
-Cohesion: 0.13
-Nodes (23): LogConn, pose, DOWNED_MAX_HIT, LOW_HEALTH_FRACTION, MAX_ARMOR_HP, PLATE_ARMOR, REGEN_DELAY_MS, REGEN_PER_SEC (+15 more)
+Cohesion: 0.14
+Nodes (25): QuickMatchPrefs, BOMB_ROUNDS, GameMode, PlayerInfo, TEAM_NAMES, SessionOptions, aliveCounts(), bombView() (+17 more)
 
-### Community 49 - "spatial cluster"
+### Community 45 - "Third Person Avatar"
 
-Cohesion: 0.15
-Nodes (20): parseLoadout(), storeState, isWeaponCustomization(), isGrenadeKind(), isKitKey(), KIT_KEYS, KitKey, KITS (+12 more)
+Cohesion: 0.14
+Nodes (25): WeaponState, getProfile(), EnemyUserData, aimTmp, bodyAim, expK(), getThirdPersonAvatarState(), ledgeScratch (+17 more)
 
-### Community 50 - "hit-reactions cluster"
+### Community 46 - "Lineup Slots"
 
 Cohesion: 0.15
 Nodes (23): assignSlots(), assignTeamSlots(), layoutSlots(), MAX_VISIBLE_SLOTS, SEAT_ORDER, slotEntrySide(), SlotLayout, SlotMember (+15 more)
 
-### Community 51 - "currentLoadout cluster"
+### Community 47 - "Loop"
 
 Cohesion: 0.10
 Nodes (16): renderer, boot(), booted, calls, updateHandStyle(), initStore(), createUpdateHandler(), animate() (+8 more)
 
-### Community 52 - "loadout-panel cluster"
+### Community 48 - "Armor"
 
-Cohesion: 0.08
-Nodes (13): pose, makeHost(), MockConn, pose, HostConn, conn(), MockConn, pose (+5 more)
+Cohesion: 0.15
+Nodes (26): ARMOR_USE_TIME, ArmorPickup, cancelArmorUse(), canUseArmorPlate(), collectPickup(), cue, finishArmorUse(), getArmorLower() (+18 more)
 
-### Community 53 - "player-card cluster"
-
-Cohesion: 0.13
-Nodes (25): applyQuality(), applyStoredQuality(), applySun(), FPS_KEY, getQualityName(), isBoolean(), isFpsShown(), isQualityName() (+17 more)
-
-### Community 54 - "ui/hud cluster"
+### Community 49 - "Package"
 
 Cohesion: 0.10
-Nodes (25): applyReloadPose(), ease(), _grip, HAND, HAND_NO_BOLT, HandPoint, MAG_GRIP, MagState (+17 more)
+Nodes (27): dependencies, dexie@^4.4.7, peerjs@^1.5.5, three@0.160.0, devDependencies, fake-indexeddb@^6.2.9, jsdom@^31.0.1, @types/bun@^1.4.5 (+19 more)
 
-### Community 55 - "hasTeam cluster"
-
-Cohesion: 0.16
-Nodes (12): buildGrenadeIcon(), buildKitIcon(), currentLoadout(), el(), LoadoutPanelElement, LoadoutSummaryElement, weapon(), loadoutWithKit() (+4 more)
-
-### Community 56 - "LineupMember cluster"
+### Community 50 - "Downed"
 
 Cohesion: 0.14
-Nodes (16): ARM, EnemyRenderResources, FLASH_FRONT_GEO, FLASH_SIDE_GEO, HitZone, renderResources, getSpiderWebTexture(), AddHandsOptions (+8 more)
+Nodes (22): Binding, bleedLeft(), canActLocally(), collectReviveMarkers(), DownedPlayer, downedPlayers, getDownedPlayers(), getLocalDownedStatus() (+14 more)
 
-### Community 57 - "glass cluster"
+### Community 51 - "Weapons"
+
+Cohesion: 0.15
+Nodes (17): dropPosition, grenadeDrop, pose, weaponDrop, weaponInventory, eyeY(), poseNumber(), canTargetDrop() (+9 more)
+
+### Community 52 - "Pings"
+
+Cohesion: 0.15
+Nodes (19): castImpactRay(), getImpactTargets(), PingTarget, getAvatar(), sendMultiplayerPing(), acceptPing(), clearPings(), direction (+11 more)
+
+### Community 53 - "Downtown"
+
+Cohesion: 0.09
+Nodes (25): BUILDING_A, BUILDING_B, BUILDING_C, BUILDING_D, BUILDING_E, BuildingParts, BUILDINGS, BuildingSpec (+17 more)
+
+### Community 54 - "Multiplayer.Test"
+
+Cohesion: 0.09
+Nodes (13): Emitter, Events, MatchSearch, act(), enterLobby(), hooks, hud, lineupState (+5 more)
+
+### Community 55 - "Matchmaking"
 
 Cohesion: 0.12
-Nodes (5): host(), room(), Host, isWalkingOverDrop(), makeHost()
+Nodes (15): defaultDeps, findMatch(), fail(), poll(), settle(), status(), MatchmakingDeps, MatchmakingStatus (+7 more)
 
-### Community 58 - "hands cluster"
+### Community 56 - "Corpses"
 
 Cohesion: 0.08
 Nodes (25): AXES, Body, ContactPoint, Corpse, CorpseDebugBody, corpses, Joint, ju (+17 more)
 
-### Community 59 - "emitter cluster"
+### Community 57 - "Glass"
 
-Cohesion: 0.12
-Nodes (24): Blast, blasts, canBodyGeo, clearGrenadeEffects(), cloudDensity(), clouds, fireballGeo, getBlindAmount() (+16 more)
+Cohesion: 0.11
+Nodes (23): addShard(), blastGlass(), buildFragments(), clearGlass(), createGlassPane(), GLASS_GRAVITY, GlassPane, glassTargets (+15 more)
 
-### Community 60 - "el cluster"
+### Community 58 - "Customization"
+
+Cohesion: 0.13
+Nodes (17): LEGACY_CAMO_IDS, computeRanges(), rawStats(), statValueLabel(), WeaponStats, weaponStats(), CAMO_KEYS, CamoDefinition (+9 more)
+
+### Community 59 - "Hit Reactions"
 
 Cohesion: 0.12
 Nodes (22): Applied, applyDip(), applyHitReaction(), applyRotation(), _axis, Channel, channel(), classify() (+14 more)
 
-### Community 61 - "enemies cluster"
+### Community 60 - "Types"
 
-Cohesion: 0.16
-Nodes (18): castImpactRay(), getImpactTargets(), PingTarget, sendMultiplayerPing(), acceptPing(), clearPings(), direction, makeBar() (+10 more)
+Cohesion: 0.20
+Nodes (16): AudioPosition, sounds, ar, baseByCategory, getWeaponSprintMultiplier(), zoneDamage(), knife, pistol (+8 more)
 
-### Community 62 - ".setLoadout cluster"
+### Community 62 - "Session Host.Test"
 
-Cohesion: 0.11
-Nodes (17): decorateWeapon(), Mounts, MOUNTS, named(), buildFirearmModel(), displayHeldFirearm(), dualPistolModels, existingModels (+9 more)
+Cohesion: 0.14
+Nodes (15): LobbyState, createRoom(), config, FakeSocket, lobby, joinRoom(), config, lobby (+7 more)
 
-### Community 63 - "package.json cluster"
+### Community 63 - "Loadout Panel"
 
-Cohesion: 0.11
-Nodes (22): QUALITY_NAMES, QUALITY_PRESETS, openDialog(), Keybind, KEYBIND_GROUPS, KeybindGroup, buildSettingsPanel(), CATEGORY_INFO (+14 more)
+Cohesion: 0.18
+Nodes (7): currentLoadout(), el(), buildGrenadeIcon(), buildKitIcon(), LoadoutPanelElement, LoadoutSummaryElement, weapon()
 
-### Community 64 - "tsconfig.json cluster"
+### Community 64 - "Player Card"
 
 Cohesion: 0.12
-Nodes (13): onStoreChange(), buildEmblem(), closeDialog(), EMBLEM_IDS, EmblemId, EMBLEMS, EmblemShape, isEmblemId() (+5 more)
+Nodes (13): buildEmblem(), closeDialog(), EMBLEM_IDS, EmblemId, EMBLEMS, EmblemShape, isEmblemId(), NAME_MAX (+5 more)
 
-### Community 65 - "buildEnemyModel cluster"
+### Community 65 - "Player Vitals"
+
+Cohesion: 0.19
+Nodes (19): DOWNED_MAX_HIT, MAX_ARMOR_HP, MAX_HP, PLATE_ARMOR, REGEN_DELAY_MS, REGEN_PER_SEC, clamp(), damageLocalPlayer() (+11 more)
+
+### Community 66 - "Mp Game.Test"
+
+Cohesion: 0.11
+Nodes (18): getAvatarTeam(), getMpGameMode(), getMultiplayerOpponents(), isFriendly(), isFriendlyTeam(), mpRegisterHit(), begin(), f (+10 more)
+
+### Community 67 - "Inventory"
+
+Cohesion: 0.18
+Nodes (14): canTargetDrop(), defaultDropPosition(), getPoseEyeY(), isWalkingOverDrop(), drop, pose, DroppedWeapon, getDualPistolHand() (+6 more)
+
+### Community 68 - "Lineup Plate"
 
 Cohesion: 0.15
 Nodes (17): createLobbyLineup(), LineupStageFactory, placePlate(), createMemberPlate(), createOpenPlate(), createSilhouette(), PlateInfo, setOpenPlateSearching() (+9 more)
 
-### Community 66 - "GameState cluster"
+### Community 69 - "Lineup"
 
 Cohesion: 0.18
 Nodes (3): lineupTeam(), LobbyLineup, LobbyLineupElement
 
-### Community 67 - "MenuStageMode cluster"
+### Community 70 - "Shell"
 
-Cohesion: 0.11
-Nodes (18): raycaster, glassTargets, _a, arm, _b, _dir, glove, handGrenades (+10 more)
+Cohesion: 0.16
+Nodes (14): el(), eventKeyName(), getActiveShell(), isTypingTarget(), MENU_TABS, menuScale(), MenuShell, MenuShellElement (+6 more)
 
-### Community 70 - "conn cluster"
+### Community 71 - "Maps"
 
-Cohesion: 0.14
-Nodes (14): REVIVE_TIME_MS, ActiveHoldAction, beginHoldAction(), getHoldActionCandidate(), HOLD_ACTION_TIME_MS, HoldActionCandidate, HoldActionProvider, HoldActionSender (+6 more)
+Cohesion: 0.18
+Nodes (13): bombSite, mapDefinition, mapProp, mapRail, mapRamp, mapRect, mapSlab, mapSpawn (+5 more)
 
-### Community 71 - "main cluster"
+### Community 72 - "Lineup Avatar 2"
 
-Cohesion: 0.14
-Nodes (15): getAvatarList(), getMpRound(), isFriendlyTeam(), getPings(), dot(), dpr, GameMinimapElement, getMinimap() (+7 more)
+Cohesion: 0.18
+Nodes (3): getEnemyRenderResources(), SkinKey, LineupAvatar
 
-### Community 72 - "traversal-hands cluster"
+### Community 73 - "Geometry"
 
-Cohesion: 0.26
-Nodes (12): DEFAULT_MAP, isMapKey(), MAP_KEYS, MAPS, getSelectedMapKey(), setSelectedMap(), MapKey, getPrefs() (+4 more)
+Cohesion: 0.20
+Nodes (10): geometryBox, geometryCylinder, ramp, rect, roomGeometry, slab, wall, subtractRect() (+2 more)
 
-### Community 73 - "session-lifecycle.test cluster"
+### Community 74 - "Audio"
 
-Cohesion: 0.10
-Nodes (19): BUILDING_A, BUILDING_B, BUILDING_C, BUILDING_D, BUILDING_E, BUILDINGS, DoorSpec, DOWNTOWN_PITS (+11 more)
+Cohesion: 0.17
+Nodes (16): audioCtx, clamp(), getNoiseBuffer(), GunshotOptions, outputNode(), playGunshot(), noise(), playNoise() (+8 more)
 
-### Community 74 - "shooting.test cluster"
-
-Cohesion: 0.15
-Nodes (8): TeamId, Avatar, RosterEntry, SkinKey, PlayerProfile, BombBinding, ReviveCandidate, ReviveViewer
-
-### Community 75 - "lineup-environment cluster"
+### Community 76 - "Lineup Environment"
 
 Cohesion: 0.15
 Nodes (12): buildEnvironment(), accent(), box(), buildEnvMap(), crate(), keep(), line(), mesh() (+4 more)
 
-### Community 76 - "ref_bun cluster"
+### Community 77 - "Loadout Panel 2"
+
+Cohesion: 0.16
+Nodes (16): choiceName(), closeDialog(), closeLoadoutDialog(), KIT_ICON_PATHS, Inspect, LoadoutSlot, bindArrowNavigation(), bindMatchNavigation() (+8 more)
+
+### Community 78 - "Lan Server"
+
+Cohesion: 0.11
+Nodes (13): Entry, GameData, lanUrls(), parseNet(), PeerData, PeerEntry, PHASES, QueuedSignal (+5 more)
+
+### Community 79 - "Game Rooms 2"
+
+Cohesion: 0.16
+Nodes (5): GameRooms, GameSocket, config, rooms, Socket
+
+### Community 80 - "Tsconfig"
 
 Cohesion: 0.10
 Nodes (19): compilerOptions, allowImportingTsExtensions, esModuleInterop, isolatedModules, lib, module, moduleResolution, noEmit (+11 more)
 
-### Community 77 - "Session cluster"
+### Community 81 - "Game Rooms 3"
 
-Cohesion: 0.14
-Nodes (8): conn(), setup(), advance(), goLive(), join(), join(), conn(), setup()
+Cohesion: 0.19
+Nodes (10): gameRooms, gameSocket, lobbyState, playerInfo, roomConfig, gameError(), canStartLobby(), configOf() (+2 more)
 
-### Community 78 - "revive-markers cluster"
+### Community 82 - "Minimap"
 
 Cohesion: 0.15
-Nodes (5): DEFAULT_SKIN, SKIN_KEYS, SKINS, buildCharacterPanel(), CharacterPanelElement
+Nodes (13): getMpRound(), getPings(), dot(), dpr, GameMinimapElement, getMinimap(), hex(), screenDot() (+5 more)
 
-### Community 79 - "audio cluster"
+### Community 83 - "Validate 2"
+
+Cohesion: 0.16
+Nodes (13): firearm, TestLoadoutValidation(), validCustomization(), validLoadout(), values(), boundedNumber(), cleanName(), parsePose() (+5 more)
+
+### Community 84 - "Map 3"
+
+Cohesion: 0.20
+Nodes (13): ENEMY_COUNT, HALF, MAP_SIZE, WALL_H, blocksWorldMove(), collidesWithWall(), wallPenetration(), collidesWithPlatform() (+5 more)
+
+### Community 85 - "Impacts"
+
+Cohesion: 0.12
+Nodes (16): acquireParticle(), Decal, decalQuat, decalRoll, freeDecals, freeParticles, getParticleGeometry(), Impact (+8 more)
+
+### Community 86 - "Client"
 
 Cohesion: 0.17
-Nodes (17): awayDir, isDeathCamActive(), isDeathCamComplete(), lookAt, Phase, resetDeathCam(), setKillerLabel(), smooth() (+9 more)
+Nodes (5): Client, newPlayerId(), NetMode, MatchCardInfo, Room
 
-### Community 80 - "maps/definitions cluster"
+### Community 87 - "Host Bomb.Test"
 
-Cohesion: 0.12
-Nodes (5): GameFpsCounterElement, GameHudElement, loaded, GameMenuElement, GameScopeElement
+Cohesion: 0.15
+Nodes (8): conn(), setup(), advance(), goLive(), join(), join(), conn(), setup()
 
-### Community 81 - "lineup-slots cluster"
+### Community 88 - "Menu Stage 2"
 
-Cohesion: 0.14
-Nodes (18): devDependencies, fake-indexeddb@^6.2.9, jsdom@^31.0.1, @types/bun@^1.4.5, @types/three@0.160, typescript@^7.0.2, vitest@^5.1.2, @vitest/coverage-v8@5.1.2 (+10 more)
+Cohesion: 0.16
+Nodes (11): LineupMember, BODY_CLASS, FADE_MS, MenuStageElement, MenuStageFactory, MenuStageRenderer, mountMenuStage(), placePlate() (+3 more)
 
-### Community 82 - "el cluster"
-
-Cohesion: 0.14
-Nodes (14): audioCtx, clamp(), getNoiseBuffer(), GunshotOptions, outputNode(), playGunshot(), noise(), playNoise() (+6 more)
-
-### Community 83 - "collision cluster"
-
-Cohesion: 0.12
-Nodes (16): areReviveHandsVisible(), bomb, dark, forward, leftArm, leftHand, metal, place() (+8 more)
-
-### Community 84 - "DOWNTOWN cluster"
+### Community 89 - "Bunker"
 
 Cohesion: 0.20
 Nodes (9): BUNKER, BUNKER_INTERIOR, COURTYARD, COURTYARD_INTERIOR, FOUNDRY, FOUNDRY_INTERIOR, border(), lowWall() (+1 more)
 
-### Community 85 - "shell cluster"
-
-Cohesion: 0.23
-Nodes (5): GameState, gunsmithExtent(), LoadoutWeaponPreviewElement, webglAvailable(), WeaponCustomization
-
-### Community 86 - "ui/scope cluster"
-
-Cohesion: 0.20
-Nodes (3): el(), MatchSearchElement, RoomBrowserElement
-
-### Community 87 - "materials cluster"
+### Community 91 - "Shell.Test"
 
 Cohesion: 0.15
-Nodes (10): act(), enterLobby(), hooks, hud, lineupState, press(), shellState, store (+2 more)
+Nodes (10): MenuStageMode, msg, stage, MenuAction, MenuLayout, MenuScreen, MenuTab, f (+2 more)
 
-### Community 88 - "LobbyState cluster"
+### Community 92 - "Types 2"
+
+Cohesion: 0.13
+Nodes (10): floor, windowDef, BombSiteDef, GroundRect, MapStyle, MapTheme, PropKind, SlabOpening (+2 more)
+
+### Community 93 - "Traversal Hands"
 
 Cohesion: 0.15
-Nodes (14): createGrenadeCounts(), FLASH_MAX_BLIND, FLASH_RADIUS, GRENADE_KINDS, GRENADE_MAX_SPEED, GRENADE_THROW_SPEED, GrenadeCounts, GrenadeDef (+6 more)
+Nodes (15): areTraversalHandsVisible(), forward, gripPoint, HandPose, leftArm, leftHand, place(), plantedHandPose() (+7 more)
 
-### Community 89 - "LOW_HEALTH_FRACTION cluster"
+### Community 95 - "Compile Go"
 
-Cohesion: 0.16
-Nodes (9): vite@^8.4.1, vite, isTestFile(), lanUrls(), startLanServer(), characterPortraits(), lanPort, multiplayerProxy (+1 more)
+Cohesion: 0.17
+Nodes (5): SKIN_KEYS, args, root, windows, startGoServer()
 
-### Community 90 - "session-host.test cluster"
+### Community 96 - "Store.Test"
+
+Cohesion: 0.14
+Nodes (7): DB_NAME, defaultPrefs(), flushStore(), resetStoreForTests(), StoreSection, fakeLocalStorage(), reload()
+
+### Community 97 - "Session 2"
+
+Cohesion: 0.15
+Nodes (9): TeamId, Avatar, RosterEntry, BombBinding, ReviveCandidate, ReviveViewer, SpectateBinding, SpectateCandidate (+1 more)
+
+### Community 98 - "Revive Markers"
 
 Cohesion: 0.23
 Nodes (12): clearReviveMarkers(), createMarker(), disposeMarker(), draw(), getReviveMarkerIds(), Marker, markers, markerScale() (+4 more)
 
-### Community 91 - "armIK cluster"
+### Community 99 - "Vite.Config"
 
-Cohesion: 0.15
-Nodes (12): Web Components UI, Host server (bun run dev / bun start), LAN multiplayer URL printing, PeerJS signalling endpoint (/net/peerjs), Quick match (findMatch), Room directory (/lan/rooms), WebRTC star topology with host as hub, First- and third-person cameras (+4 more)
+Cohesion: 0.17
+Nodes (7): isTestFile(), characterPortraits(), lanPlugin(), lanPort, multiplayerProxy, safeGameHmr(), startProxiedLan()
 
-### Community 92 - "loadout-preview cluster"
+### Community 100 - "Vitals"
+
+Cohesion: 0.24
+Nodes (8): damageResult, vitals, applyDamage(), applyDownedDamage(), applyPlate(), finiteDamage(), regenerate(), TestVitals()
+
+### Community 101 - "Armor Pickups"
 
 Cohesion: 0.18
 Nodes (11): coverMat, createArmorPickupMesh(), panelGeo, panelMat, plateGeo, ridgeGeo, ridgeMat, rimGeo (+3 more)
 
-### Community 93 - "armor-pickups cluster"
+### Community 102 - "Corpses.Test"
 
 Cohesion: 0.18
-Nodes (13): BuildingParts, BuildingSpec, BombSiteDef, GroundRect, MapStyle, MapTheme, PitDef, PropKind (+5 more)
+Nodes (13): disposeEnemyModel(), clearCorpses(), getCorpseDebug(), removeCorpse(), syncCorpse(), f, FakeMaterial, makeRig() (+5 more)
 
-### Community 94 - "Avatar cluster"
+### Community 103 - "Loadout Preview"
 
-Cohesion: 0.20
-Nodes (11): buildEnemyModel(), add(), hAdd(), makeArm(), makeLeg(), disposeEnemyModel(), EnemyUserData, bodyOffset (+3 more)
+Cohesion: 0.26
+Nodes (3): gunsmithExtent(), LoadoutWeaponPreviewElement, webglAvailable()
 
-### Community 95 - "lanUrls cluster"
+### Community 104 - "Settings Panel"
 
-Cohesion: 0.23
-Nodes (9): GRENADE_STEP, GrenadeBody, GrenadeWorld, simulateGrenade(), stepGrenade(), world, LiveGrenade, GRENADE_GRAVITY (+1 more)
-
-### Community 96 - "downed-pose cluster"
-
-Cohesion: 0.15
-Nodes (9): Dual, DualPistol, f, Flash, InstallOptions, makeDual(), make(), makeFlash() (+1 more)
-
-### Community 97 - "recoil cluster"
-
-Cohesion: 0.36
-Nodes (12): updateGlass(), updateDeathSequence(), prepareGrenade(), updateGrenades(), isLocalDead(), isRoundFrozen(), hideThirdPersonAvatar(), update() (+4 more)
-
-### Community 98 - "weapon-icon cluster"
-
-Cohesion: 0.32
-Nodes (9): player, MAX_HP, clamp(), damageLocalPlayer(), getLastLocalDamageAt(), noteLocalDamage(), resetLocalVitals(), setLocalVitals() (+1 more)
-
-### Community 99 - "catalog cluster"
-
-Cohesion: 0.24
-Nodes (10): brushed(), fabricWeave(), getWeaponMaterials(), paint(), roughness(), rowNoise, skinPores(), stipple() (+2 more)
-
-### Community 100 - "killEnemy cluster"
-
-Cohesion: 0.19
-Nodes (12): clearCorpses(), getCorpseDebug(), removeCorpse(), syncCorpse(), f, FakeMaterial, makeRig(), material() (+4 more)
-
-### Community 101 - "armor-meter cluster"
-
-Cohesion: 0.35
+Cohesion: 0.34
 Nodes (3): el(), SettingsPanelElement, show()
 
-### Community 102 - "dialog-picker cluster"
+### Community 106 - "Definitions"
+
+Cohesion: 0.44
+Nodes (7): DEFAULT_MAP, isMapKey(), MAP_KEYS, getSelectedMapKey(), setSelectedMap(), MapKey, buildMapPicker()
+
+### Community 107 - "Downtown 2"
+
+Cohesion: 0.18
+Nodes (10): DOWNTOWN, makeBuilding(), pushWall(), wallAlong(), segmentsBetween(), BUILDING_FOOTPRINTS, Rect, windowRanges() (+2 more)
+
+### Community 108 - "Character Panel"
+
+Cohesion: 0.23
+Nodes (5): DEFAULT_SKIN, isSkinKey(), SKINS, buildCharacterPanel(), CharacterPanelElement
+
+### Community 109 - "Materials"
 
 Cohesion: 0.26
 Nodes (10): buildTextures(), createEnemyMaterials(), EnemyMaterials, EnemyTextures, getTextures(), makeCanvas(), makeTexture(), smooth() (+2 more)
 
-### Community 103 - "getCorpseDebug cluster"
+### Community 110 - "Vitals Overlay"
 
-Cohesion: 0.33
-Nodes (10): clearGrenadeDrops(), drops, interactGrenadeDrop(), nearby(), setGrenadePickupSender(), swapTarget(), syncGrenadeDrops(), f (+2 more)
+Cohesion: 0.24
+Nodes (10): LOW_HEALTH_FRACTION, bloodAmount(), desaturation(), apply(), getCanvas(), isLocalDownedVisual(), resetVitalsEffects(), setLocalDownedVisual() (+2 more)
 
-### Community 104 - ".oxlintrc.json cluster"
+### Community 111 - "Downed 2"
+
+Cohesion: 0.21
+Nodes (8): setAvatarDowned(), bindDowned(), markDowned(), playDownedCue(), playRevivedCue(), resetAll(), setLocalDowned(), unmark()
+
+### Community 112 - "Voice.Test"
+
+Cohesion: 0.21
+Nodes (5): Call, Connection, FakePeer, setup(), VoiceMode
+
+### Community 113 - "Package 2"
+
+Cohesion: 0.17
+Nodes (12): scripts, build, compile, compile:go, compile:go:windows, compile:windows, dev, format (+4 more)
+
+### Community 114 - "Lan Server.Test"
 
 Cohesion: 0.20
-Nodes (6): MenuStageMode, msg, stage, MenuLayout, MenuScreen, MenuTab
+Nodes (4): freePort(), listing, start(), sockets
 
-### Community 105 - "scripts cluster"
+### Community 115 - "Impacts 2"
 
-Cohesion: 0.26
-Nodes (10): eventKeyName(), getActiveShell(), isTypingTarget(), MENU_TABS, normalizeKey(), onKeyDown(), overlayHidden(), overlayHost() (+2 more)
+Cohesion: 0.22
+Nodes (9): clearImpacts(), DECAL_CAP, DECAL_LIFE, decals, impacts, PARTICLE_POOL_SIZE, up, deps (+1 more)
 
-### Community 106 - "ref_node_child_process cluster"
+### Community 116 - "Weapon Icon"
 
 Cohesion: 0.27
 Nodes (10): buildKnife(), buildHeadshotIcon(), buildWeaponIcon(), camera, getRenderer(), scene, urls, weaponFallbackLabel() (+2 more)
 
-### Community 107 - "glass.test cluster"
+### Community 117 - "Room Browser"
+
+Cohesion: 0.31
+Nodes (3): RoomListing, RoomBrowserConfig, RoomBrowserElement
+
+### Community 118 - "Multiplayer Loader"
 
 Cohesion: 0.25
 Nodes (10): registerMenuHooks(), registerTabHandler(), ACTION_IDS, ensureLoaded(), multiplayerMenuActions(), MultiplayerModule, openMultiplayer(), prefetchMultiplayer() (+2 more)
 
-### Community 108 - "shell.test cluster"
+### Community 119 - "Host Extra.Test"
 
 Cohesion: 0.20
-Nodes (10): game-fps-counter element (hidden by default), game-hud element, game-menu element (id msg), Shooty game page (index.html), game-scope element, js/main.ts module entry point, assets/styles.css stylesheet, touch-controls element (+2 more)
+Nodes (3): makeHost(), MockConn, pose
 
-### Community 109 - "constants cluster"
-
-Cohesion: 0.24
-Nodes (6): getDownedPlayers(), bind(), f, Handler, info(), makeSession()
-
-### Community 110 - "HoldAction cluster"
+### Community 120 - "Downed Pose"
 
 Cohesion: 0.40
 Nodes (9): applyDownedPose(), applyRevivePose(), blendLeg(), blendQuat(), DOWNED_ROLL, eulerTmp, leanTorso(), lerpTo() (+1 more)
 
-### Community 111 - "fakeLocalStorage cluster"
+### Community 121 - "Hold Action Prompt"
 
 Cohesion: 0.27
 Nodes (4): getHoldActionPrompt(), HoldActionPromptElement, HoldPromptState, HoldPromptTone
 
-### Community 112 - "ui/hud.test cluster"
+### Community 122 - "Compile"
 
-Cohesion: 0.33
-Nodes (4): el(), MenuShell, MenuShellElement, MenuAction
+Cohesion: 0.24
+Nodes (7): build, entries, entry, filesIn(), imports, compileOptions(), options
 
-### Community 113 - "footsteps cluster"
+### Community 123 - "Impacts 3"
 
-Cohesion: 0.28
-Nodes (3): HoldAction, poseDistance(), HoldActionKind
+Cohesion: 0.31
+Nodes (8): addDecal(), DECAL_FADE, getDecalGeometry(), releaseDecal(), releaseParticle(), tmp, UP, updateImpacts()
 
-### Community 115 - "dependencies cluster"
+### Community 124 - "Store 2"
+
+Cohesion: 0.36
+Nodes (8): applyStoredLoadout(), setKit(), storedLoadout(), emit(), persist(), putSection(), setLoadout(), setSetting()
+
+### Community 125 - "Enemy Rig"
 
 Cohesion: 0.28
 Nodes (7): DOWN, lookQuat(), _m, solveArm(), UP, _x, _y
 
-### Community 116 - "Runtime-generated textures cluster"
+### Community 126 - "Armor Meter"
 
 Cohesion: 0.31
 Nodes (5): ArmorMeterElement, flashArmorMeterBreak(), getMeter(), SEGMENTS, setArmorMeter()
 
-### Community 117 - "toggleWeaponHand cluster"
+### Community 127 - "Dialog Picker"
 
-Cohesion: 0.32
-Nodes (7): makeBuilding(), pushWall(), wallAlong(), segmentsBetween(), windowRanges(), pitRails(), rail()
+Cohesion: 0.28
+Nodes (4): buildDialogPicker(), ChoicePickerElement, DialogPickerConfig, DialogPickerOption
 
-### Community 119 - "Multiplayer networking cluster"
+### Community 129 - "Impacts 4"
+
+Cohesion: 0.50
+Nodes (8): emit(), particleScale(), randomUnit(), reflectedVelocity(), spawnFlesh(), spawnGlass(), spawnImpact(), spawnWorld()
+
+### Community 130 - "Bomb Sites"
+
+Cohesion: 0.43
+Nodes (6): centroid(), getBombSites(), clamp(), site(), MapDefinition, BOMB_SITE_RADIUS
+
+### Community 131 - "Corpses 2"
 
 Cohesion: 0.39
 Nodes (8): killEnemy(), boot(), localX(), shinPts(), makeBody(), makeJoint(), ownerBody(), V()
 
-### Community 120 - "Five arenas cluster"
+### Community 132 - "Traversal Path"
 
-Cohesion: 0.32
-Nodes (8): blindLocalPlayer(), popFlash(), detonate(), flashEnemies(), flashViewer(), hasBlastSightToGlass(), hasLineOfSight(), flashStrength()
+Cohesion: 0.46
+Nodes (7): clamp01(), ledgeFeet, ledgeRelativeToFeet(), LedgeTarget, sampleTraversalFeet(), smooth(), smoothRange()
 
-### Community 121 - "Web Components UI cluster"
-
-Cohesion: 0.39
-Nodes (6): TraversalKind, bump(), smooth(), KINDS, traversalCameraOffset(), TraversalViewOffset
-
-### Community 123 - "Private rooms cluster"
+### Community 134 - ".Oxlintrc"
 
 Cohesion: 0.25
 Nodes (7): categories, correctness, ignorePatterns, plugins, rules, typescript/no-explicit-any, $schema
 
-### Community 124 - "Lobby loadouts and spawn inventory cluster"
+### Community 135 - "Lighting"
 
-Cohesion: 0.25
-Nodes (8): scripts, build, dev, format, lint, start, test, test:coverage
+Cohesion: 0.29
+Nodes (6): LampFixture, LAMPS, pointLights, setLampRing(), sun, SUN_DIR
 
-### Community 125 - "Strict TypeScript cluster"
+### Community 136 - "Enemy"
+
+Cohesion: 0.43
+Nodes (5): buildEnemyModel(), add(), hAdd(), makeArm(), makeLeg()
+
+### Community 137 - "Corpses 3"
 
 Cohesion: 0.38
 Nodes (7): applyImpulse(), collideGround(), collidePair(), collideWalls(), limitJoint(), solveJoint(), step()
 
-### Community 126 - "Vitest tests for new behavior and bug fixes cluster"
+### Community 138 - "Armor Bar"
 
-Cohesion: 0.33
-Nodes (3): freePort(), listing, start()
+Cohesion: 0.48
+Nodes (4): ArmorProgressElement, getBar(), hideArmorBar(), setArmorBar()
 
-### Community 127 - "Audio files cluster"
+### Community 140 - "Jungle"
 
 Cohesion: 0.40
 Nodes (4): JUNGLE, JUNGLE_PROPS, JUNGLE_WALLS, PropDef
 
-### Community 128 - "Character models cluster"
-
-Cohesion: 0.60
-Nodes (5): findMatch(), fail(), poll(), settle(), status()
-
-### Community 129 - "Community 129"
+### Community 141 - "Hud.Test"
 
 Cohesion: 0.47
 Nodes (5): action(), actionLabels(), labels(), fixtures, shell()
 
-### Community 130 - "Community 130"
-
-Cohesion: 0.33
-Nodes (3): PanelModule, QualityModule, StoreModule
-
-### Community 131 - "Community 131"
-
-Cohesion: 0.33
-Nodes (5): Host-simulated lobby bots, Lobby 10s start countdown, Lobby loadouts and ready-up, Kits and loadouts, Weapon catalog and handling
-
-### Community 132 - "Community 132"
+### Community 142 - "Multiplayer 3"
 
 Cohesion: 0.40
-Nodes (3): DOWNTOWN, BUILDING_FOOTPRINTS, Rect
+Nodes (6): playerTable(), rankedTable(), renderScoreboard(), setScoreboard(), standings(), teamTable()
 
-### Community 133 - "Community 133"
+### Community 143 - "Hold Action"
 
 Cohesion: 0.40
-Nodes (5): dependencies, dexie@^4.4.7, peerjs@^1.5.5, three@0.160.0, dexie
+Nodes (3): HoldAction, HoldActionKind, HoldActionSender
 
-### Community 134 - "Community 134"
+### Community 146 - "Readme 2"
 
 Cohesion: 0.50
 Nodes (4): Runtime-generated textures, Procedural character and weapon models, Static game assets, Synthesized audio
 
-### Community 138 - "Community 138"
+## Ambiguous Edges - Review These
 
-Cohesion: 0.50
-Nodes (3): f, hookCalls, tabHandler
+- `Development Go multiplayer server` → `Placeholder frontend assets file` [AMBIGUOUS]
+  server/go/assets/placeholder.txt · relation: conceptually_related_to
 
 ## Knowledge Gaps
 
-- **36 isolated node(s):** `Runtime-generated textures`, `Procedural character and weapon models`, `Synthesized audio`, `Web Components UI`, `Strict TypeScript` (+31 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1153 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **30 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **47 isolated node(s):** `assets/styles.css stylesheet`, `game-fps-counter element (hidden by default)`, `game-hud element`, `game-menu element (id msg)`, `game-scope element` (+42 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1198 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **33 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `three` connect `LineupMember cluster` to `bomb-sites cluster`, `finishWeaponHandSwitch cluster`, `getWorldFirearmModel cluster`, `CameraMode cluster`, `addHands cluster`, `enemy cluster`, `lineup cluster`, `raycaster cluster`, `raycaster cluster`, `BOMB_ROUNDS cluster`, `CAMERA_MODES cluster`, `audio.test cluster`, `EnemyUserData cluster`, `bomb cluster`, `updateGlass cluster`, `hideArmorViewmodel cluster`, `player cluster`, `client cluster`, `GlassPane cluster`, `bunker cluster`, `third-person-camera cluster`, `getSelectedMapKey cluster`, `setAvatarDowned cluster`, `buildHand cluster`, `animations cluster`, `AudioPosition cluster`, `EnemyUserData cluster`, `host-modes.test cluster`, `quality cluster`, `hit-reactions cluster`, `currentLoadout cluster`, `player-card cluster`, `ui/hud cluster`, `hands cluster`, `emitter cluster`, `el cluster`, `enemies cluster`, `.setLoadout cluster`, `MenuStageMode cluster`, `conn cluster`, `lineup-environment cluster`, `audio cluster`, `lineup-slots cluster`, `el cluster`, `collision cluster`, `shell cluster`, `session-host.test cluster`, `loadout-preview cluster`, `Avatar cluster`, `downed-pose cluster`, `weapon-icon cluster`, `catalog cluster`, `killEnemy cluster`, `dialog-picker cluster`, `getCorpseDebug cluster`, `ref_node_child_process cluster`, `constants cluster`, `HoldAction cluster`, `dependencies cluster`, `Community 129`, `Community 133`?**
-  _High betweenness centrality (0.126) - this node is a cross-community bridge._
-- **What connects `Runtime-generated textures`, `Procedural character and weapon models`, `Synthesized audio` to the rest of the system?**
-  _36 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `bomb-sites cluster` be split into smaller, more focused modules?**
-  _Cohesion score 0.036231884057971016 - nodes in this community are weakly interconnected._
-- **Why does `vitest` connect `player cluster` to `armor-plate cluster`, `Host cluster`, `setLampRing cluster`, `clearImpacts cluster`, `getWorldFirearmModel cluster`, `CameraMode cluster`, `toListenerSpace cluster`, `shatterGlassAt cluster`, `addHands cluster`, `enemy cluster`, `lineup cluster`, `raycaster cluster`, `impacts cluster`, `raycaster cluster`, `BOMB_ROUNDS cluster`, `CAMERA_MODES cluster`, `audio.test cluster`, `armor-viewmodel cluster`, `pickSpawn cluster`, `.clear cluster`, `updateGlass cluster`, `hideArmorViewmodel cluster`, `getAvatarList cluster`, `client cluster`, `GAME_MODE_NAMES cluster`, `StageEnvironment cluster`, `GlassPane cluster`, `bunker cluster`, `matchmaking cluster`, `getQuality cluster`, `third-person-camera cluster`, `getSelectedMapKey cluster`, `setAvatarDowned cluster`, `animations cluster`, `AudioPosition cluster`, `host-modes.test cluster`, `quality cluster`, `QualityName cluster`, `spatial cluster`, `hit-reactions cluster`, `currentLoadout cluster`, `loadout-panel cluster`, `player-card cluster`, `ui/hud cluster`, `LineupMember cluster`, `el cluster`, `enemies cluster`, `.setLoadout cluster`, `tsconfig.json cluster`, `buildEnemyModel cluster`, `conn cluster`, `main cluster`, `traversal-hands cluster`, `revive-markers cluster`, `audio cluster`, `maps/definitions cluster`, `lineup-slots cluster`, `el cluster`, `DOWNTOWN cluster`, `materials cluster`, `LobbyState cluster`, `LOW_HEALTH_FRACTION cluster`, `session-host.test cluster`, `loadout-preview cluster`, `lanUrls cluster`, `downed-pose cluster`, `weapon-icon cluster`, `killEnemy cluster`, `getCorpseDebug cluster`, `.oxlintrc.json cluster`, `constants cluster`, `fakeLocalStorage cluster`, `dependencies cluster`, `Web Components UI cluster`, `Vitest tests for new behavior and bug fixes cluster`, `Audio files cluster`, `Community 129`, `Community 130`, `Community 132`, `Community 138`?**
-  _High betweenness centrality (0.106) - this node is a cross-community bridge._
-- **Should `finishWeaponHandSwitch cluster` be split into smaller, more focused modules?**
-  _Cohesion score 0.03994732221246708 - nodes in this community are weakly interconnected._
-- **Why does `TeamId` connect `shooting.test cluster` to `armor-plate cluster`, `Host cluster`, `getWorldFirearmModel cluster`, `CameraMode cluster`, `toListenerSpace cluster`, `shatterGlassAt cluster`, `impacts cluster`, `BOMB_ROUNDS cluster`, `armor-viewmodel cluster`, `.constructor cluster`, `enemies cluster`, `pickSpawn cluster`, `updateGlass cluster`, `hideArmorViewmodel cluster`, `getAvatarList cluster`, `StageEnvironment cluster`, `third-person-camera cluster`, `QualityName cluster`, `hit-reactions cluster`, `buildEnemyModel cluster`, `.send cluster`, `Client cluster`, `HoldActionPromptElement cluster`?**
-  _High betweenness centrality (0.029) - this node is a cross-community bridge._
-- **Should `armor-plate cluster` be split into smaller, more focused modules?**
-  _Cohesion score 0.07706766917293233 - nodes in this community are weakly interconnected._
+- **Why does `three` connect `Firearms` to `Bomb`, `Animations`, `Traversal Path`, `Map`, `Weapon Actions`, `Lighting`, `Grenades`, `Lineup Avatar`, `Grenade Effects`, `Third Person Aim`, `Mp Game`, `Weapon Drops`, `Revive Hands`, `Quality`, `View Mode`, `Third Person Avatar Pose`, `Hud.Test`, `Enemy Ai`, `Remote Players`, `Armor Viewmodel`, `Movement Physics`, `Store`, `Traversal Pose`, `Traversal`, `Audio.Test`, `Hud`, `Room Geometry`, `Third Person Camera`, `Death Cam`, `Map 2`, `Spectate`, `Textures`, `Third Person Avatar`, `Lineup Slots`, `Loop`, `Armor`, `Package`, `Downed`, `Pings`, `Corpses`, `Glass`, `Customization`, `Hit Reactions`, `Lineup Environment`, `Map 3`, `Impacts`, `Types 2`, `Traversal Hands`, `Revive Markers`, `Armor Pickups`, `Corpses.Test`, `Loadout Preview`, `Materials`, `Impacts 2`, `Weapon Icon`, `Downed Pose`, `Impacts 3`, `Enemy Rig`?**
+  _High betweenness centrality (0.112) - this node is a cross-community bridge._
+- **What connects `assets/styles.css stylesheet`, `game-fps-counter element (hidden by default)`, `game-hud element` to the rest of the system?**
+  _47 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Bomb` be split into smaller, more focused modules?**
+  _Cohesion score 0.050543637966500146 - nodes in this community are weakly interconnected._
+- **Why does `vitest` connect `Audio.Test` to `Bomb`, `Protocol`, `Animations`, `Firearms`, `Weapon Actions`, `Weapon Drops`, `Grenades`, `Lineup Avatar`, `Grenade Effects`, `Third Person Aim`, `Mp Game`, `Revive Hands`, `Quality`, `View Mode`, `Enemy Ai`, `Remote Players`, `Validate`, `Movement Physics`, `Loadout`, `Store`, `Traversal Pose`, `Traversal`, `Lobby View`, `Room Geometry`, `Third Person Camera`, `Death Cam`, `Transport`, `Map 2`, `Spectate`, `Textures`, `Round Hud`, `Lineup Slots`, `Loop`, `Armor`, `Package`, `Downed`, `Pings`, `Multiplayer.Test`, `Matchmaking`, `Customization`, `Hit Reactions`, `Types`, `Session Host.Test`, `Player Card`, `Player Vitals`, `Mp Game.Test`, `Inventory`, `Lineup Plate`, `Audio`, `Game Rooms 2`, `Minimap`, `Map 3`, `Menu Stage 2`, `Bunker`, `Shell.Test`, `Types 2`, `Compile Go`, `Store.Test`, `Revive Markers`, `Vite.Config`, `Armor Pickups`, `Corpses.Test`, `Definitions`, `Downtown 2`, `Character Panel`, `Voice.Test`, `Lan Server.Test`, `Impacts 2`, `Host Extra.Test`, `Hold Action Prompt`, `Compile`, `Store 2`, `Enemy Rig`, `Dialog Picker`, `Bomb Sites`, `Armor Bar`, `Toast`, `Jungle`, `Hud.Test`?**
+  _High betweenness centrality (0.107) - this node is a cross-community bridge._
+- **Should `Protocol` be split into smaller, more focused modules?**
+  _Cohesion score 0.057813911472448055 - nodes in this community are weakly interconnected._
+- **Why does `TeamId` connect `Session 2` to `Bomb`, `Protocol`, `Host`, `Lineup Avatar`, `Mp Game`, `Multiplayer`, `Remote Players`, `Validate`, `Lobby View`, `Room Geometry`, `Transport`, `Map 2`, `Spectate`, `Round Hud`, `Lineup Slots`, `Downed`, `Session`, `Session Host.Test`, `Lineup Plate`, `Lineup Avatar 2`, `Lineup Stage`, `Client`, `Menu Stage 2`, `Round Hud 2`?**
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
+
+### Low-confidence Hints
+
+_AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
+
+- **What is the exact relationship between `Development Go multiplayer server` and `Placeholder frontend assets file`?**
+  _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
