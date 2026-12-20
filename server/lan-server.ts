@@ -105,6 +105,7 @@ export function startLanServer(options: {
   port: number;
   serveFiles?: boolean;
   announce?: boolean;
+  embeddedFiles?: ReadonlyMap<string, Blob>;
 }): Server<SocketData> {
   const rooms = new Map<string, Entry>();
   const games = new GameRooms();
@@ -209,6 +210,10 @@ export function startLanServer(options: {
       if (!options.serveFiles) return new Response('Not found', { status: 404 });
       const filePath = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).slice(1);
       if (filePath.split('/').includes('..')) return new Response('Not found', { status: 404 });
+      if (options.embeddedFiles) {
+        const file = options.embeddedFiles.get(filePath) ?? options.embeddedFiles.get('index.html');
+        return file ? new Response(file) : new Response('Not found', { status: 404 });
+      }
       const file = Bun.file(resolve('dist', filePath));
       if (await file.exists()) return new Response(file);
       return new Response(Bun.file(resolve('dist/index.html')));

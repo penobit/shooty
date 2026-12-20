@@ -46,6 +46,34 @@ afterEach(async () => {
   });
 });
 
+it('serves embedded assets and falls back to the embedded index', async () => {
+  const port = await freePort();
+  base = `http://127.0.0.1:${port}`;
+  child = spawn(
+    'bun',
+    [
+      '-e',
+      `import { startLanServer } from './server/lan-server.ts';
+       startLanServer({ port: ${port}, serveFiles: true, announce: false,
+         embeddedFiles: new Map([['index.html', new Blob(['embedded index'], { type: 'text/html' })],
+                                 ['assets/game.js', new Blob(['embedded script'], { type: 'text/javascript' })]]) });`,
+    ],
+    { cwd: process.cwd(), stdio: 'ignore' },
+  );
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try {
+      if ((await fetch(`${base}/lan/rooms`)).ok) break;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+  const asset = await fetch(`${base}/assets/game.js`);
+  expect(asset.headers.get('content-type')).toContain('text/javascript');
+  expect(await asset.text()).toBe('embedded script');
+  expect(await (await fetch(`${base}/unknown`)).text()).toBe('embedded index');
+  expect(await (await fetch(`${base}/lan/rooms`)).json()).toEqual([]);
+});
+
 const listing = {
   code: 'AB12',
   name: 'L'.repeat(50),

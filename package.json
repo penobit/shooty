@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "bun --bun ./node_modules/vite/bin/vite.js",
     "build": "vite build",
+    "compile": "bun run build && bun scripts/compile.ts",
     "start": "bun server/lan-server.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",

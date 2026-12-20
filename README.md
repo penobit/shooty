@@ -39,6 +39,15 @@ bun start
 
 The production files are generated in `dist/`. `bun start` serves that build and the multiplayer service directly with Bun.
 
+To package the game and multiplayer server into a single executable for the current platform:
+
+```sh
+bun run compile
+./dist/shooty
+```
+
+The executable embeds the production assets and does not require Bun or `dist/` at runtime. Use `./dist/shooty --port 1234` or set `PORT` to change the default port (5173); the flag takes precedence. Build separately for each target platform.
+
 ## Controls
 
 | Input                     | Action                                                         |
