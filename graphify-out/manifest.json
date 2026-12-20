@@ -1692,22 +1692,10 @@
     "semantic_hash": "0da675f849ba98566610d7aea4bd16cd"
   },
   "package.json": {
-    "mtime": 1797761007.5456057,
-    "seen": 1797765485.1529787,
-    "ast_hash": "a34a53151f02202f45a19b131320e41e",
-    "semantic_hash": "a34a53151f02202f45a19b131320e41e"
-  },
-  "server/lan-server.test.ts": {
-    "mtime": 1797754076.1614172,
-    "seen": 1797765485.153025,
-    "ast_hash": "83fe05e704dd3065be62a83fd6c89eb6",
-    "semantic_hash": "83fe05e704dd3065be62a83fd6c89eb6"
-  },
-  "server/lan-server.ts": {
-    "mtime": 1797754047.0712419,
-    "seen": 1797765485.1530259,
-    "ast_hash": "2c06f6597c1010731f475dcc8fad4f16",
-    "semantic_hash": "2c06f6597c1010731f475dcc8fad4f16"
+    "mtime": 1797765622.9505765,
+    "seen": 1797767251.2357986,
+    "ast_hash": "fbc9064471cb065efd4aeb7095c6c480",
+    "semantic_hash": "fbc9064471cb065efd4aeb7095c6c480"
   },
   "tests/world-collision.test.ts": {
     "mtime": 1796734608.2008405,
@@ -1716,10 +1704,10 @@
     "semantic_hash": "244eb399e04484ac1dbb8533b8abe6ad"
   },
   "tsconfig.json": {
-    "mtime": 1796734637.6456053,
-    "seen": 1797765485.153033,
-    "ast_hash": "1485e5e5b222c537f47f8331cb1c88e8",
-    "semantic_hash": "1485e5e5b222c537f47f8331cb1c88e8"
+    "mtime": 1797765673.9097393,
+    "seen": 1797767251.2358446,
+    "ast_hash": "33293e29822a4744e6862f7175c57251",
+    "semantic_hash": "33293e29822a4744e6862f7175c57251"
   },
   "vite.config.ts": {
     "mtime": 1797761495.902748,
@@ -1740,16 +1728,16 @@
     "semantic_hash": "4875ac9596e477f3cec075391cf18de2"
   },
   "MULTIPLAYER.md": {
-    "mtime": 1797761492.902529,
-    "seen": 1797765485.1530354,
-    "ast_hash": "6e162dc89afbf6c69eb46a53fc4c7acb",
-    "semantic_hash": "6e162dc89afbf6c69eb46a53fc4c7acb"
+    "mtime": 1797767122.1508372,
+    "seen": 1797767251.235848,
+    "ast_hash": "6fff38b6910eb6139eb49f2b6c2f3bb2",
+    "semantic_hash": "6fff38b6910eb6139eb49f2b6c2f3bb2"
   },
   "README.md": {
-    "mtime": 1797761483.3444715,
-    "seen": 1797765485.1530366,
-    "ast_hash": "07a95cfa8f76641e9b4058c34310e8ae",
-    "semantic_hash": "07a95cfa8f76641e9b4058c34310e8ae"
+    "mtime": 1797767122.1506572,
+    "seen": 1797767251.2358491,
+    "ast_hash": "e1cbb637664d2e3d2863dcdc07b86d3c",
+    "semantic_hash": "e1cbb637664d2e3d2863dcdc07b86d3c"
   },
   "assets/README.md": {
     "mtime": 1796624177.8859587,
@@ -2184,338 +2172,290 @@
     "semantic_hash": "0cab41b0adaa6122eec6f98a1ea45d78"
   },
   "scripts/compile-go.ts": {
-    "mtime": 1797761495.902748,
-    "seen": 1797765485.1529796,
-    "ast_hash": "7ad50bed6226ed474eb47eaa5bd2d672",
-    "semantic_hash": "7ad50bed6226ed474eb47eaa5bd2d672"
-  },
-  "scripts/compile-options.test.ts": {
-    "mtime": 1797755993.5440552,
-    "seen": 1797765485.1529806,
-    "ast_hash": "cf42a3f2095bf09770877b71b664429f",
-    "semantic_hash": "cf42a3f2095bf09770877b71b664429f"
-  },
-  "scripts/compile-options.ts": {
-    "mtime": 1797755993.4830546,
-    "seen": 1797765485.1529813,
-    "ast_hash": "5227a26a1698eabed7e4aa192b2fcf29",
-    "semantic_hash": "5227a26a1698eabed7e4aa192b2fcf29"
-  },
-  "scripts/compile.ts": {
-    "mtime": 1797755526.5366342,
-    "seen": 1797765485.1529822,
-    "ast_hash": "7e0d95ef4ee2580ebf2924f788ce0b9b",
-    "semantic_hash": "7e0d95ef4ee2580ebf2924f788ce0b9b"
+    "mtime": 1797767004.6845605,
+    "seen": 1797767251.2357998,
+    "ast_hash": "c8d67eab373a49f7f8a0f466f59e9af1",
+    "semantic_hash": "c8d67eab373a49f7f8a0f466f59e9af1"
   },
   "scripts/export-go-maps.ts": {
-    "mtime": 1797759793.7034063,
-    "seen": 1797765485.1529832,
-    "ast_hash": "97f1754909e440839e17c30d38bf81bd",
-    "semantic_hash": "97f1754909e440839e17c30d38bf81bd"
+    "mtime": 1797767004.684713,
+    "seen": 1797767251.2358007,
+    "ast_hash": "ef512483603d784d183fb9e65d6d490e",
+    "semantic_hash": "ef512483603d784d183fb9e65d6d490e"
   },
   "server/dev-go.test.ts": {
-    "mtime": 1797761443.31123,
-    "seen": 1797765485.1529863,
-    "ast_hash": "b3e41f913d8f29ad5e8bcb40fd731f67",
-    "semantic_hash": "b3e41f913d8f29ad5e8bcb40fd731f67"
+    "mtime": 1797767111.6883488,
+    "seen": 1797767251.2358038,
+    "ast_hash": "3e4d5727e056c4aba222bcb5a3d77afb",
+    "semantic_hash": "3e4d5727e056c4aba222bcb5a3d77afb"
   },
   "server/dev-go.ts": {
-    "mtime": 1797761495.9029942,
-    "seen": 1797765485.1529875,
-    "ast_hash": "911898111a1255f5ff366ec85ff84023",
-    "semantic_hash": "911898111a1255f5ff366ec85ff84023"
+    "mtime": 1797767097.6062236,
+    "seen": 1797767251.2358046,
+    "ast_hash": "b8fc234aac778cf4668dc0480ee875db",
+    "semantic_hash": "b8fc234aac778cf4668dc0480ee875db"
   },
-  "server/game-rooms.test.ts": {
-    "mtime": 1797750842.1157212,
-    "seen": 1797765485.1529887,
-    "ast_hash": "375c722d3a9045860478b4d32674faef",
-    "semantic_hash": "375c722d3a9045860478b4d32674faef"
-  },
-  "server/game-rooms.ts": {
-    "mtime": 1797750842.1157212,
-    "seen": 1797765485.1529894,
-    "ast_hash": "c129d43a4ec44977224f0ef5318bd21a",
-    "semantic_hash": "c129d43a4ec44977224f0ef5318bd21a"
-  },
-  "server/go/actions.go": {
-    "mtime": 1797760376.7158284,
-    "seen": 1797765485.15299,
-    "ast_hash": "bbe70e74d34769962d98ed822f0da89f",
-    "semantic_hash": "bbe70e74d34769962d98ed822f0da89f"
-  },
-  "server/go/bomb_sites.go": {
-    "mtime": 1797759404.7682235,
-    "seen": 1797765485.1529913,
-    "ast_hash": "716a2fea5256378ad15614d93a99db37",
-    "semantic_hash": "716a2fea5256378ad15614d93a99db37"
-  },
-  "server/go/bomb_sites_test.go": {
-    "mtime": 1797759404.7682235,
-    "seen": 1797765485.152992,
-    "ast_hash": "3b3a2a0450467088491e314ee6e91e83",
-    "semantic_hash": "3b3a2a0450467088491e314ee6e91e83"
-  },
-  "server/go/bots.go": {
-    "mtime": 1797760431.6641557,
-    "seen": 1797765485.152993,
-    "ast_hash": "8682b5cb73534de578ad46593f561fd6",
-    "semantic_hash": "8682b5cb73534de578ad46593f561fd6"
-  },
-  "server/go/combat.go": {
-    "mtime": 1797760728.3489292,
-    "seen": 1797765485.1529937,
-    "ast_hash": "e98d824fe4df32e72b48c98a257e5108",
-    "semantic_hash": "e98d824fe4df32e72b48c98a257e5108"
-  },
-  "server/go/drop_geometry.go": {
-    "mtime": 1797759192.881104,
-    "seen": 1797765485.1529949,
-    "ast_hash": "53d6545f9cbc90b80a2efe5f6dc5ce8f",
-    "semantic_hash": "53d6545f9cbc90b80a2efe5f6dc5ce8f"
-  },
-  "server/go/drop_geometry_test.go": {
-    "mtime": 1797759192.880104,
-    "seen": 1797765485.1529956,
-    "ast_hash": "c084750ce987d780d57d79dcdcc10de9",
-    "semantic_hash": "c084750ce987d780d57d79dcdcc10de9"
-  },
-  "server/go/game_rooms.go": {
-    "mtime": 1797760776.5292182,
-    "seen": 1797765485.1529963,
-    "ast_hash": "0b78af453959a079b5a37dedf439bd8e",
-    "semantic_hash": "0b78af453959a079b5a37dedf439bd8e"
-  },
-  "server/go/game_rooms_test.go": {
-    "mtime": 1797759662.040654,
-    "seen": 1797765485.152997,
-    "ast_hash": "ccdd155131ddef4273da843582eeb5ff",
-    "semantic_hash": "ccdd155131ddef4273da843582eeb5ff"
-  },
-  "server/go/game_socket.go": {
-    "mtime": 1797759719.6219816,
-    "seen": 1797765485.1529982,
-    "ast_hash": "a42eee5ba8db5b4a2e1b4167bf512ab5",
-    "semantic_hash": "a42eee5ba8db5b4a2e1b4167bf512ab5"
-  },
-  "server/go/game_socket_test.go": {
-    "mtime": 1797759719.6229815,
-    "seen": 1797765485.152999,
-    "ast_hash": "ecf19211e9a24a7a2415c8e8bb149012",
-    "semantic_hash": "ecf19211e9a24a7a2415c8e8bb149012"
-  },
-  "server/go/geometry.go": {
-    "mtime": 1797759384.4851136,
-    "seen": 1797765485.1529996,
-    "ast_hash": "a8ce09a81f259b3842550a84e8b9d937",
-    "semantic_hash": "a8ce09a81f259b3842550a84e8b9d937"
-  },
-  "server/go/geometry_test.go": {
-    "mtime": 1797759384.4851136,
-    "seen": 1797765485.1530006,
-    "ast_hash": "4deed0a295b5cf59d33e6d1d6eac2441",
-    "semantic_hash": "4deed0a295b5cf59d33e6d1d6eac2441"
-  },
-  "server/go/go.mod": {
+  "server/go.mod": {
     "mtime": 1797759612.2733727,
-    "seen": 1797765485.1530015,
+    "seen": 1797767251.235806,
     "ast_hash": "6397879060f3591f95659103594fb795",
     "semantic_hash": "6397879060f3591f95659103594fb795"
   },
-  "server/go/loadout.go": {
-    "mtime": 1797759342.7608893,
-    "seen": 1797765485.1530023,
-    "ast_hash": "882c07427f7a52fc238780e81e00259e",
-    "semantic_hash": "882c07427f7a52fc238780e81e00259e"
+  "server/internal/game/actions.go": {
+    "mtime": 1797766957.9509575,
+    "seen": 1797767251.235807,
+    "ast_hash": "0fa24c247dcb5e91e5b503692f503788",
+    "semantic_hash": "0fa24c247dcb5e91e5b503692f503788"
   },
-  "server/go/loadout_test.go": {
-    "mtime": 1797759342.7608893,
-    "seen": 1797765485.153003,
-    "ast_hash": "a7f87bd4fb4811a4773ef0c939557b3c",
-    "semantic_hash": "a7f87bd4fb4811a4773ef0c939557b3c"
+  "server/internal/game/bots.go": {
+    "mtime": 1797766957.9090211,
+    "seen": 1797767251.2358084,
+    "ast_hash": "4ac37ab81fd61d8f00f67617aaeddc65",
+    "semantic_hash": "4ac37ab81fd61d8f00f67617aaeddc65"
   },
-  "server/go/lobby.go": {
-    "mtime": 1797759774.001293,
-    "seen": 1797765485.1530037,
-    "ast_hash": "f22913d6323e45e7401fd8e322af658c",
-    "semantic_hash": "f22913d6323e45e7401fd8e322af658c"
+  "server/internal/game/combat.go": {
+    "mtime": 1797766957.9091363,
+    "seen": 1797767251.235809,
+    "ast_hash": "9cf24d478bcd47fe65618cb0675866a8",
+    "semantic_hash": "9cf24d478bcd47fe65618cb0675866a8"
   },
-  "server/go/lobby_test.go": {
-    "mtime": 1797759441.909426,
-    "seen": 1797765485.153005,
-    "ast_hash": "ae2aaba44396644faa4c4bed89082797",
-    "semantic_hash": "ae2aaba44396644faa4c4bed89082797"
+  "server/internal/game/drop_geometry.go": {
+    "mtime": 1797766957.9092746,
+    "seen": 1797767251.2358098,
+    "ast_hash": "64fc1ef93d190c1566508924166a6f50",
+    "semantic_hash": "64fc1ef93d190c1566508924166a6f50"
   },
-  "server/go/main.go": {
-    "mtime": 1797761446.7542508,
-    "seen": 1797765485.1530058,
-    "ast_hash": "adfcdfa84ef72c5f9e87595d9a04e2c6",
-    "semantic_hash": "adfcdfa84ef72c5f9e87595d9a04e2c6"
+  "server/internal/game/drop_geometry_test.go": {
+    "mtime": 1797766957.9093702,
+    "seen": 1797767251.2358108,
+    "ast_hash": "d2df6a4bb64ba2b35bb79acfa3eb0103",
+    "semantic_hash": "d2df6a4bb64ba2b35bb79acfa3eb0103"
   },
-  "server/go/maps.go": {
-    "mtime": 1797759892.9209797,
-    "seen": 1797765485.1530066,
-    "ast_hash": "42127ca68b921a3923989ab69702e120",
-    "semantic_hash": "42127ca68b921a3923989ab69702e120"
+  "server/internal/game/game_rooms.go": {
+    "mtime": 1797766971.3460813,
+    "seen": 1797767251.2358115,
+    "ast_hash": "ad3cb4eee275729ad2d50b13bfe45660",
+    "semantic_hash": "ad3cb4eee275729ad2d50b13bfe45660"
   },
-  "server/go/maps.json": {
-    "mtime": 1797761495.9588528,
-    "seen": 1797765485.1530075,
+  "server/internal/game/game_rooms_test.go": {
+    "mtime": 1797766971.3470812,
+    "seen": 1797767251.2358124,
+    "ast_hash": "8d109f239c89f9c768e40d0c211fcd55",
+    "semantic_hash": "8d109f239c89f9c768e40d0c211fcd55"
+  },
+  "server/internal/game/loadout.go": {
+    "mtime": 1797766957.9122992,
+    "seen": 1797767251.2358131,
+    "ast_hash": "c7ad2e57fb5fe9f05962dfbe5d5c0390",
+    "semantic_hash": "c7ad2e57fb5fe9f05962dfbe5d5c0390"
+  },
+  "server/internal/game/loadout_test.go": {
+    "mtime": 1797766957.912441,
+    "seen": 1797767251.2358139,
+    "ast_hash": "0531ee12fa37f4d2c6afe2e163d4ba5a",
+    "semantic_hash": "0531ee12fa37f4d2c6afe2e163d4ba5a"
+  },
+  "server/internal/game/lobby.go": {
+    "mtime": 1797766957.9589577,
+    "seen": 1797767251.2358148,
+    "ast_hash": "6909a41ce3e096253b38a777e5999cae",
+    "semantic_hash": "6909a41ce3e096253b38a777e5999cae"
+  },
+  "server/internal/game/lobby_test.go": {
+    "mtime": 1797766957.9127152,
+    "seen": 1797767251.2358158,
+    "ast_hash": "7d80afafb89c736bc1c84b01ff738607",
+    "semantic_hash": "7d80afafb89c736bc1c84b01ff738607"
+  },
+  "server/internal/game/match.go": {
+    "mtime": 1797766971.1488967,
+    "seen": 1797767251.2358165,
+    "ast_hash": "d867979c18d9e038c1abfab06b53367b",
+    "semantic_hash": "d867979c18d9e038c1abfab06b53367b"
+  },
+  "server/internal/game/match_test.go": {
+    "mtime": 1797766957.9130914,
+    "seen": 1797767251.2358174,
+    "ast_hash": "3d30aa2cf377996a70d2eb1066ebe35f",
+    "semantic_hash": "3d30aa2cf377996a70d2eb1066ebe35f"
+  },
+  "server/internal/game/room_listing.go": {
+    "mtime": 1797766957.9132884,
+    "seen": 1797767251.2358181,
+    "ast_hash": "0fb0d3047aaaf058060b400936cc0349",
+    "semantic_hash": "0fb0d3047aaaf058060b400936cc0349"
+  },
+  "server/internal/game/round.go": {
+    "mtime": 1797766957.9135268,
+    "seen": 1797767251.235819,
+    "ast_hash": "95dd73e2daf8b83a3210dd9521b5d6d3",
+    "semantic_hash": "95dd73e2daf8b83a3210dd9521b5d6d3"
+  },
+  "server/internal/game/round_test.go": {
+    "mtime": 1797766957.9136794,
+    "seen": 1797767251.2358198,
+    "ast_hash": "cb8c84a441047ff19864c9e4180d4218",
+    "semantic_hash": "cb8c84a441047ff19864c9e4180d4218"
+  },
+  "server/internal/game/validate.go": {
+    "mtime": 1797766957.9138007,
+    "seen": 1797767251.2358205,
+    "ast_hash": "c1caeead37b9dbb007ea5f8c24bb6f16",
+    "semantic_hash": "c1caeead37b9dbb007ea5f8c24bb6f16"
+  },
+  "server/internal/game/validate_test.go": {
+    "mtime": 1797766957.9139705,
+    "seen": 1797767251.2358212,
+    "ast_hash": "e6b333c19b255d453d225ab7ad61b337",
+    "semantic_hash": "e6b333c19b255d453d225ab7ad61b337"
+  },
+  "server/internal/game/vitals.go": {
+    "mtime": 1797766957.9140875,
+    "seen": 1797767251.235822,
+    "ast_hash": "5887695589890ef4d2d15f517c35391c",
+    "semantic_hash": "5887695589890ef4d2d15f517c35391c"
+  },
+  "server/internal/game/vitals_test.go": {
+    "mtime": 1797766957.9141862,
+    "seen": 1797767251.235823,
+    "ast_hash": "ceec53d9bae101324a7be0b55b032f4b",
+    "semantic_hash": "ceec53d9bae101324a7be0b55b032f4b"
+  },
+  "server/internal/game/weapons.go": {
+    "mtime": 1797766957.9143286,
+    "seen": 1797767251.2358239,
+    "ast_hash": "9ee3bdf7950b1da7c8edb371c2b90d7f",
+    "semantic_hash": "9ee3bdf7950b1da7c8edb371c2b90d7f"
+  },
+  "server/internal/maps/bomb_sites.go": {
+    "mtime": 1797766957.9068475,
+    "seen": 1797767251.2358246,
+    "ast_hash": "8308bf2a73b8c2da3295e2259686fff5",
+    "semantic_hash": "8308bf2a73b8c2da3295e2259686fff5"
+  },
+  "server/internal/maps/bomb_sites_test.go": {
+    "mtime": 1797766957.9070792,
+    "seen": 1797767251.2358258,
+    "ast_hash": "d0c14a9c69f7012034de94c55464cbba",
+    "semantic_hash": "d0c14a9c69f7012034de94c55464cbba"
+  },
+  "server/internal/maps/geometry.go": {
+    "mtime": 1797766957.9072397,
+    "seen": 1797767251.2358265,
+    "ast_hash": "343b2d799ae1bed7985b93ea8acf8953",
+    "semantic_hash": "343b2d799ae1bed7985b93ea8acf8953"
+  },
+  "server/internal/maps/geometry_test.go": {
+    "mtime": 1797766957.9073937,
+    "seen": 1797767251.2358274,
+    "ast_hash": "5ef821805ce106a00291edf7681470be",
+    "semantic_hash": "5ef821805ce106a00291edf7681470be"
+  },
+  "server/internal/maps/maps.go": {
+    "mtime": 1797766957.9075246,
+    "seen": 1797767251.2358282,
+    "ast_hash": "16845a7e6108e390deb767ca470bc1f0",
+    "semantic_hash": "16845a7e6108e390deb767ca470bc1f0"
+  },
+  "server/internal/maps/maps.json": {
+    "mtime": 1797767111.695617,
+    "seen": 1797767251.2358289,
     "ast_hash": "8bcead51383275c3215249b823b86426",
     "semantic_hash": "8bcead51383275c3215249b823b86426"
   },
-  "server/go/maps_test.go": {
-    "mtime": 1797760694.7879224,
-    "seen": 1797765485.1530085,
-    "ast_hash": "a9d6ba610e04843554c238aa63091482",
-    "semantic_hash": "a9d6ba610e04843554c238aa63091482"
+  "server/internal/maps/maps_test.go": {
+    "mtime": 1797766957.9076486,
+    "seen": 1797767251.2358298,
+    "ast_hash": "9aa4f24f71edff84a51511bd15f6f0e6",
+    "semantic_hash": "9aa4f24f71edff84a51511bd15f6f0e6"
   },
-  "server/go/match.go": {
-    "mtime": 1797760618.426271,
-    "seen": 1797765485.1530092,
-    "ast_hash": "7286432eb61f3ddf45fd71d3a1a5c4a7",
-    "semantic_hash": "7286432eb61f3ddf45fd71d3a1a5c4a7"
+  "server/internal/transport/game_fake_test.go": {
+    "mtime": 1797766989.4642475,
+    "seen": 1797767251.2358308,
+    "ast_hash": "ac17cbb1348a00dc9fcf7538c007b90b",
+    "semantic_hash": "ac17cbb1348a00dc9fcf7538c007b90b"
   },
-  "server/go/match_test.go": {
-    "mtime": 1797760581.0410473,
-    "seen": 1797765485.1530101,
-    "ast_hash": "a0acbff5551e9c0cb55ed3affe090369",
-    "semantic_hash": "a0acbff5551e9c0cb55ed3affe090369"
+  "server/internal/transport/game_socket.go": {
+    "mtime": 1797766982.3421822,
+    "seen": 1797767251.2358315,
+    "ast_hash": "f9aacb459e7bb53ce6aab2d5fba3e0db",
+    "semantic_hash": "f9aacb459e7bb53ce6aab2d5fba3e0db"
   },
-  "server/go/peers.go": {
-    "mtime": 1797760649.183455,
-    "seen": 1797765485.1530108,
-    "ast_hash": "a583938e6cb8a1bcde52dac42e2cc8c9",
-    "semantic_hash": "a583938e6cb8a1bcde52dac42e2cc8c9"
+  "server/internal/transport/game_socket_test.go": {
+    "mtime": 1797766952.9539113,
+    "seen": 1797767251.2358322,
+    "ast_hash": "345a8d397380c82e77446dd2b4a98db9",
+    "semantic_hash": "345a8d397380c82e77446dd2b4a98db9"
   },
-  "server/go/peers_test.go": {
-    "mtime": 1797759472.3975933,
-    "seen": 1797765485.1530118,
-    "ast_hash": "94c866714af3b6a2d411a5bc40f3b64a",
-    "semantic_hash": "94c866714af3b6a2d411a5bc40f3b64a"
+  "server/internal/transport/peers.go": {
+    "mtime": 1797766925.1655626,
+    "seen": 1797767251.2358332,
+    "ast_hash": "fd25f1c81d9a7ba46fd222f946cd14d9",
+    "semantic_hash": "fd25f1c81d9a7ba46fd222f946cd14d9"
   },
-  "server/go/port.go": {
-    "mtime": 1797760768.5721703,
-    "seen": 1797765485.1530125,
-    "ast_hash": "f155637de9fb58a882d3bbd630b9a4d6",
-    "semantic_hash": "f155637de9fb58a882d3bbd630b9a4d6"
+  "server/internal/transport/peers_test.go": {
+    "mtime": 1797766925.1657305,
+    "seen": 1797767251.235834,
+    "ast_hash": "223c925e8378cb7799a323d4cf43098e",
+    "semantic_hash": "223c925e8378cb7799a323d4cf43098e"
   },
-  "server/go/port_test.go": {
-    "mtime": 1797760768.5741704,
-    "seen": 1797765485.1530132,
-    "ast_hash": "c9810ce7bd81e604ac0674149f9ed0b4",
-    "semantic_hash": "c9810ce7bd81e604ac0674149f9ed0b4"
+  "server/internal/transport/port.go": {
+    "mtime": 1797766925.165835,
+    "seen": 1797767251.2358346,
+    "ast_hash": "237a1af7e9efc72d748108d0b6ff3746",
+    "semantic_hash": "237a1af7e9efc72d748108d0b6ff3746"
   },
-  "server/go/rooms.go": {
-    "mtime": 1797759905.1390507,
-    "seen": 1797765485.1530142,
-    "ast_hash": "ea0e797de64a1401fd7882c4fac71916",
-    "semantic_hash": "ea0e797de64a1401fd7882c4fac71916"
+  "server/internal/transport/port_test.go": {
+    "mtime": 1797766925.1659627,
+    "seen": 1797767251.2358356,
+    "ast_hash": "c5e574caba70d2af13f8de6d6dc30e9a",
+    "semantic_hash": "c5e574caba70d2af13f8de6d6dc30e9a"
   },
-  "server/go/rooms_test.go": {
-    "mtime": 1797759774.000293,
-    "seen": 1797765485.153015,
-    "ast_hash": "6115648dd2df8e75f2be9a580a981161",
-    "semantic_hash": "6115648dd2df8e75f2be9a580a981161"
+  "server/internal/transport/rooms.go": {
+    "mtime": 1797766952.9759116,
+    "seen": 1797767251.2358365,
+    "ast_hash": "9b4e47cbd46ac1bc1f77cc27cb7dff16",
+    "semantic_hash": "9b4e47cbd46ac1bc1f77cc27cb7dff16"
   },
-  "server/go/round.go": {
-    "mtime": 1797760728.3479292,
-    "seen": 1797765485.1530159,
-    "ast_hash": "c64df2fca999547390bbb1ff67bc7315",
-    "semantic_hash": "c64df2fca999547390bbb1ff67bc7315"
+  "server/internal/transport/rooms_test.go": {
+    "mtime": 1797766952.9769115,
+    "seen": 1797767251.2358372,
+    "ast_hash": "1feb92165eb6cd7b03644c53d1c73778",
+    "semantic_hash": "1feb92165eb6cd7b03644c53d1c73778"
   },
-  "server/go/round_test.go": {
-    "mtime": 1797760394.0239315,
-    "seen": 1797765485.1530166,
-    "ast_hash": "f8c78cef70fd7a88576ab77cbf1ad025",
-    "semantic_hash": "f8c78cef70fd7a88576ab77cbf1ad025"
+  "server/internal/transport/server.go": {
+    "mtime": 1797766952.9779117,
+    "seen": 1797767251.235838,
+    "ast_hash": "3f58eb20615f2c3bf2814f7855e4d2e8",
+    "semantic_hash": "3f58eb20615f2c3bf2814f7855e4d2e8"
   },
-  "server/go/server.go": {
-    "mtime": 1797759747.4001405,
-    "seen": 1797765485.1530175,
-    "ast_hash": "349c90ce8cd27df6db7943cc0ab60846",
-    "semantic_hash": "349c90ce8cd27df6db7943cc0ab60846"
+  "server/internal/transport/server_test.go": {
+    "mtime": 1797766952.9799116,
+    "seen": 1797767251.2358387,
+    "ast_hash": "b6e4a58d58f7b2ce4eb72ad71bc8d08b",
+    "semantic_hash": "b6e4a58d58f7b2ce4eb72ad71bc8d08b"
   },
-  "server/go/server_test.go": {
-    "mtime": 1797761034.5667682,
-    "seen": 1797765485.1530185,
-    "ast_hash": "5c681c4d334e323a485cb742ecaaa1b4",
-    "semantic_hash": "5c681c4d334e323a485cb742ecaaa1b4"
+  "server/internal/transport/static.go": {
+    "mtime": 1797766925.1666176,
+    "seen": 1797767251.2358396,
+    "ast_hash": "c13b20973c0b79f30b368b89b2e88cff",
+    "semantic_hash": "c13b20973c0b79f30b368b89b2e88cff"
   },
-  "server/go/static.go": {
-    "mtime": 1797760740.6980033,
-    "seen": 1797765485.1530192,
-    "ast_hash": "ed62f6b143edebc19d792b529461b244",
-    "semantic_hash": "ed62f6b143edebc19d792b529461b244"
+  "server/internal/transport/static_test.go": {
+    "mtime": 1797766925.1667483,
+    "seen": 1797767251.2358403,
+    "ast_hash": "9d5ebb7d4d94974c46e8a7d76be722c7",
+    "semantic_hash": "9d5ebb7d4d94974c46e8a7d76be722c7"
   },
-  "server/go/static_test.go": {
-    "mtime": 1797760744.7470274,
-    "seen": 1797765485.15302,
-    "ast_hash": "9cc90fb4c0362a6f6c51d79a600fced0",
-    "semantic_hash": "9cc90fb4c0362a6f6c51d79a600fced0"
+  "server/main.go": {
+    "mtime": 1797766952.8569105,
+    "seen": 1797767251.2358413,
+    "ast_hash": "44f56dfe9ce91a206f1a36f5c2a2db9a",
+    "semantic_hash": "44f56dfe9ce91a206f1a36f5c2a2db9a"
   },
-  "server/go/validate.go": {
-    "mtime": 1797759976.0704641,
-    "seen": 1797765485.1530206,
-    "ast_hash": "63e38bd96c8b33d5302d5d4bf91d956d",
-    "semantic_hash": "63e38bd96c8b33d5302d5d4bf91d956d"
-  },
-  "server/go/validate_test.go": {
-    "mtime": 1797759989.2665412,
-    "seen": 1797765485.1530213,
-    "ast_hash": "82422cb550d475fd0cf945d90ff252d8",
-    "semantic_hash": "82422cb550d475fd0cf945d90ff252d8"
-  },
-  "server/go/vitals.go": {
-    "mtime": 1797759192.881104,
-    "seen": 1797765485.1530223,
-    "ast_hash": "4b1e1fa3d9592cfb0057bf67561f56ef",
-    "semantic_hash": "4b1e1fa3d9592cfb0057bf67561f56ef"
-  },
-  "server/go/vitals_test.go": {
-    "mtime": 1797759192.881104,
-    "seen": 1797765485.153023,
-    "ast_hash": "b5fe9a06457b88b7897be5909bb04558",
-    "semantic_hash": "b5fe9a06457b88b7897be5909bb04558"
-  },
-  "server/go/weapons.go": {
-    "mtime": 1797760682.7356558,
-    "seen": 1797765485.153024,
-    "ast_hash": "8d6b06ceb454f0deea867db2274c7cb4",
-    "semantic_hash": "8d6b06ceb454f0deea867db2274c7cb4"
-  },
-  "server/port.test.ts": {
-    "mtime": 1797754325.885296,
-    "seen": 1797765485.1530268,
-    "ast_hash": "b767b05549bc171f87ba2431200e7ec8",
-    "semantic_hash": "b767b05549bc171f87ba2431200e7ec8"
-  },
-  "server/port.ts": {
-    "mtime": 1797754325.885296,
-    "seen": 1797765485.1530275,
-    "ast_hash": "888cf3ea4817296246bc3c20674d378f",
-    "semantic_hash": "888cf3ea4817296246bc3c20674d378f"
-  },
-  "server/room-geometry.test.ts": {
-    "mtime": 1797750842.1157212,
-    "seen": 1797765485.1530282,
-    "ast_hash": "a8969d4cca2a95ee7137cc545f0489bf",
-    "semantic_hash": "a8969d4cca2a95ee7137cc545f0489bf"
-  },
-  "server/room-geometry.ts": {
-    "mtime": 1797750842.1157212,
-    "seen": 1797765485.1530292,
-    "ast_hash": "0d279e3f60af4a17018fa710733a44eb",
-    "semantic_hash": "0d279e3f60af4a17018fa710733a44eb"
-  },
-  "server/websocket-limits.test.ts": {
-    "mtime": 1797750842.1157212,
-    "seen": 1797765485.15303,
-    "ast_hash": "607035dc0ea730962dd48509f4e1d7e2",
-    "semantic_hash": "607035dc0ea730962dd48509f4e1d7e2"
-  },
-  "server/go/assets/placeholder.txt": {
+  "server/assets/placeholder.txt": {
     "mtime": 1797760930.2981412,
-    "seen": 1797765485.1530373,
+    "seen": 1797767251.2358508,
     "ast_hash": "7df19cc943a0ae5449f7e8999babe570",
     "semantic_hash": "7df19cc943a0ae5449f7e8999babe570"
   }
